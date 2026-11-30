@@ -3,6 +3,12 @@
 import React, { useState, useMemo, useDeferredValue } from "react";
 import type { GradeCardResponse } from "@/types";
 import {
+  formatGpa,
+  getGradeBadgeStyle,
+  isSubjectFailed,
+  isSubjectPassed,
+} from "@/lib/gradeHelpers";
+import {
   Award,
   CheckCircle2,
   XCircle,
@@ -12,36 +18,6 @@ import {
 interface GradeCardProps {
   grades: GradeCardResponse[];
 }
-
-function getGradeBadgeStyle(grade: string): string {
-  const g = grade.trim().toUpperCase();
-  if (["O", "A+", "A"].includes(g)) {
-    return "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800";
-  }
-  if (["B+", "B"].includes(g)) {
-    return "bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 border-brand-200 dark:border-brand-800";
-  }
-  if (["C+", "C", "D", "P"].includes(g)) {
-    return "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800";
-  }
-  if (["F", "E", "AB", "FAIL"].includes(g)) {
-    return "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800";
-  }
-  return "bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-neutral-700";
-}
-
-const isSubjectFailed = (status?: string, grade?: string) => {
-  const g = grade?.toUpperCase().trim() || "";
-  const s = status?.toLowerCase().trim() || "";
-  return ["F", "FAIL", "AB"].includes(g) || s === "fail";
-};
-
-const isSubjectPassed = (status?: string, grade?: string) => {
-  if (isSubjectFailed(status, grade)) return false;
-  const s = status?.toLowerCase().trim() || "";
-  const g = grade?.toUpperCase().trim() || "";
-  return s === "pass" || (g !== "" && !["F", "FAIL", "AB"].includes(g));
-};
 
 export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
   const [selectedSemesterIndex, setSelectedSemesterIndex] = useState(0);
@@ -124,14 +100,14 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
             <div className="px-4 py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/10">
               <p className="text-xs text-slate-400">Semester SGPA</p>
               <p className="text-xl sm:text-2xl font-black text-white mt-0.5">
-                {currentSemester.sgpa ? currentSemester.sgpa.toFixed(2) : "N/A"}
+                {formatGpa(currentSemester.sgpa)}
               </p>
             </div>
 
             <div className="px-4 py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/10">
               <p className="text-xs text-slate-400">Cumulative CGPA</p>
               <p className="text-xl sm:text-2xl font-black text-white mt-0.5">
-                {currentSemester.cgpa ? currentSemester.cgpa.toFixed(2) : "N/A"}
+                {formatGpa(currentSemester.cgpa)}
               </p>
             </div>
 

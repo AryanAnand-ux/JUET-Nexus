@@ -148,8 +148,8 @@ export interface GradeSubject {
 
 export interface GradeCardResponse {
   semester: string;
-  sgpa: number;
-  cgpa: number;
+  sgpa: number | null;
+  cgpa: number | null;
   subjects: GradeSubject[];
 }
 
