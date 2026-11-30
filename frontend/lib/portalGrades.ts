@@ -13,6 +13,7 @@
  */
 
 import type { GradeCardResponse, GradeSubject } from "@/types";
+import { parseOptionalGpa } from "./gradeHelpers";
 import { PortalError } from "./errors"; import type { JuetSession } from "./session"; type PortalIdentity = JuetSession;
 
 export interface GradeTransport {
@@ -152,14 +153,14 @@ export async function fetchGradeCard(
 
         results.push({
           semester: text(sem.semester || sem.semesterdesc || sem.stynumber || "Semester"),
-          sgpa: num(sem.sgpa),
-          cgpa: num(sem.cgpa),
+          sgpa: parseOptionalGpa(sem.sgpa),
+          cgpa: parseOptionalGpa(sem.cgpa),
           subjects,
         });
       }
     } else {
       // Group flat subject rows by semester / stynumber
-      const groups = new Map<string, { sgpa: number; cgpa: number; subjects: GradeSubject[] }>();
+      const groups = new Map<string, { sgpa: number | null; cgpa: number | null; subjects: GradeSubject[] }>();
 
       for (const row of rawData) {
         if (!row) continue;
@@ -167,14 +168,14 @@ export async function fetchGradeCard(
         let group = groups.get(semKey);
         if (!group) {
           group = {
-            sgpa: num(row.sgpa),
-            cgpa: num(row.cgpa),
+            sgpa: parseOptionalGpa(row.sgpa),
+            cgpa: parseOptionalGpa(row.cgpa),
             subjects: [],
           };
           groups.set(semKey, group);
         } else {
-          if (!group.sgpa && row.sgpa) group.sgpa = num(row.sgpa);
-          if (!group.cgpa && row.cgpa) group.cgpa = num(row.cgpa);
+          if (group.sgpa === null) group.sgpa = parseOptionalGpa(row.sgpa);
+          if (group.cgpa === null) group.cgpa = parseOptionalGpa(row.cgpa);
         }
         group.subjects.push(parseGradeSubject(row));
       }
@@ -198,8 +199,8 @@ export async function fetchGradeCard(
 
     results.push({
       semester: text(rawData.semester || rawData.semesterdesc || rawData.stynumber || "Semester"),
-      sgpa: num(rawData.sgpa),
-      cgpa: num(rawData.cgpa),
+      sgpa: parseOptionalGpa(rawData.sgpa),
+      cgpa: parseOptionalGpa(rawData.cgpa),
       subjects,
     });
   }
