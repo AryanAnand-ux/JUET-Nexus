@@ -19,6 +19,28 @@ export interface MarkSummary {
   counted: number;
 }
 
+export interface SubjectMarkGroup {
+  subject: string;
+  code?: string;
+  items: MarkItem[];
+}
+
+/** Group components by normalized subject so alternate codes do not duplicate a subject card. */
+export function groupMarksBySubject(items: readonly MarkItem[]): SubjectMarkGroup[] {
+  const groups = new Map<string, SubjectMarkGroup>();
+  const normalize = (value: string) => value.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+  for (const item of items) {
+    const key = normalize(item.subject) || normalize(item.code || "");
+    let group = groups.get(key);
+    if (!group) {
+      group = { subject: item.subject, code: item.code, items: [] };
+      groups.set(key, group);
+    }
+    group.items.push(item);
+  }
+  return [...groups.values()];
+}
+
 /** Sum component maxima only when every maximum is known and valid. */
 export function sumComponentMaxima(
   components: readonly { max?: number | null }[] | undefined

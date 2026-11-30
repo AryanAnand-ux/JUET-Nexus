@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   formatMarkValue,
+  groupMarksBySubject,
   sumComponentMaxima,
   summarizeMarks,
 } from "../lib/marksHelpers.ts";
@@ -54,6 +55,16 @@ test("a genuine zero maximum does not produce a percentage", () => {
   assert.equal(summary.maximum, null);
   assert.equal(summary.percentage, null);
   assert.equal(summary.counted, 0);
+});
+
+test("subject view groups duplicate labels with alternate codes into one subject", () => {
+  const groups = groupMarksBySubject([
+    { subject: "Computer Science", code: "CS101", obtained: 10, max: 20 },
+    { subject: "Computer-Science", code: "CSE101", obtained: 8, max: 10 },
+  ]);
+
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].items.length, 2);
 });
 
 test("formatMarkValue: formats compactly and shows unavailable as dash", () => {
