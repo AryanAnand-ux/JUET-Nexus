@@ -6,7 +6,7 @@ That's pretty much why I built **JUET Nexus** — a simple dashboard that brings
 
 ### What can it do?
 
-- **Attendance:** Check subject-wise attendance and find out how many classes you can safely bunk. (Use this power wisely.)
+- **Attendance:** Check subject-wise attendance and find out how many classes you can safely bunk.
 - **Marks & Grades:** Keep track of exam marks, semester results, and SGPA.
 - **Exam Schedule:** Know what's coming up.
 - **Stay Logged In:** No need to enter your credentials every single time.
