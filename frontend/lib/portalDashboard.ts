@@ -52,13 +52,13 @@ import type {
   SemesterRecord,
   StudentInfo,
 } from "@/types";
-import { PortalError } from "./errors";
+import { PortalError } from "./errors.ts";
 import {
   fetchAttendanceSummary,
   fetchRegistrationsOrdered,
   parseDetailLink,
   type PortalRegistration,
-} from "./portalAttendance";
+} from "./portalAttendance.ts";
 
 // ---------------------------------------------------------------------------
 // Endpoints
@@ -138,6 +138,27 @@ function text(value: unknown): string {
 function num(value: unknown): number {
   const n = typeof value === "number" ? value : parseFloat(String(value ?? ""));
   return Number.isFinite(n) ? n : 0;
+}
+
+/** Parse a mark or maximum without turning missing or sentinel values into zero. */
+function markNumber(value: unknown): number | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value === "string" && value.trim() === "") return null;
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  const parsed = typeof value === "number" ? value : Number(value.trim());
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return null;
+  }
+  return parsed;
+}
+
+function hasPortalValue(...values: unknown[]): boolean {
+  return values.some(
+    (value) =>
+      value !== undefined &&
+      value !== null &&
+      !(typeof value === "string" && value.trim() === "")
+  );
 }
 
 function firstNumber(...values: unknown[]): number {
@@ -569,14 +590,18 @@ export function parsePdfMarks(rawText: string): PortalMarkRow[] {
       if (!omFm || omFm === "-" || omFm === "--" || !omFm.includes("/")) continue;
 
       const parts = omFm.split("/").map((p) => parseFloat(p.trim()));
-      const obtained = Number.isFinite(parts[0]) ? parts[0] : 0;
-      const max = Number.isFinite(parts[1]) ? parts[1] : 0;
+      const obtained = markNumber(parts[0]);
+      const max = markNumber(parts[1]);
 
       const wtParts = owWt && owWt !== "-" && owWt !== "--" && owWt.includes("/")
         ? owWt.split("/").map((p) => parseFloat(p.trim()))
         : [];
-      const obtainedWeightage = Number.isFinite(wtParts?.[0]) ? wtParts[0] : obtained;
-      const weightage = Number.isFinite(wtParts?.[1]) ? wtParts[1] : max;
+      const obtainedWeightage = wtParts.length > 0
+        ? markNumber(wtParts[0])
+        : obtained;
+      const weightage = wtParts.length > 1
+        ? markNumber(wtParts[1])
+        : max;
 
       rows.push({
         subjectcode: subjectcode || subjectdesc,
@@ -609,7 +634,7 @@ function findMarkRowsDeep(payload: unknown): PortalMarkRow[] {
         if (objects.length > 0) {
           const score = (o: Record<string, unknown>) =>
             (o.subjectcode || o.subjectCode || o.subjectdesc || o.subjectDesc || o.subject ? 1 : 0) +
-            (o.obtainedmarks || o.obtainedMarks || o.marks || o.obtained ? 1 : 0) +
+            (hasPortalValue(o.obtainedmarks, o.obtainedMarks, o.marks, o.obtained) ? 1 : 0) +
             (o.eventcode || o.eventCode || o.exameventid || o.examEventId || o.event ? 1 : 0);
           const plausible = objects.filter((o) => score(o) >= 2);
           if (plausible.length > 0) out.push(...(plausible as unknown as PortalMarkRow[]));
@@ -877,7 +902,7 @@ export function mapDetailedMarks(rows: PortalMarkRow[]): DetailedCourseMarks[] {
         subject: rawSubject || rawCode,
         code: rawCode || key,
         components: [],
-        total: 0,
+        total: null,
       };
       bySubject.set(key, newEntry);
       entry = newEntry;
@@ -903,15 +928,43 @@ export function mapDetailedMarks(rows: PortalMarkRow[]): DetailedCourseMarks[] {
       )
     ) || "Marks";
 
-    const obtained = num(getMarkField(row, "obtainedmarks", "obtainedMarks", "marks", "obtained"));
-    const max = num(getMarkField(row, "fullmarks", "fullMarks", "maxmarks", "maxMarks", "weightage"));
+    const obtained = markNumber(
+      getMarkField(row, "obtainedmarks", "obtainedMarks", "marks", "obtained")
+    );
+    const max = markNumber(
+      getMarkField(row, "fullmarks", "fullMarks", "maxmarks", "maxMarks", "weightage")
+    );
 
     entry.components.push({
       name: eventName,
       obtained,
       max,
     });
-    entry.total = Math.round((entry.total + obtained) * 10) / 10;
+  }
+  for (const entry of bySubject.values()) {
+    let total = 0;
+    let hasCompleteMarks = entry.components.length > 0;
+    for (const component of entry.components) {
+      const obtained = component.obtained;
+      const max = component.max;
+      if (
+        typeof obtained !== "number" ||
+        !Number.isFinite(obtained) ||
+        obtained < 0 ||
+        typeof max !== "number" ||
+        !Number.isFinite(max) ||
+        max < 0
+      ) {
+        hasCompleteMarks = false;
+        break;
+      }
+      total += obtained;
+      if (!Number.isFinite(total)) {
+        hasCompleteMarks = false;
+        break;
+      }
+    }
+    entry.total = hasCompleteMarks ? Math.round(total * 10) / 10 : null;
   }
   return [...bySubject.values()];
 }
@@ -919,10 +972,10 @@ export function mapDetailedMarks(rows: PortalMarkRow[]): DetailedCourseMarks[] {
 /** First ten mark rows, mirroring the WebKiosk parser's `recentMarks[0..10]`. */
 export function mapRecentMarks(rows: PortalMarkRow[]): Array<{
   subject: string;
-  marks: number;
+  marks: number | null;
   code?: string;
   event?: string;
-  max?: number;
+  max?: number | null;
 }> {
   return rows.map((rawRow) => {
     const row = rawRow as Record<string, unknown>;
@@ -949,14 +1002,18 @@ export function mapRecentMarks(rows: PortalMarkRow[]): Array<{
         "assessment"
       )
     );
-    const marks = num(getMarkField(row, "obtainedmarks", "obtainedMarks", "marks", "obtained"));
-    const max = num(getMarkField(row, "fullmarks", "fullMarks", "maxmarks", "maxMarks", "weightage"));
+    const marks = markNumber(
+      getMarkField(row, "obtainedmarks", "obtainedMarks", "marks", "obtained")
+    );
+    const max = markNumber(
+      getMarkField(row, "fullmarks", "fullMarks", "maxmarks", "maxMarks", "weightage")
+    );
     return {
       subject,
       marks,
       code: code || undefined,
       event: event || undefined,
-      max: max || undefined,
+      max,
     };
   });
 }

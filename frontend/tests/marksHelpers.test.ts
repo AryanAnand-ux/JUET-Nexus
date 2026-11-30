@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatMarkValue, summarizeMarks } from "../lib/marksHelpers.ts";
+import {
+  formatMarkValue,
+  sumComponentMaxima,
+  summarizeMarks,
+} from "../lib/marksHelpers.ts";
 
 test("marks summary: uses only marks with an available maximum", () => {
   const summary = summarizeMarks([
@@ -34,6 +38,22 @@ test("marks summary: a genuine zero score is still counted", () => {
   assert.equal(summary.scored, 0);
   assert.equal(summary.percentage, 0);
   assert.equal(summary.counted, 1);
+});
+
+test("component maxima aggregate only when every maximum is valid", () => {
+  assert.equal(sumComponentMaxima([{ max: 20 }, { max: 30 }]), 50);
+  assert.equal(sumComponentMaxima([{ max: 20 }, { max: null }]), null);
+  assert.equal(sumComponentMaxima([{ max: 20 }, { max: -1 }]), null);
+  assert.equal(sumComponentMaxima([{ max: 0 }]), 0);
+});
+
+test("a genuine zero maximum does not produce a percentage", () => {
+  const summary = summarizeMarks([{ subject: "A", obtained: 0, max: 0 }]);
+
+  assert.equal(summary.scored, null);
+  assert.equal(summary.maximum, null);
+  assert.equal(summary.percentage, null);
+  assert.equal(summary.counted, 0);
 });
 
 test("formatMarkValue: formats compactly and shows unavailable as dash", () => {
