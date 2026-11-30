@@ -16,6 +16,14 @@ That's pretty much why I built **JUET Nexus** — a simple dashboard that brings
 
 Next.js 15 · TypeScript · Tailwind CSS · CampusLynx API
 
+### Local Configuration
+
+The proxy verifies the CampusLynx TLS certificate by default. Keep
+`PORTAL_REJECT_UNAUTHORIZED` unset or set it to `true` in production. An explicit
+`PORTAL_REJECT_UNAUTHORIZED=false` opt-out is accepted only with
+`NODE_ENV=development`; invalid values and attempts to disable verification in
+other environments fail closed.
+
 ### Give It a Try
 
 **[Open JUET Nexus](https://juetnexus.vercel.app)**

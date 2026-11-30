@@ -11,6 +11,7 @@
 
 import https from "node:https";
 import { NextRequest } from "next/server";
+import { resolvePortalTlsVerification } from "@/lib/portalTlsConfig";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -50,7 +51,11 @@ const DROP_HEADERS = new Set([
   "accept",
 ]);
 
-const rejectUnauthorized = process.env.PORTAL_REJECT_UNAUTHORIZED === "true";
+// Resolve once so the pooled Agent and each request share the same fail-closed policy.
+const rejectUnauthorized = resolvePortalTlsVerification(
+  process.env.PORTAL_REJECT_UNAUTHORIZED,
+  process.env.NODE_ENV
+);
 
 const upstreamAgent = new https.Agent({
   keepAlive: true,
