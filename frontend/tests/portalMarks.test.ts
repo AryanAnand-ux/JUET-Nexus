@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mapDetailedMarks, mapRecentMarks } from "../lib/portalDashboard.ts";
+import {
+  fetchMarkRows,
+  mapDetailedMarks,
+  mapRecentMarks,
+} from "../lib/portalDashboard.ts";
+import { matchesAssessment } from "../lib/assessmentMapping.ts";
 
 test("mark mapping preserves a genuine zero and keeps missing or invalid scores unavailable", () => {
   const rows = [
@@ -69,4 +74,140 @@ test("course totals sum scores when every component maximum is valid", () => {
   ]);
 
   assert.equal(course.total, 25);
+});
+
+test("mark rows with alternate or missing subject codes stay in one subject", () => {
+  const courses = mapDetailedMarks([
+    { subjectcode: "CS101", subjectdesc: "Computer Science", eventcode: "TEST-1", obtainedmarks: 10, fullmarks: 20 },
+    { subjectdesc: "Computer Science", eventcode: "PRACTICAL-1", obtainedmarks: 8, fullmarks: 10 },
+    { subjectcode: "CSE101", subjectdesc: "Computer Science", eventcode: "TEST-2", obtainedmarks: 12, fullmarks: 20 },
+  ]);
+
+  assert.equal(courses.length, 1);
+  const [course] = courses;
+  assert.equal(course.components.length, 3);
+});
+
+test("per-event results inherit the ERP assessment label and deduplicate with base rows", async () => {
+  const row = {
+    subjectcode: "CS101",
+    subjectdesc: "Computer Science",
+    exameventid: "event-t1",
+    obtainedmarks: 10,
+    fullmarks: 20,
+  };
+  const transport = {
+    async postEncrypted(path: string, payload: Record<string, unknown> = {}) {
+      if (path.includes("getstudentexamevents")) {
+        return {
+          status: { responseStatus: "Success" },
+          response: {
+            eventcode: {
+              examevent: [{ exameventid: "event-t1", exameventdesc: "TEST-1" }],
+            },
+          },
+        };
+      }
+      return {
+        status: { responseStatus: "Success" },
+        response: {
+          viewmarksbystudent: payload.exameventid ? [row] : [row],
+        },
+      };
+    },
+  };
+
+  const rows = await fetchMarkRows(transport as never, {
+    instituteid: "institute",
+    registrationid: "registration",
+    companyid: "company",
+  });
+
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].eventcode, "TEST-1");
+  assert.equal(matchesAssessment(String(rows[0].eventcode), "T1"), true);
+});
+
+test("same-label per-event rows deduplicate by assessment label", async () => {
+  const row = {
+    subjectcode: "CS101",
+    subjectdesc: "Computer Science",
+    obtainedmarks: 10,
+    fullmarks: 20,
+  };
+  const transport = {
+    async postEncrypted(path: string, payload: Record<string, unknown> = {}) {
+      if (path.includes("getstudentexamevents")) {
+        return {
+          status: { responseStatus: "Success" },
+          response: {
+            eventcode: {
+              examevent: [
+                { exameventid: "event-a", exameventdesc: "COMMON TEST" },
+                { exameventid: "event-b", exameventdesc: "COMMON TEST" },
+              ],
+            },
+          },
+        };
+      }
+
+      if (!payload.exameventid) {
+        return { status: { responseStatus: "Success" }, response: { viewmarksbystudent: [] } };
+      }
+
+      return {
+        status: { responseStatus: "Success" },
+        response: {
+          viewmarksbystudent: payload.exameventid === "event-a" ? [row, row] : [row],
+        },
+      };
+    },
+  };
+
+  const rows = await fetchMarkRows(transport as never, {
+    instituteid: "institute",
+    registrationid: "registration",
+    companyid: "company",
+  });
+
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].eventcode, "COMMON TEST");
+});
+
+test("base and per-event copies without response IDs deduplicate using one unambiguous event ID", async () => {
+  const row = {
+    subjectcode: "CS212",
+    subjectdesc: "Computer Networks Lab",
+    eventcode: "P-1",
+    obtainedmarks: 7,
+    fullmarks: 15,
+  };
+  const transport = {
+    async postEncrypted(path: string, payload: Record<string, unknown> = {}) {
+      if (path.includes("getstudentexamevents")) {
+        return {
+          status: { responseStatus: "Success" },
+          response: {
+            eventcode: {
+              examevent: [{ exameventid: "event-p1", exameventdesc: "P-1" }],
+            },
+          },
+        };
+      }
+      return {
+        status: { responseStatus: "Success" },
+        response: { viewmarksbystudent: payload.exameventid ? [row, row] : [row] },
+      };
+    },
+  };
+
+  const rows = await fetchMarkRows(transport as never, {
+    instituteid: "institute",
+    registrationid: "registration",
+    companyid: "company",
+  });
+
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].exameventid, "event-p1");
+  assert.equal(rows[0].eventcode, "P-1");
 });

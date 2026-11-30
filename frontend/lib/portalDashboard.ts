@@ -729,11 +729,18 @@ export async function fetchMarkRows(
 
   // Strategy 3: Multi-event query.
   const knownEventIds = new Set<string>();
+  const eventDescriptions = new Map<string, string>();
   const seenEventKeys = new Set<string>();
 
-  const addEventId = (id: unknown) => {
+  const addEventId = (id: unknown, description?: unknown) => {
     const s = String(id ?? "").trim();
-    if (s) knownEventIds.add(s);
+    if (!s) return;
+    knownEventIds.add(s);
+    const label = text(description);
+    if (label) {
+      eventDescriptions.set(s, label);
+      eventDescriptions.set(s.toUpperCase(), label);
+    }
   };
 
   const collectEventIdsDeep = (payload: unknown, depth = 0) => {
@@ -768,7 +775,10 @@ export async function fetchMarkRows(
 
     if (Array.isArray(rawEvents)) {
       for (const ev of rawEvents) {
-        addEventId(ev?.exameventid ?? ev?.eventid ?? ev?.id);
+        addEventId(
+          ev?.exameventid ?? ev?.eventid ?? ev?.id,
+          ev?.exameventdesc ?? ev?.eventdesc ?? ev?.eventname ?? ev?.name
+        );
       }
     }
     collectEventIdsDeep(eventRes);
@@ -809,7 +819,38 @@ export async function fetchMarkRows(
           companyid: args.companyid,
           exameventid,
         });
-        return extractMarkRowsFromPayload(rawRes, EXAM_MARKS_PATH);
+        const rows = extractMarkRowsFromPayload(rawRes, EXAM_MARKS_PATH);
+        const eventDescription = eventDescriptions.get(exameventid);
+
+        return rows.map((row) => {
+          const record = row as Record<string, unknown>;
+          const rowEventId = text(
+            getMarkField(record, "exameventid", "examEventId", "eventid", "eventId")
+          );
+          const eventLabel = text(
+            getMarkField(
+              record,
+              "eventcode",
+              "eventCode",
+              "eventdesc",
+              "eventDesc",
+              "exameventdesc",
+              "eventName",
+              "eventname",
+              "testname",
+              "assessment"
+            )
+          );
+          return {
+            ...row,
+            // The request itself identifies this event even when CampusLynx
+            // omits the event ID from its marks response.
+            exameventid: rowEventId || exameventid,
+            ...((!eventLabel || eventLabel === exameventid) && eventDescription
+              ? { eventcode: eventDescription }
+              : {}),
+          };
+        });
       } catch {
         return [] as PortalMarkRow[];
       }
@@ -823,9 +864,64 @@ export async function fetchMarkRows(
     }
   }
 
+  // Base mark rows can carry only the event ID. Add the ERP description so the
+  // same row can be classified by the assessment filters and deduplicated.
+  for (let index = 0; index < jsonRows.length; index++) {
+    const row = jsonRows[index];
+    const record = row as Record<string, unknown>;
+    const eventId = text(getMarkField(record, "exameventid", "examEventId", "eventid"));
+    const eventDescription = eventDescriptions.get(eventId);
+    if (!eventDescription) continue;
+    const eventLabel = text(
+      getMarkField(
+        record,
+        "eventcode",
+        "eventCode",
+        "eventdesc",
+        "eventDesc",
+        "exameventdesc",
+        "eventName",
+        "eventname",
+        "testname",
+        "assessment"
+      )
+    );
+    if (!eventLabel || eventLabel === eventId) {
+      jsonRows[index] = { ...row, eventcode: eventDescription };
+    }
+  }
+
   // Build subject description -> subject code lookup from JSON rows so PDF rows
   // (which may lack parenthesized subject codes) normalize to the same code.
   const norm = (s: unknown) => String(s ?? "").trim().toUpperCase().replace(/\s+/g, " ");
+  const idsByEventDescription = new Map<string, Set<string>>();
+  for (const id of knownEventIds) {
+    const description = eventDescriptions.get(id);
+    if (!description) continue;
+    const normalizedDescription = norm(description);
+    const ids = idsByEventDescription.get(normalizedDescription) || new Set<string>();
+    ids.add(id);
+    idsByEventDescription.set(normalizedDescription, ids);
+  }
+  const uniqueEventIdForDescription = (description: unknown) => {
+    const ids = idsByEventDescription.get(norm(description));
+    return ids?.size === 1 ? [...ids][0] : undefined;
+  };
+
+  // Infer IDs only when a description maps to one event. Ambiguous descriptions
+  // stay unchanged; label-first deduplication below preserves prior display behavior.
+  for (let index = 0; index < jsonRows.length; index++) {
+    const row = jsonRows[index] as Record<string, unknown>;
+    const eventId = text(getMarkField(row, "exameventid", "examEventId", "eventid", "eventId"));
+    if (eventId) continue;
+    const description = getMarkField(
+      row,
+      "eventcode", "eventCode", "eventdesc", "eventDesc", "exameventdesc", "eventName", "eventname", "event", "testname", "assessment"
+    );
+    const inferredId = uniqueEventIdForDescription(description);
+    if (inferredId) jsonRows[index] = { ...row, exameventid: inferredId };
+  }
+
   const descToCode = new Map<string, string>();
   for (const row of jsonRows) {
     const r = row as Record<string, unknown>;
@@ -857,7 +953,20 @@ export async function fetchMarkRows(
     const r = row as Record<string, unknown>;
     const code = norm(r.subjectcode || r.subjectCode || r.code);
     const desc = norm(r.subjectdesc || r.subjectDesc || r.subjectname || r.subjectName || r.subject);
-    const ev = norm(r.eventcode || r.eventCode || r.eventdesc || r.eventDesc || r.event || r.exameventid);
+    const rawEventId = norm(r.exameventid || r.examEventId || r.eventid);
+    const rawEventDescription = norm(
+      r.eventcode || r.eventCode || r.eventdesc || r.eventDesc || r.event || r.exameventdesc
+    );
+    const eventIdForDescription = text(
+      r.exameventid || r.examEventId || r.eventid || r.eventId
+    );
+    // Preserve the historical label-first deduplication behavior so base and
+    // per-event copies with the same assessment label collapse together.
+    // Use ERP metadata to resolve rows that have only an event ID.
+    const ev =
+      rawEventDescription ||
+      norm(eventDescriptions.get(eventIdForDescription)) ||
+      rawEventId;
     if (!code && !desc && !ev) continue;
 
     const codeKey = code ? `C:${code}:::${ev}` : "";
@@ -888,24 +997,34 @@ function getMarkField(row: Record<string, unknown>, ...keys: string[]): unknown 
 
 /** Group per-event rows into one entry per subject, preserving portal order. */
 export function mapDetailedMarks(rows: PortalMarkRow[]): DetailedCourseMarks[] {
-  const bySubject = new Map<string, DetailedCourseMarks>();
+  const entries: DetailedCourseMarks[] = [];
+  const byCode = new Map<string, DetailedCourseMarks>();
+  const byName = new Map<string, DetailedCourseMarks>();
   for (const rawRow of rows) {
     const row = rawRow as Record<string, unknown>;
     const rawCode = text(getMarkField(row, "subjectcode", "subjectCode", "code"));
     const rawSubject = text(getMarkField(row, "subjectdesc", "subjectDesc", "subjectname", "subjectName", "subject"));
-    const key = rawCode || rawSubject;
-    if (!key) continue;
+    const normalizedCode = rawCode.toUpperCase().replace(/\s+/g, "");
+    const normalizedName = rawSubject.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (!normalizedCode && !normalizedName) continue;
 
-    let entry = bySubject.get(key);
+    let entry = normalizedCode ? byCode.get(normalizedCode) : undefined;
+    if (!entry && normalizedName) {
+      entry = byName.get(normalizedName);
+    }
     if (!entry) {
       const newEntry: DetailedCourseMarks = {
         subject: rawSubject || rawCode,
-        code: rawCode || key,
+        code: rawCode || rawSubject,
         components: [],
         total: null,
       };
-      bySubject.set(key, newEntry);
+      entries.push(newEntry);
       entry = newEntry;
+    }
+    if (normalizedCode) byCode.set(normalizedCode, entry);
+    if (normalizedName && !byName.has(normalizedName)) {
+      byName.set(normalizedName, entry);
     }
 
     const eventName = text(
@@ -941,7 +1060,7 @@ export function mapDetailedMarks(rows: PortalMarkRow[]): DetailedCourseMarks[] {
       max,
     });
   }
-  for (const entry of bySubject.values()) {
+  for (const entry of entries) {
     let total = 0;
     let hasCompleteMarks = entry.components.length > 0;
     for (const component of entry.components) {
@@ -966,7 +1085,7 @@ export function mapDetailedMarks(rows: PortalMarkRow[]): DetailedCourseMarks[] {
     }
     entry.total = hasCompleteMarks ? Math.round(total * 10) / 10 : null;
   }
-  return [...bySubject.values()];
+  return entries;
 }
 
 /** First ten mark rows, mirroring the WebKiosk parser's `recentMarks[0..10]`. */
