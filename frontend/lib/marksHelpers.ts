@@ -3,8 +3,8 @@
 export interface MarkItem {
   subject: string;
   code?: string;
-  obtained?: number;
-  max?: number;
+  obtained?: number | null;
+  max?: number | null;
   assessmentName?: string;
 }
 
@@ -17,6 +17,24 @@ export interface MarkSummary {
   percentage: number | null;
   /** Number of marks included in both totals. */
   counted: number;
+}
+
+/** Sum component maxima only when every maximum is known and valid. */
+export function sumComponentMaxima(
+  components: readonly { max?: number | null }[] | undefined
+): number | null {
+  if (!components?.length) return null;
+
+  let maximum = 0;
+  for (const component of components) {
+    const max = component.max;
+    if (typeof max !== "number" || !Number.isFinite(max) || max < 0) {
+      return null;
+    }
+    maximum += max;
+    if (!Number.isFinite(maximum)) return null;
+  }
+  return maximum;
 }
 
 /**

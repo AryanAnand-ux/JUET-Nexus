@@ -52,10 +52,10 @@ export interface PerformanceData {
   semesters: SemesterRecord[];
   recentMarks?: Array<{
     subject: string;
-    marks: number;
+    marks: number | null;
     code?: string;
     event?: string;
-    max?: number;
+    max?: number | null;
   }>;
 }
 
@@ -76,15 +76,15 @@ export interface RegisteredCourse {
 
 export interface MarkComponent {
   name: string;
-  obtained: number;
-  max: number;
+  obtained: number | null;
+  max: number | null;
 }
 
 export interface DetailedCourseMarks {
   subject: string;
   code: string;
   components: MarkComponent[];
-  total: number;
+  total: number | null;
 }
 
 // Complete Dashboard Response

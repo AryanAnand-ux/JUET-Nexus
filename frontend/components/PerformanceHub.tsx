@@ -11,6 +11,7 @@ import type { PerformanceData, DetailedCourseMarks } from "@/types";
 import {
   formatMarkValue,
   summarizeMarks,
+  sumComponentMaxima,
   type MarkItem,
 } from "@/lib/marksHelpers";
 import { ClipboardList } from "lucide-react";
@@ -289,13 +290,11 @@ const PerformanceHubComponent: React.FC<PerformanceHubProps> = ({
       if (performance.recentMarks && performance.recentMarks.length > 0) {
         return performance.recentMarks.map((mark) => {
           const matchingCourse = findCourse(mark.subject);
-          const maxForMark =
-            mark.max || matchingCourse?.components?.reduce((sum, c) => sum + (c.max || 0), 0);
           return {
             subject: mark.subject,
             code: mark.code || matchingCourse?.code,
             obtained: mark.marks,
-            max: maxForMark,
+            max: mark.max,
             assessmentName: mark.event || undefined,
           };
         });
@@ -304,7 +303,7 @@ const PerformanceHubComponent: React.FC<PerformanceHubProps> = ({
         subject: m.subject,
         code: m.code,
         obtained: m.total,
-        max: m.components?.reduce((sum, c) => sum + (c.max || 0), 0),
+        max: sumComponentMaxima(m.components),
       }));
     }
 
