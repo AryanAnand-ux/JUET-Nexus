@@ -11,6 +11,15 @@
 
 import https from "node:https";
 import { NextRequest } from "next/server";
+import {
+  buildProxyHeaders,
+  createProxyRateLimiter,
+  getTrustedClientIp,
+  isAllowedProxyMethod,
+  isJsonContentType,
+  resolveProxyEndpoint,
+  sanitizeProxyPayload,
+} from "../proxySecurity";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,29 +35,7 @@ const UPSTREAM_BASE = (
 const MAX_BODY_BYTES = 512 * 1024;
 const UPSTREAM_TIMEOUT_MS = 55_000;
 const PATH_SEGMENT = /^[A-Za-z0-9._~-]+$/;
-
-const DROP_HEADERS = new Set([
-  "host",
-  "connection",
-  "keep-alive",
-  "content-length",
-  "transfer-encoding",
-  "te",
-  "trailer",
-  "via",
-  "upgrade",
-  "expect",
-  "proxy-authenticate",
-  "proxy-authorization",
-  "cdn-loop",
-  "accept-encoding",
-  "origin",
-  "referer",
-  "forwarded",
-  "cookie",
-  "user-agent",
-  "accept",
-]);
+const checkProxyRateLimit = createProxyRateLimiter();
 
 const rejectUnauthorized = process.env.PORTAL_REJECT_UNAUTHORIZED === "true";
 
@@ -150,36 +137,67 @@ async function handleProxy(
   context: { params: Promise<{ path: string[] }> }
 ): Promise<Response> {
   const { path } = await context.params;
+  const endpoint = resolveProxyEndpoint(path);
+  if (!endpoint) {
+    return Response.json({ message: "Unsupported proxy endpoint" }, { status: 404 });
+  }
+
+  const method = req.method.toUpperCase();
+  if (!isAllowedProxyMethod(endpoint, method)) {
+    return Response.json(
+      { message: "Method not allowed" },
+      {
+        status: 405,
+        headers: { Allow: endpoint.rule.methods.join(", ") },
+      }
+    );
+  }
+
+  if (req.nextUrl.search) {
+    return Response.json({ message: "Query parameters are not supported" }, { status: 400 });
+  }
+
+  if (method === "POST" && !isJsonContentType(req.headers.get("content-type"))) {
+    return Response.json({ message: "Expected application/json request body" }, { status: 415 });
+  }
+
+  const proxyHeaders = buildProxyHeaders(req.headers, endpoint, method);
+  if (!proxyHeaders.ok) {
+    return Response.json({ message: proxyHeaders.message }, { status: proxyHeaders.status });
+  }
+
+  if (endpoint.rule.rateLimit) {
+    const candidateIp = getTrustedClientIp(req.headers, {
+      isVercel: process.env.VERCEL === "1",
+      isProduction: process.env.NODE_ENV === "production",
+    });
+    if (!candidateIp) {
+      return Response.json({ message: "Rate limiting unavailable" }, { status: 503 });
+    }
+
+    const rateLimit = await checkProxyRateLimit(endpoint, candidateIp);
+    if (rateLimit.unavailable) {
+      return Response.json({ message: "Rate limiting unavailable" }, { status: 503 });
+    }
+    if (!rateLimit.allowed) {
+      return Response.json(
+        { message: "Too many authentication requests" },
+        {
+          status: 429,
+          headers: { "Retry-After": String(rateLimit.retryAfterSeconds ?? 1) },
+        }
+      );
+    }
+  }
+
   let target: string;
   try {
-    target = buildUpstreamTarget(path, req.nextUrl.search);
+    target = buildUpstreamTarget(path, "");
   } catch {
     return Response.json({ message: "Invalid proxy path" }, { status: 400 });
   }
 
-  const method = req.method.toUpperCase();
-  const headers: Record<string, string> = {
-    Origin: PORTAL_ORIGIN,
-    Referer: PORTAL_REFERER,
-    "Accept-Encoding": "identity",
-    Accept: req.headers.get("accept") || "application/json, text/plain, */*",
-    "User-Agent":
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-  };
-
-  req.headers.forEach((value, key) => {
-    const lk = key.toLowerCase();
-    if (
-      DROP_HEADERS.has(lk) ||
-      lk.startsWith("x-forwarded") ||
-      lk.startsWith("x-vercel") ||
-      lk.startsWith("sec-") ||
-      lk === "x-real-ip"
-    ) {
-      return;
-    }
-    headers[key] = value;
-  });
+  const headers = proxyHeaders.headers;
 
   let body: Buffer | undefined;
   if (method !== "GET" && method !== "HEAD") {
@@ -214,9 +232,15 @@ async function handleProxy(
 
       if (totalBytes > 0) {
         body = Buffer.concat(chunks, totalBytes);
-        headers["content-length"] = String(body.length);
       }
     }
+
+    const sanitizedBody = sanitizeProxyPayload(endpoint, body ?? Buffer.alloc(0));
+    if (!sanitizedBody) {
+      return Response.json({ message: "Invalid request payload" }, { status: 400 });
+    }
+    body = sanitizedBody;
+    headers["content-length"] = String(sanitizedBody.length);
   }
 
   try {

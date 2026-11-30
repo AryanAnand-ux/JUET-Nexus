@@ -16,6 +16,23 @@ That's pretty much why I built **JUET Nexus** — a simple dashboard that brings
 
 Next.js 15 · TypeScript · Tailwind CSS · CampusLynx API
 
+### Proxy configuration
+
+Production deployments must configure `PROXY_RATE_LIMIT_REST_API_URL` and
+`PROXY_RATE_LIMIT_REST_API_TOKEN` with an HTTPS Redis-compatible REST service.
+Authentication proxy requests fail closed with a service error when the shared
+rate limiter is missing or unreachable. Local development uses an in-memory
+limiter and a single shared local IP bucket.
+
+Production IP-based rate limiting requires deployment on Vercel. The proxy uses
+Vercel's `x-vercel-forwarded-for` request header and ignores `x-real-ip` and
+`x-forwarded-for`. Authentication requests fail closed when Vercel or a single
+valid Vercel client IP cannot be established. Enable Vercel's system environment
+variables so its `VERCEL=1` runtime marker is available. Do not put the deployment
+behind another proxy unless Vercel Trusted Proxy is configured. See [Vercel request
+headers](https://vercel.com/docs/headers/request-headers) and [system environment
+variables](https://vercel.com/docs/environment-variables/system-environment-variables).
+
 ### Give It a Try
 
 **[Open JUET Nexus](https://juetnexus.vercel.app)**
