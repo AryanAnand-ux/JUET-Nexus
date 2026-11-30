@@ -23,6 +23,7 @@ import {
   PortalError,
 } from "@/lib/errors";
 import { reusableInFlightRequest } from "@/lib/featureCache";
+import { shouldRefreshDashboardOnNavigation } from "@/lib/navigation";
 import type { DashboardResponse } from "@/types";
 
 export interface DashboardState {
@@ -61,6 +62,15 @@ let sharedData: {
 let inFlightDashboardPromise: Promise<{ data: any; cacheHeader: any; fetchedAt: Date; ttl: number }> | null = null;
 let inFlightEnrollment: string | null = null;
 let inFlightExtrasEnrollment: string | null = null;
+
+function isRestoringBrowserHistory(): boolean {
+  if (typeof performance === "undefined") return false;
+  const navigationEntry = performance.getEntriesByType("navigation")[0] as
+    | PerformanceNavigationTiming
+    | undefined;
+  if (navigationEntry) return shouldRefreshDashboardOnNavigation(navigationEntry.type);
+  return (performance as Performance & { navigation?: { type?: number } }).navigation?.type === 2;
+}
 
 /** Clears the cross-page snapshot (used on manual cache invalidation and logout). */
 export function clearSharedDashboard(enrollment?: string | null) {
@@ -429,8 +439,11 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
         error: null,
       }));
 
-      lastAutoRefreshAt = Date.now();
-      fetchDashboard(true);
+      if (!isRestoringBrowserHistory()) {
+        lastAutoRefreshAt = Date.now();
+        fetchDashboard(true);
+      }
+
       return;
     }
 

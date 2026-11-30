@@ -214,9 +214,8 @@ export default function DashboardPage() {
     }
   }, []);
 
-  const activeEnrollment = isHydrated
-    ? enrollment || loadSession()?.enrollment || null
-    : null;
+  const sessionEnrollment = enrollment || loadSession()?.enrollment || null;
+  const activeEnrollment = isHydrated ? sessionEnrollment : null;
 
   const {
     data,
@@ -226,7 +225,7 @@ export default function DashboardPage() {
     refresh,
     invalidateCache,
     cachedAt,
-  } = useDashboard(activeEnrollment);
+  } = useDashboard(sessionEnrollment);
 
   const [isRefreshingData, setIsRefreshingData] = useState(false);
 
