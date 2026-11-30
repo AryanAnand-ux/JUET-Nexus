@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { AttendanceRecord } from "@/types";
-import { PortalError, SessionExpiredError } from "@/lib/errors";
+import { isAuthenticationFailure } from "@/lib/errors";
 import {
   computeAttendanceChecksum,
   fetchAttendanceDetailDirect,
@@ -16,7 +16,7 @@ export interface AttendancePrefetchStatus {
   failed: number;
 }
 
-const MAX_CONCURRENT_PREFETCH = 10; // Fetch all subjects concurrently in background
+const MAX_CONCURRENT_PREFETCH = 10; // Bound background requests with a worker pool
 const INITIAL_PREFETCH_DELAY_MS = 0; // Start immediately once overview is available
 const TASK_STAGGER_MS = 0;
 
@@ -55,7 +55,7 @@ function isSlowOrSaveDataConnection(): boolean {
 /**
  * useAttendancePrefetch
  * Automatically preloads detailed day-by-day attendance logs for all current-semester
- * courses in the background with concurrency control, smart prioritization, and deduplication.
+ * courses in the background with bounded concurrency, prioritization, and deduplication.
  */
 export function useAttendancePrefetch(
   attendanceRecords: AttendanceRecord[] | undefined,
@@ -213,10 +213,7 @@ export function useAttendancePrefetch(
             completedCount++;
           } catch (err: unknown) {
             failedCount++;
-            if (
-              err instanceof SessionExpiredError ||
-              (err instanceof PortalError && err.httpStatus === 401)
-            ) {
+            if (isAuthenticationFailure(err)) {
               sessionExpired = true;
             }
           } finally {
@@ -231,7 +228,7 @@ export function useAttendancePrefetch(
             }
           }
 
-          // Small stagger between tasks to keep network connection healthy
+          // The worker pool bounds requests; task staggering is currently disabled.
           if (TASK_STAGGER_MS > 0 && !controller.signal.aborted) {
             await new Promise((r) => setTimeout(r, TASK_STAGGER_MS));
           }

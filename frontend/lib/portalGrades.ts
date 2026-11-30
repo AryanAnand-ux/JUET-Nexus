@@ -14,7 +14,10 @@
 
 import type { GradeCardResponse, GradeSubject } from "@/types";
 import { parseOptionalGpa } from "./gradeHelpers";
-import { PortalError } from "./errors"; import type { JuetSession } from "./session"; type PortalIdentity = JuetSession;
+import { isAuthenticationFailure } from "./errors";
+import type { JuetSession } from "./session";
+
+type PortalIdentity = JuetSession;
 
 export interface GradeTransport {
   postEncrypted(path: string, payload: Record<string, unknown>): Promise<unknown>;
@@ -81,7 +84,7 @@ export async function fetchGradeCard(
       studentid = text(info.studentid || info.id || "");
     }
   } catch (err) {
-    if (err instanceof PortalError && err.httpStatus === 401) {
+    if (isAuthenticationFailure(err)) {
       throw err;
     }
     // Non-fatal, try fallback below
@@ -100,7 +103,7 @@ export async function fetchGradeCard(
         if (!studentid) studentid = text(loadRow.studentid);
       }
     } catch (err) {
-      if (err instanceof PortalError && err.httpStatus === 401) {
+      if (isAuthenticationFailure(err)) {
         throw err;
       }
       // Keep best-effort studentid / stynumber

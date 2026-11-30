@@ -4,13 +4,14 @@ import { useState, useEffect, useCallback } from "react";
 import { postEncrypted } from "@/lib/portalClient";
 import { fetchGradeCard } from "@/lib/portalGrades";
 import { loadSession } from "@/lib/session";
-import { PortalError, SessionExpiredError } from "@/lib/errors";
-import { getCached, setCached, sessionCacheKey } from "@/lib/featureCache";
+import { isAuthenticationFailure, PortalError } from "@/lib/errors";
+import { getCached, runInFlight, setCached, sessionCacheKey } from "@/lib/featureCache";
 import type { GradeCardResponse } from "@/types";
 
 export interface GradesState {
   data: GradeCardResponse[] | null;
   isLoading: boolean;
+  isRefreshing: boolean;
   error: { message: string; code?: string } | null;
 }
 
@@ -28,6 +29,7 @@ export function useGrades() {
         return {
           data: entry.data,
           isLoading: false,
+          isRefreshing: false,
           error: null,
         };
       }
@@ -35,6 +37,7 @@ export function useGrades() {
     return {
       data: null,
       isLoading: true,
+      isRefreshing: false,
       error: null,
     };
   });
@@ -46,9 +49,10 @@ export function useGrades() {
         ...prev,
         error: {
           message: "Session expired. Please log in again.",
-          code: "SESSION_EXPIRED",
+          code: "NO_SESSION",
         },
         isLoading: false,
+        isRefreshing: false,
       }));
       return;
     }
@@ -59,6 +63,7 @@ export function useGrades() {
       setState({
         data: entry.data,
         isLoading: false,
+        isRefreshing: false,
         error: null,
       });
       return;
@@ -69,21 +74,17 @@ export function useGrades() {
         ...prev,
         data: prev.data ?? entry?.data ?? null,
         isLoading: !prev.data && !entry?.data,
+        isRefreshing: Boolean(prev.data ?? entry?.data),
         error: null,
       }));
 
       const enrollmentKey = session.enrollment.trim().toUpperCase();
-      let promise = inFlightGradesByEnrollment.get(enrollmentKey);
-      if (!promise) {
-        promise = fetchGradeCard(
+      const responseData = await runInFlight(inFlightGradesByEnrollment, enrollmentKey, () =>
+        fetchGradeCard(
           { postEncrypted: (path, payload) => postEncrypted(path, payload) },
           session
-        ).finally(() => {
-          inFlightGradesByEnrollment.delete(enrollmentKey);
-        });
-        inFlightGradesByEnrollment.set(enrollmentKey, promise);
-      }
-      const responseData = await promise;
+        )
+      );
 
       if (loadSession()?.enrollment?.trim().toUpperCase() !== enrollmentKey) {
         return;
@@ -94,13 +95,11 @@ export function useGrades() {
       setState({
         data: responseData,
         isLoading: false,
+        isRefreshing: false,
         error: null,
       });
     } catch (error: unknown) {
-      if (
-        error instanceof SessionExpiredError ||
-        (error instanceof PortalError && error.httpStatus === 401)
-      ) {
+      if (isAuthenticationFailure(error)) {
         setState((prev) => ({
           ...prev,
           error: {
@@ -108,6 +107,7 @@ export function useGrades() {
             code: "SESSION_RENEWING",
           },
           isLoading: false,
+          isRefreshing: false,
         }));
         return;
       }
@@ -120,12 +120,19 @@ export function useGrades() {
         ...prev,
         error: { message: errorMessage, code: errorCode },
         isLoading: false,
+        isRefreshing: false,
       }));
     }
   }, []);
 
   useEffect(() => {
     fetchGrades();
+  }, [fetchGrades]);
+
+  useEffect(() => {
+    const handleOnline = () => void fetchGrades(true);
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
   }, [fetchGrades]);
 
   return {

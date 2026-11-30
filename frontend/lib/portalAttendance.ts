@@ -200,15 +200,10 @@ function extractResponse(payload: unknown, path: string): Record<string, unknown
     return response as Record<string, unknown>;
   }
 
-  const is401 =
-    envelope?.status === 401 ||
-    envelope?.error === "Unauthorized" ||
-    (envelope?.status?.errors && /unauthorized|session expired/i.test(String(envelope.status.errors)));
-
   const errors = envelope?.status?.errors ?? envelope?.error ?? envelope?.message;
   throw new PortalError(
     `The portal refused ${path}${errors ? `: ${String(errors)}` : "."}`,
-    is401 ? 401 : 502,
+    502,
     payload
   );
 }
@@ -222,8 +217,9 @@ function extractResponse(payload: unknown, path: string): Record<string, unknown
  * an empty list -- two of thirteen captured subject/components do exactly this
  * (MINOR PROJECT-1 and SUMMER INTERNSHIP, both practical-only). Treating that
  * as an error would 502 the whole subject, so it has to be distinguishable from
- * a genuine failure such as an expired token. Match on the message, not on the
- * status alone, and let anything unrecognised still throw.
+ * a genuine failure. Match on the message, not on the status alone, and let
+ * anything unrecognised still throw. HTTP auth failures are handled by the
+ * authenticated transport before this envelope is unwrapped.
  */
 function isNoRecordsFailure(payload: unknown): boolean {
   const envelope = payload as any;

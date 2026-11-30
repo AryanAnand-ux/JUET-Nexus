@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect, useRef } from "react";
-import { PortalError, SessionExpiredError } from "@/lib/errors";
+import { isAuthenticationFailure, PortalError } from "@/lib/errors";
 import type { AttendanceDetailsResponse } from "@/types";
 
 export interface AttendanceDetailsState {
@@ -139,10 +139,7 @@ export function useAttendanceDetails(
           return;
         }
 
-        if (
-          error instanceof SessionExpiredError ||
-          (error instanceof PortalError && error.httpStatus === 401)
-        ) {
+        if (isAuthenticationFailure(error)) {
           setState((prev) => ({
             ...prev,
             error: {
@@ -205,6 +202,12 @@ export function useAttendanceDetails(
       }
     };
   }, []);
+
+  useEffect(() => {
+    const handleOnline = () => void fetchDetails(true);
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
+  }, [fetchDetails]);
 
   return {
     ...state,
