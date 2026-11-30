@@ -20,6 +20,7 @@ import { useExamSchedule } from "@/hooks/useExamSchedule";
 import { useHydrated } from "@/hooks/useHydrated";
 import { performLogout } from "@/utils/logout";
 import { loadSession } from "@/lib/session";
+import { canOfferSignIn } from "@/lib/errors";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import { useAttendanceTarget } from "@/context/AttendanceTargetContext";
 import { AlertTriangle } from "lucide-react";
@@ -47,10 +48,8 @@ const ErrorBanner: React.FC<{
   onLogin?: () => void;
 }> = ({ error, onRetry, onLogin }) => {
   const isAuthError =
-    error.code === "NO_SESSION" ||
-    error.code === "UNAUTHORIZED" ||
-    error.code === "INVALID_SESSION" ||
-    error.message?.toLowerCase().includes("authenticated");
+    error.code === "SESSION_EXPIRED" ||
+    error.code === "SESSION_RENEWING";
 
   const displayMessage = isAuthError
     ? "Your session has expired. You can reconnect below or sign in again."
@@ -73,7 +72,7 @@ const ErrorBanner: React.FC<{
               Try again
             </button>
           )}
-          {onLogin && (
+          {onLogin && canOfferSignIn(error.code) && (
             <button
               type="button"
               onClick={onLogin}
@@ -284,6 +283,7 @@ export default function DashboardPage() {
   const totalAttended = data?.attendance.reduce((sum, r) => sum + r.classesAttended, 0) || 0;
   const totalHeld = data?.attendance.reduce((sum, r) => sum + r.classesHeld, 0) || 0;
   const overallPct = totalHeld > 0 ? (totalAttended / totalHeld) * 100 : 0;
+  const canSignInAgain = canOfferSignIn(error?.code);
 
   return (
     <DashboardLayout
@@ -358,7 +358,9 @@ export default function DashboardPage() {
               Your dashboard is temporarily unavailable
             </h3>
             <p className="mt-2 text-sm text-[var(--ink-muted)] max-w-md mx-auto">
-              We could not reach the university portal. You can retry connecting or sign in again.
+              {canSignInAgain
+                ? "Your portal session needs to be renewed. Sign in again to continue."
+                : "We could not reach the university portal. Your session is saved; try again when the connection returns."}
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <button
@@ -368,15 +370,17 @@ export default function DashboardPage() {
               >
                 Try Reconnecting
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  performLogout().finally(() => router.push("/login"));
-                }}
-                className="rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-card)] px-4 py-2.5 text-sm font-semibold text-[var(--ink-body)] hover:bg-[var(--surface-subtle)] active:scale-95 transition"
-              >
-                Sign in again
-              </button>
+              {canSignInAgain && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    performLogout().finally(() => router.push("/login"));
+                  }}
+                  className="rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-card)] px-4 py-2.5 text-sm font-semibold text-[var(--ink-body)] hover:bg-[var(--surface-subtle)] active:scale-95 transition"
+                >
+                  Sign in again
+                </button>
+              )}
             </div>
           </div>
         )}

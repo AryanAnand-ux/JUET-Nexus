@@ -3,7 +3,7 @@
  * Fetch and manage dashboard data via CampusLynx One-Hop transport.
  *
  * Uses localStorage + in-memory snapshot (`sharedData`) for instant rendering,
- * refreshing only on login, app reopen (`visibilitychange`), or explicit user refresh.
+ * refreshing on login, app reopen, reconnection, or explicit user refresh.
  * If an auth failure occurs while cached data is shown, silently retries
  * (up to MAX_SILENT_RETRIES) while session recovery completes before surfacing an error.
  */
@@ -18,7 +18,11 @@ import {
   fetchPerformanceExtras,
 } from "@/lib/portalDashboard";
 import { loadSession } from "@/lib/session";
-import { PortalError, SessionExpiredError } from "@/lib/errors";
+import {
+  isAuthenticationFailure,
+  PortalError,
+} from "@/lib/errors";
+import { reusableInFlightRequest } from "@/lib/featureCache";
 import type { DashboardResponse } from "@/types";
 
 export interface DashboardState {
@@ -42,7 +46,7 @@ const STORAGE_KEY_PREFIX = "juet_dashboard_cache_v3_";
 const AUTO_REFRESH_THROTTLE_MS = 5 * 60 * 1000;
 let lastAutoRefreshAt = 0;
 
-/** Silent retries before we surface a 401 error banner when cached data is shown. */
+/** Silent retries before showing an authentication error when cached data is shown. */
 const MAX_SILENT_RETRIES = 2;
 
 /** Back-off between silent retries (ms). */
@@ -100,7 +104,7 @@ function loadCachedDashboard(enrollment: string | null): { data: DashboardRespon
 }
 
 export function useDashboard(enrollment: string | null): UseDashboardReturn {
-  /** Tracks silent 401 retries so we don't immediately show the error banner. */
+  /** Tracks silent auth retries so we don't immediately show an error banner. */
   const silentRetryCount = useRef(0);
 
   /**
@@ -159,11 +163,10 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
   /**
    * Fetch dashboard data.
    *
-   * @param isRetry  Suppresses duplicate auto-retry for 503 RELOGIN_FAILED.
-   * @param isSilent When true, a 401 with cached data triggers a silent retry
+   * @param isSilent When true, an auth failure with cached data triggers a silent retry
    *                 instead of showing the error banner.
    */
-  const fetchDashboard = useCallback(async (_isRetry = false, isSilent = false, forceFresh = false) => {
+  const fetchDashboard = useCallback(async (isSilent = false, forceFresh = false) => {
     // No-op when enrollment isn't loaded yet — the parent component sets it
     // asynchronously from localStorage, so null is the expected initial value.
     if (!enrollment) return;
@@ -179,10 +182,10 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
       const key = enrollment.toUpperCase();
       let responsePayload: { data: any; cacheHeader: any; fetchedAt: Date; ttl: number };
 
-      // In-flight promise deduplication: avoid duplicate network requests if a fetch is already running
-      // unless forceFresh is requested (e.g. after manual cache invalidation).
-      if (!forceFresh && inFlightDashboardPromise && inFlightEnrollment === key) {
-        responsePayload = await inFlightDashboardPromise;
+      // Reuse an active request even when a reconnect or manual refresh arrives.
+      const reusableRequest = reusableInFlightRequest(inFlightDashboardPromise, forceFresh);
+      if (reusableRequest && inFlightEnrollment === key) {
+        responsePayload = await reusableRequest;
       } else {
         if (forceFresh) {
           clearPortalDashboardSessionState(key);
@@ -191,7 +194,9 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
         const currentPromise = (async () => {
           const session = loadSession();
           if (!session?.token || !session?.instituteid) {
-            throw new SessionExpiredError();
+            throw new PortalError("No active portal session is available.", {
+              code: "NO_SESSION",
+            });
           }
           const transport = { postEncrypted, getEncrypted, getBuffer };
           const args = {
@@ -315,15 +320,13 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
         );
       }
     } catch (error: unknown) {
-      const isAuthErr =
-        error instanceof SessionExpiredError ||
-        (error instanceof PortalError && error.httpStatus === 401);
+      const isAuthErr = isAuthenticationFailure(error);
 
       if (isAuthErr) {
         if (hasDataRef.current && silentRetryCount.current < MAX_SILENT_RETRIES) {
           silentRetryCount.current += 1;
           setState((prev) => ({ ...prev, isLoading: false, isRefreshing: false }));
-          setTimeout(() => fetchDashboard(false, true), SILENT_RETRY_DELAY_MS);
+          setTimeout(() => fetchDashboard(true), SILENT_RETRY_DELAY_MS);
           return;
         }
 
@@ -363,7 +366,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
 
     try {
       setState((prev) => ({ ...prev, isLoading: !prev.data, isRefreshing: true, error: null }));
-      await fetchDashboard(false, false, true);
+      await fetchDashboard(false, true);
       return true;
     } catch (error: unknown) {
       console.error("[Dashboard] Cache invalidation error:", error);
@@ -427,7 +430,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
       }));
 
       lastAutoRefreshAt = Date.now();
-      fetchDashboard(false, true);
+      fetchDashboard(true);
       return;
     }
 
@@ -447,7 +450,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
         const now = Date.now();
         if (now - lastAutoRefreshAt > AUTO_REFRESH_THROTTLE_MS) {
           lastAutoRefreshAt = now;
-          fetchDashboard(false, true);
+          fetchDashboard(true);
         }
       }
     };
@@ -457,6 +460,15 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
     return () => {
       document.removeEventListener("visibilitychange", handleVisible);
     };
+  }, [enrollment, fetchDashboard]);
+
+  useEffect(() => {
+    if (!enrollment) return;
+    const handleOnline = () => {
+      void fetchDashboard(true, true);
+    };
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
   }, [enrollment, fetchDashboard]);
 
   return {

@@ -28,6 +28,34 @@ const inFlight = new Map<
   { promise: Promise<unknown>; controller: AbortController }
 >();
 
+export function reusableInFlightRequest<T>(
+  request: Promise<T> | null | undefined,
+  force: boolean
+): Promise<T> | undefined {
+  return force ? undefined : request ?? undefined;
+}
+
+export function inFlightRequestKey(key: string, force: boolean): string {
+  return force ? `${key}:force` : key;
+}
+
+export function runInFlight<T>(
+  requests: Map<string, Promise<T>>,
+  key: string,
+  request: () => Promise<T>
+): Promise<T> {
+  const active = requests.get(key);
+  if (active) return active;
+
+  const promise = Promise.resolve()
+    .then(request)
+    .finally(() => {
+      if (requests.get(key) === promise) requests.delete(key);
+    });
+  requests.set(key, promise);
+  return promise;
+}
+
 // Generation counter — incremented on logout to bust all keys
 let cacheGeneration = 0;
 let storageListenerBound = false;

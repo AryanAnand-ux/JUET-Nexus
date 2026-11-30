@@ -13,6 +13,9 @@ import {
   getCached,
   setCached,
   requestFeature,
+  reusableInFlightRequest,
+  inFlightRequestKey,
+  runInFlight,
   sessionCacheKey,
   invalidateCacheGeneration,
 } from "../lib/featureCache.ts";
@@ -100,4 +103,49 @@ test("featureCache: deduplicates concurrent requestFeature calls and aborts on l
   assert.notEqual(nextKey, key);
   setCached(nextKey, { fresh: true });
   assert.deepEqual(getCached<{ fresh: boolean }>(nextKey)?.data, { fresh: true });
+});
+
+test("runInFlight shares concurrent forced reconnect requests by key", async () => {
+  const requests = new Map<string, Promise<string>>();
+  let calls = 0;
+  const first = runInFlight(requests, "grades:221b001", async () => {
+    calls++;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    return "fresh";
+  });
+  const second = runInFlight(requests, "grades:221b001", async () => {
+    calls++;
+    return "duplicate";
+  });
+
+  assert.strictEqual(first, second);
+  assert.deepEqual(await Promise.all([first, second]), ["fresh", "fresh"]);
+  assert.equal(calls, 1);
+  assert.equal(requests.size, 0);
+});
+
+test("forced requests bypass ordinary flights while ordinary requests remain deduplicated", async () => {
+  const requests = new Map<string, Promise<string>>();
+  let calls = 0;
+  let release!: (value: string) => void;
+  const active = new Promise<string>((resolve) => { release = resolve; });
+
+  assert.strictEqual(reusableInFlightRequest(active, false), active);
+  assert.equal(reusableInFlightRequest(active, true), undefined);
+
+  const key = "exam:221b001:semester-1";
+  const ordinary = runInFlight(requests, inFlightRequestKey(key, false), async () => {
+    calls++;
+    return active;
+  });
+  const forced = runInFlight(requests, inFlightRequestKey(key, true), async () => {
+    calls++;
+    return "fresh";
+  });
+
+  assert.notStrictEqual(ordinary, forced);
+  assert.equal(await forced, "fresh");
+  release("ordinary");
+  assert.equal(await ordinary, "ordinary");
+  assert.equal(calls, 2);
 });

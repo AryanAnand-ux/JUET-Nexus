@@ -56,7 +56,7 @@ export default function GradesPage() {
     }
   }, [router, isHydrated]);
 
-  const { data: gradesData, isLoading, error, refresh } = useGrades();
+  const { data: gradesData, isLoading, isRefreshing, error, refresh } = useGrades();
 
   const studentName = isHydrated && typeof window !== "undefined"
     ? localStorage.getItem("studentName") || "Student"
@@ -75,7 +75,7 @@ export default function GradesPage() {
       enrollment={activeEnrollment}
       onLogout={handleLogout}
       onRefresh={refresh}
-      isRefreshing={isLoading}
+      isRefreshing={isLoading || isRefreshing}
     >
       <div className="space-y-6">
         {/* Top Action Bar */}

@@ -62,6 +62,7 @@ export default function ExamPage() {
   const {
     data: examData,
     isLoading,
+    isRefreshing,
     error,
     refresh,
     selectedEventId,
@@ -121,7 +122,7 @@ export default function ExamPage() {
       enrollment={activeEnrollment}
       onLogout={handleLogout}
       onRefresh={refresh}
-      isRefreshing={isLoading}
+      isRefreshing={isLoading || isRefreshing}
     >
       <div className="space-y-4 sm:space-y-6">
         {/* Top Action Bar */}

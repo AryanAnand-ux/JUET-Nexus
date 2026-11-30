@@ -7,6 +7,7 @@ import clsx from "clsx";
 import { Settings, RefreshCw } from "lucide-react";
 import { MobileBottomNav, type DashboardTabId } from "./MobileBottomNav";
 import { useAttendancePrefetch } from "@/hooks/useAttendancePrefetch";
+import { shouldShowConnectionBanner } from "@/lib/networkStatus";
 
 export interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -102,13 +103,43 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   onTabChange,
 }) => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [connectionState, setConnectionState] = useState<
+    "online" | "offline" | "reconnecting" | "unavailable"
+  >(() =>
+    typeof navigator === "undefined" || navigator.onLine ? "online" : "offline"
+  );
   const pathname = usePathname();
-  // Background prefetch runs 1 subject at a time (after initial paint) so it
-  // populates localStorage/memory cache without saturating CampusLynx.
+  // Background prefetch uses bounded concurrency after initial paint.
   const enablePrefetch = true;
   const sidebarRef = React.useRef<HTMLDivElement>(null);
   const contentRef = React.useRef<HTMLDivElement>(null);
   const previousPathname = React.useRef<string | null>(null);
+
+  React.useEffect(() => {
+    const handleOffline = () => {
+      setConnectionState("offline");
+    };
+    const handleOnline = () => {
+      setConnectionState("reconnecting");
+    };
+    const handleNetworkInterruption = () => setConnectionState("reconnecting");
+    const handleNetworkRecovered = () => setConnectionState("online");
+    const handleRecoveryFailed = () =>
+      setConnectionState(navigator.onLine ? "unavailable" : "offline");
+
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("juet:network-interrupted", handleNetworkInterruption);
+    window.addEventListener("juet:network-recovered", handleNetworkRecovered);
+    window.addEventListener("juet:network-recovery-failed", handleRecoveryFailed);
+    return () => {
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("juet:network-interrupted", handleNetworkInterruption);
+      window.removeEventListener("juet:network-recovered", handleNetworkRecovered);
+      window.removeEventListener("juet:network-recovery-failed", handleRecoveryFailed);
+    };
+  }, []);
 
   /**
    * Replay the page-enter animation on route change without forcing a
@@ -321,6 +352,24 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
       {/* Main Workspace Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        {shouldShowConnectionBanner(connectionState, isRefreshing) && (
+          <div
+            role="status"
+            aria-live="polite"
+            className={clsx(
+              "px-4 py-2 text-center text-xs font-semibold",
+              connectionState === "offline" || connectionState === "unavailable"
+                ? "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+                : "bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-100"
+            )}
+          >
+            {connectionState === "offline"
+              ? "You’re offline. Your session is saved; reconnect to sync your data."
+              : connectionState === "reconnecting"
+                ? "Connection interrupted. Reconnecting to the portal…"
+                : "The portal is unavailable. Your session and cached data are saved."}
+          </div>
+        )}
         {/* Mobile Top Header */}
         <header className="lg:hidden flex items-center justify-between px-4 py-3 bg-[var(--surface-card)] border-b border-[var(--line-subtle)] shrink-0 z-20">
           <div className="flex items-center gap-2.5 min-w-0">

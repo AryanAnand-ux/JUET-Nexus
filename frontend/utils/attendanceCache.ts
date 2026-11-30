@@ -6,6 +6,7 @@
  */
 
 import { postEncrypted } from "@/lib/portalClient";
+import { reusableInFlightRequest } from "@/lib/featureCache";
 import { parseDetailLink, fetchAttendanceDetail } from "@/lib/portalAttendance";
 import type { AttendanceDetailsResponse, AttendanceRecord } from "@/types";
 
@@ -258,8 +259,11 @@ export async function fetchAttendanceDetailDirect(
   }
 
   // Deduplicate against an already running in-flight request
-  const existingPromise = inFlightDetailsRequests.get(cacheKey);
-  if (existingPromise && !isRefresh) {
+  const existingPromise = reusableInFlightRequest(
+    inFlightDetailsRequests.get(cacheKey),
+    isRefresh
+  );
+  if (existingPromise) {
     return raceWithAbort(existingPromise, signal);
   }
 

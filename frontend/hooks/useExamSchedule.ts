@@ -7,13 +7,20 @@ import {
   type ExamMetadataCache,
 } from "@/lib/portalExam";
 import { loadSession } from "@/lib/session";
-import { PortalError, SessionExpiredError } from "@/lib/errors";
-import { getCached, setCached, sessionCacheKey } from "@/lib/featureCache";
+import { isAuthenticationFailure, PortalError } from "@/lib/errors";
+import {
+  getCached,
+  inFlightRequestKey,
+  runInFlight,
+  setCached,
+  sessionCacheKey,
+} from "@/lib/featureCache";
 import type { ExamScheduleResponse, ExamSemester } from "@/types";
 
 export interface ExamScheduleState {
   data: ExamScheduleResponse | null;
   isLoading: boolean;
+  isRefreshing: boolean;
   error: { message: string; code?: string } | null;
 }
 
@@ -80,8 +87,8 @@ export function useExamSchedule() {
   const [state, setState] = useState<ExamScheduleState>(() => {
     const data = readInitialExamData();
     return data
-      ? { data, isLoading: false, error: null }
-      : { data: null, isLoading: true, error: null };
+      ? { data, isLoading: false, isRefreshing: false, error: null }
+      : { data: null, isLoading: true, isRefreshing: false, error: null };
   });
 
   // Explicit selections made by the user. Null means "use the ERP default".
@@ -108,9 +115,10 @@ export function useExamSchedule() {
           ...prev,
           error: {
             message: "Session expired. Please log in again.",
-            code: "SESSION_EXPIRED",
+            code: "NO_SESSION",
           },
           isLoading: false,
+          isRefreshing: false,
         }));
         return;
       }
@@ -120,7 +128,7 @@ export function useExamSchedule() {
       const eventId = selection.eventId ?? resolvedRef.current.eventId ?? undefined;
 
       const key = examCacheKey(session.enrollment, registrationId, eventId);
-      const flightKey = force ? `${key}:force` : key;
+      const flightKey = inFlightRequestKey(key, force);
       const entry = force
         ? null
         : getCached<ExamScheduleResponse>(key) ??
@@ -132,6 +140,7 @@ export function useExamSchedule() {
         setState({
           data: entry.data,
           isLoading: false,
+          isRefreshing: false,
           error: null,
         });
         return;
@@ -142,11 +151,11 @@ export function useExamSchedule() {
           ...prev,
           data: prev.data ?? entry?.data ?? null,
           isLoading: !prev.data && !entry?.data,
+          isRefreshing: Boolean(prev.data ?? entry?.data),
           error: null,
         }));
 
-        let promise = inFlightExamPromises.get(flightKey);
-        if (!promise) {
+        const responseData = await runInFlight(inFlightExamPromises, flightKey, () => {
           const metadata = registrationId
             ? metadataByRegistration.get(registrationId)
             : undefined;
@@ -157,7 +166,7 @@ export function useExamSchedule() {
               ? cachedSemesters
               : undefined;
 
-          promise = fetchExamSchedule(
+          return fetchExamSchedule(
             { postEncrypted: (path, payload) => postEncrypted(path, payload) },
             session,
             {
@@ -184,27 +193,18 @@ export function useExamSchedule() {
                 eventId: data.exameventid ?? null,
               };
               return data;
-            })
-            .finally(() => {
-              inFlightExamPromises.delete(flightKey);
             });
-
-          inFlightExamPromises.set(flightKey, promise);
-        }
-
-        const responseData = await promise;
+        });
         setCached(key, responseData);
 
         setState({
           data: responseData,
           isLoading: false,
+          isRefreshing: false,
           error: null,
         });
       } catch (error: unknown) {
-        if (
-          error instanceof SessionExpiredError ||
-          (error instanceof PortalError && error.httpStatus === 401)
-        ) {
+        if (isAuthenticationFailure(error)) {
           setState((prev) => ({
             ...prev,
             error: {
@@ -212,6 +212,7 @@ export function useExamSchedule() {
               code: "SESSION_RENEWING",
             },
             isLoading: false,
+            isRefreshing: false,
           }));
           return;
         }
@@ -224,6 +225,7 @@ export function useExamSchedule() {
           ...prev,
           error: { message: errorMessage, code: errorCode },
           isLoading: false,
+          isRefreshing: false,
         }));
       }
     },
@@ -232,6 +234,12 @@ export function useExamSchedule() {
 
   useEffect(() => {
     void fetchSchedule(false);
+  }, [fetchSchedule]);
+
+  useEffect(() => {
+    const handleOnline = () => void fetchSchedule(true);
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
   }, [fetchSchedule]);
 
   /**
