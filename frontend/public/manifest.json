@@ -4,8 +4,8 @@
   "description": "Modern proxy dashboard for JUET student portal",
   "start_url": "/dashboard",
   "display": "standalone",
-  "background_color": "#F7F7F5",
-  "theme_color": "#6246C7",
+  "background_color": "#121212",
+  "theme_color": "#0F0F10",
   "icons": [
     {
       "src": "/icon.svg",
@@ -15,7 +15,7 @@
     },
     {
       "src": "/icon-192x192.png",
-      "sizes": "192x192",
+      "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
