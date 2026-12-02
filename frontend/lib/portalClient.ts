@@ -194,6 +194,15 @@ async function fetchWithTimeout(
 
 // ── Auth endpoints ───────────────────────────────────────────────────────────
 
+function assertUpstreamAvailable(res: Response): void {
+  if (res.status >= 500) {
+    throw new PortalError(
+      `CampusLynx is currently unavailable (HTTP ${res.status}). Please try again later.`,
+      { code: "PORTAL_UNAVAILABLE", httpStatus: res.status }
+    );
+  }
+}
+
 let inFlightCaptcha: Promise<PortalCaptcha> | null = null;
 
 export async function getCaptcha(signal?: AbortSignal): Promise<PortalCaptcha> {
@@ -209,6 +218,7 @@ export async function getCaptcha(signal?: AbortSignal): Promise<PortalCaptcha> {
     });
 
     const text = await res.text();
+    assertUpstreamAvailable(res);
     const parsed = parseJsonText(text) as {
       response?: { captcha?: PortalCaptcha };
     };
@@ -257,9 +267,10 @@ export async function preTokenCheck(
   });
 
   const text = await res.text();
+  assertUpstreamAvailable(res);
   if (!text.trim()) {
     throw new PortalError(
-      "The portal rejected the captcha. Please refresh and try again.",
+      "Captcha was rejected or CampusLynx is temporarily rejecting logins. Please retry — if it keeps failing, CampusLynx may be down.",
       { code: "INVALID_CAPTCHA", httpStatus: 401 }
     );
   }
@@ -269,10 +280,14 @@ export async function preTokenCheck(
     response?: PortalPreToken;
   };
   if (parsed?.status?.responseStatus !== "Success" || !parsed.response?.random) {
+    const rawErrors = parsed?.status?.errors;
+    const errorMsg = Array.isArray(rawErrors)
+      ? rawErrors.filter(Boolean).join(", ")
+      : rawErrors
+        ? String(rawErrors)
+        : "";
     throw new PortalError(
-      parsed?.status?.errors
-        ? String(parsed.status.errors)
-        : "Invalid enrollment number or captcha.",
+      errorMsg || "Invalid enrollment number or captcha.",
       { code: "INVALID_CAPTCHA", httpStatus: 401 }
     );
   }
@@ -312,6 +327,7 @@ async function authenticateWebToken(
   );
 
   const text = await res.text();
+  assertUpstreamAvailable(res);
   if (!text.trim()) {
     throw new PortalError(
       "Invalid password or login rejected by portal.",
