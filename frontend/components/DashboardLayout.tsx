@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import clsx from "clsx";
-import { Settings, RefreshCw } from "lucide-react";
+import { Settings, RefreshCw, WifiOff } from "lucide-react";
 import { MobileBottomNav, type DashboardTabId } from "./MobileBottomNav";
 import { useAttendancePrefetch } from "@/hooks/useAttendancePrefetch";
 
@@ -88,6 +88,34 @@ const SyncButtonWithPrefetch: React.FC<SyncButtonProps> = ({
         </span>
       )}
     </button>
+  );
+};
+
+const OfflineBanner: React.FC = () => {
+  const [isOffline, setIsOffline] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setIsOffline(navigator.onLine === false);
+    sync();
+    window.addEventListener("online", sync);
+    window.addEventListener("offline", sync);
+    return () => {
+      window.removeEventListener("online", sync);
+      window.removeEventListener("offline", sync);
+    };
+  }, []);
+
+  if (!isOffline) return null;
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="mb-4 flex items-center gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs font-medium text-amber-700 dark:text-amber-300"
+    >
+      <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
+      <span>You are offline — showing cached data.</span>
+    </div>
   );
 };
 
@@ -352,6 +380,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         {/* Content body */}
         <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto bg-[var(--surface-page)] p-4 md:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:pb-6 touch-scroll-momentum transition-colors duration-200">
           <div ref={contentRef} className="max-w-7xl mx-auto animate-page-enter">
+            <OfflineBanner />
             {children}
           </div>
         </main>

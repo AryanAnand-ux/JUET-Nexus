@@ -42,6 +42,7 @@ export function useSessionKeepAlive(enabled: boolean) {
 
   const refresh = useCallback(async () => {
     if (!enabled || !isMounted.current) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
 
     const now = Date.now();
     if (now - lastRefreshAttemptAt < REFRESH_THROTTLE_MS) return;
@@ -87,10 +88,12 @@ export function useSessionKeepAlive(enabled: boolean) {
 
     document.addEventListener("visibilitychange", handleForeground);
     window.addEventListener("focus", handleFocus);
+    window.addEventListener("online", refresh);
 
     return () => {
       document.removeEventListener("visibilitychange", handleForeground);
       window.removeEventListener("focus", handleFocus);
+      window.removeEventListener("online", refresh);
     };
   }, [enabled, refresh]);
 

@@ -1,8 +1,13 @@
-const CACHE_NAME = "nexus-cache-v3";
-const PAGE_CACHE_NAME = "nexus-pages-v3";
+const CACHE_NAME = "nexus-cache-v4";
+const PAGE_CACHE_NAME = "nexus-pages-v4";
 
 const PRECACHE_ASSETS = [
   "/dashboard",
+  "/dashboard/exam",
+  "/dashboard/grades",
+  "/dashboard/performance",
+  "/dashboard/settings",
+  "/dashboard/subject",
   "/login",
   "/favicon.ico",
   "/manifest.json",
@@ -153,8 +158,12 @@ self.addEventListener("fetch", (event) => {
           return networkResponse;
         })
         .catch(async () => {
+          const isDashboardOrRoot =
+            url.pathname === "/" || url.pathname.startsWith("/dashboard");
           const cachedPage =
-            (await caches.match(event.request)) ||
+            (await caches.match(event.request, { ignoreSearch: true })) ||
+            (isDashboardOrRoot ? await caches.match("/dashboard") : null) ||
+            (url.pathname.startsWith("/login") ? await caches.match("/login") : null) ||
             (await caches.match("/dashboard")) ||
             (await caches.match("/login"));
           if (cachedPage) return cachedPage;

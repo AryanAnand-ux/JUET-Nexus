@@ -347,6 +347,20 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
         return;
       }
 
+      if (
+        hasDataRef.current &&
+        typeof navigator !== "undefined" &&
+        navigator.onLine === false
+      ) {
+        setState((prev) => ({
+          ...prev,
+          error: null,
+          isLoading: false,
+          isRefreshing: false,
+        }));
+        return;
+      }
+
       setState((prev) => ({
         ...prev,
         error: toUiError(error, "Failed to fetch dashboard"),
@@ -412,7 +426,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
     }
 
     // Fresh app open / reload with localStorage cache: show cached data
-    // immediately and refresh once in the background.
+    // immediately and refresh once in the background (when online).
     const cached = readCachedDashboard(enrollment);
     if (cached) {
       setState((prev) => ({
@@ -424,8 +438,10 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
         error: null,
       }));
 
-      lastAutoRefreshAt = Date.now();
-      fetchDashboard(false, true);
+      if (typeof navigator === "undefined" || navigator.onLine !== false) {
+        lastAutoRefreshAt = Date.now();
+        fetchDashboard(false, true);
+      }
       return;
     }
 
@@ -435,13 +451,17 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
   }, [fetchDashboard, enrollment]);
 
   /**
-   * Auto-refresh when the app/tab becomes visible again after being hidden/closed
+   * Auto-refresh when the app/tab becomes visible again or connectivity returns
    */
   useEffect(() => {
     if (!enrollment) return;
 
     const handleVisible = () => {
-      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "visible" &&
+        (typeof navigator === "undefined" || navigator.onLine !== false)
+      ) {
         const now = Date.now();
         if (now - lastAutoRefreshAt > AUTO_REFRESH_THROTTLE_MS) {
           lastAutoRefreshAt = now;
@@ -450,10 +470,17 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
       }
     };
 
+    const handleOnline = () => {
+      lastAutoRefreshAt = Date.now();
+      fetchDashboard(false, true);
+    };
+
     document.addEventListener("visibilitychange", handleVisible);
+    window.addEventListener("online", handleOnline);
 
     return () => {
       document.removeEventListener("visibilitychange", handleVisible);
+      window.removeEventListener("online", handleOnline);
     };
   }, [enrollment, fetchDashboard]);
 
