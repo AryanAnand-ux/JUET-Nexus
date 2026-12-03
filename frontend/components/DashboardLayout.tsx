@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import clsx from "clsx";
 import { Settings, RefreshCw, WifiOff } from "lucide-react";
 import { MobileBottomNav, type DashboardTabId } from "./MobileBottomNav";
+import { PwaInstallBanner } from "./PwaInstallBanner";
 import { useAttendancePrefetch } from "@/hooks/useAttendancePrefetch";
 
 export interface DashboardLayoutProps {
@@ -350,7 +351,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {/* Main Workspace Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Mobile Top Header */}
-        <header className="lg:hidden flex items-center justify-between px-4 py-3 bg-[var(--surface-card)] border-b border-[var(--line-subtle)] shrink-0 z-20">
+        <header className="lg:hidden flex items-center justify-between px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] bg-[var(--surface-card)] border-b border-[var(--line-subtle)] shrink-0 z-20">
           <div className="flex items-center gap-2.5 min-w-0">
             <img src="/icon-192x192.png" alt="" className="h-7 w-7 rounded-lg shrink-0" />
             <span className="font-nunito text-base font-extrabold tracking-tight text-[var(--ink-strong)] truncate">
@@ -381,6 +382,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto bg-[var(--surface-page)] p-4 md:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:pb-6 touch-scroll-momentum transition-colors duration-200">
           <div ref={contentRef} className="max-w-7xl mx-auto animate-page-enter">
             <OfflineBanner />
+            <PwaInstallBanner />
             {children}
           </div>
         </main>

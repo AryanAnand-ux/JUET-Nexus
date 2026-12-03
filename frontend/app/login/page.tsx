@@ -38,7 +38,7 @@ export default function LoginPage() {
   return (
     <div
       id="main-content"
-      className="min-h-screen w-full bg-[#8ba5ec] flex items-center justify-center p-4 sm:p-6"
+      className="min-h-screen w-full bg-[#8ba5ec] flex items-center justify-center p-4 sm:p-6 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))]"
     >
       <LoadingOverlay
         isVisible={isLoading}
