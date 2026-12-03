@@ -15,8 +15,6 @@
 "use client";
 
 import {
-  encryptBody,
-  makeLocalName,
   jwtExpiry,
 } from "./portalCrypto";
 import {
@@ -93,12 +91,11 @@ function parseJsonText(text: string): unknown {
   }
 }
 
-async function anonymousHeaders(now = new Date()): Promise<Record<string, string>> {
-  const { encrypted } = await makeLocalName({ now });
+function anonymousHeaders(): Record<string, string> {
   return {
     "Content-Type": "application/json",
     Accept: "application/json, text/plain, */*",
-    LocalName: encrypted,
+    Authorization: "Bearer ",
   };
 }
 
@@ -213,7 +210,7 @@ export async function getCaptcha(signal?: AbortSignal): Promise<PortalCaptcha> {
   const run = async (): Promise<PortalCaptcha> => {
     const res = await fetchWithTimeout(normalizeEndpoint("token/getcaptcha"), {
       method: "GET",
-      headers: await anonymousHeaders(new Date()),
+      headers: anonymousHeaders(),
       signal,
     });
 
@@ -249,19 +246,15 @@ export async function preTokenCheck(
   },
   signal?: AbortSignal
 ): Promise<PortalPreToken> {
-  const now = new Date();
-  const body = await encryptBody(
-    {
-      username: payload.username,
-      usertype: payload.usertype ?? "S",
-      captcha: payload.captcha,
-    },
-    { now }
-  );
+  const body = JSON.stringify({
+    username: payload.username,
+    usertype: payload.usertype ?? "S",
+    captcha: payload.captcha,
+  });
 
   const res = await fetchWithTimeout(normalizeEndpoint("token/pretoken-check"), {
     method: "POST",
-    headers: await anonymousHeaders(now),
+    headers: anonymousHeaders(),
     body,
     signal,
   });
@@ -304,23 +297,19 @@ async function authenticateWebToken(
   signal?: AbortSignal,
   opts?: { skipCancelRefresh?: boolean }
 ): Promise<JuetSession> {
-  const now = new Date();
-  const body = await encryptBody(
-    {
-      otppwd: payload.otppwd,
-      username: payload.username,
-      passwordotpvalue: payload.passwordotpvalue,
-      Modulename: STUDENT_MODULE,
-      random: payload.random,
-    },
-    { now }
-  );
+  const body = JSON.stringify({
+    otppwd: payload.otppwd,
+    username: payload.username,
+    passwordotpvalue: payload.passwordotpvalue,
+    Modulename: STUDENT_MODULE,
+    random: payload.random,
+  });
 
   const res = await fetchWithTimeout(
     normalizeEndpoint("token/generatewebtoken"),
     {
       method: "POST",
-      headers: await anonymousHeaders(now),
+      headers: anonymousHeaders(),
       body,
       signal,
     }
@@ -471,7 +460,7 @@ export async function refreshPortalToken(signal?: AbortSignal): Promise<{
       normalizeEndpoint("token/refreshTokenRequest"),
       {
         method: "POST",
-        headers: await anonymousHeaders(now),
+        headers: anonymousHeaders(),
         body: JSON.stringify({
           username: session.username || session.enrollment,
           tokendate: session.tokendate ?? now.toString(),
@@ -703,16 +692,11 @@ export function recoverPortalSession(
 
 // ── Authenticated transport ──────────────────────────────────────────────────
 
-async function authenticatedHeaders(
-  token: string,
-  now = new Date()
-): Promise<Record<string, string>> {
-  const { encrypted } = await makeLocalName({ now });
+function authenticatedHeaders(token: string): Record<string, string> {
   return {
     "Content-Type": "application/json",
     Accept: "application/json, text/plain, */*",
     Authorization: `Bearer ${token}`,
-    LocalName: encrypted,
   };
 }
 
@@ -824,17 +808,12 @@ export async function postEncrypted<T = unknown>(
   opts?: { timeout?: number; signal?: AbortSignal }
 ): Promise<T> {
   return executeAuthenticated<T>(async (token) => {
-    const now = new Date();
-    const [headers, body] = await Promise.all([
-      authenticatedHeaders(token, now),
-      encryptBody(payload, { now }),
-    ]);
     return fetchWithTimeout(
       normalizeEndpoint(endpoint),
       {
         method: "POST",
-        headers,
-        body,
+        headers: authenticatedHeaders(token),
+        body: JSON.stringify(payload),
         signal: opts?.signal,
       },
       opts?.timeout ?? DEFAULT_TIMEOUT_MS
@@ -847,12 +826,11 @@ export async function getEncrypted<T = unknown>(
   opts?: { timeout?: number; signal?: AbortSignal }
 ): Promise<T> {
   return executeAuthenticated<T>(async (token) => {
-    const headers = await authenticatedHeaders(token, new Date());
     return fetchWithTimeout(
       normalizeEndpoint(endpoint),
       {
         method: "GET",
-        headers,
+        headers: authenticatedHeaders(token),
         signal: opts?.signal,
       },
       opts?.timeout ?? DEFAULT_TIMEOUT_MS
@@ -866,7 +844,7 @@ export async function getBuffer(
 ): Promise<Uint8Array> {
   return executeAuthenticated<Uint8Array>(
     async (token) => {
-      const headers = await authenticatedHeaders(token, new Date());
+      const headers = authenticatedHeaders(token);
       headers.Accept = "application/pdf, application/json, text/plain, */*";
       return fetchWithTimeout(
         normalizeEndpoint(endpoint),
