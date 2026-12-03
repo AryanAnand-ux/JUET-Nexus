@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { postEncrypted } from "@/lib/portalClient";
 import { fetchGradeCard } from "@/lib/portalGrades";
 import { loadSession } from "@/lib/session";
-import { PortalError, SessionExpiredError } from "@/lib/errors";
+import { isAuthError, toUiError } from "@/lib/errors";
 import { getCached, setCached, sessionCacheKey } from "@/lib/featureCache";
 import type { GradeCardResponse } from "@/types";
 
@@ -97,10 +97,7 @@ export function useGrades() {
         error: null,
       });
     } catch (error: unknown) {
-      if (
-        error instanceof SessionExpiredError ||
-        (error instanceof PortalError && error.httpStatus === 401)
-      ) {
+      if (isAuthError(error)) {
         setState((prev) => ({
           ...prev,
           error: {
@@ -112,13 +109,9 @@ export function useGrades() {
         return;
       }
 
-      const errorMessage =
-        error instanceof Error ? error.message : "Failed to fetch grade card";
-      const errorCode = error instanceof PortalError ? error.code : undefined;
-
       setState((prev) => ({
         ...prev,
-        error: { message: errorMessage, code: errorCode },
+        error: toUiError(error, "Failed to fetch grade card"),
         isLoading: false,
       }));
     }

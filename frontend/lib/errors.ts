@@ -76,3 +76,22 @@ export function toPortalError(
 
   return new PortalError(msg, { code: rawCode ?? "PORTAL_ERROR", httpStatus });
 }
+
+/** True if `err` represents an expired/unauthorized portal session. */
+export function isAuthError(err: unknown): boolean {
+  return (
+    err instanceof SessionExpiredError ||
+    (err instanceof PortalError && err.httpStatus === 401)
+  );
+}
+
+/** Map an unknown error into a UI-ready `{ message, code }` object. */
+export function toUiError(
+  err: unknown,
+  fallback: string
+): { message: string; code?: string } {
+  return {
+    message: err instanceof Error ? err.message : fallback,
+    code: err instanceof PortalError ? err.code : undefined,
+  };
+}

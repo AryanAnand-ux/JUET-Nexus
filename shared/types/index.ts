@@ -97,11 +97,6 @@ export interface DashboardResponse {
   detailedMarks: DetailedCourseMarks[]; // Added
 }
 
-/**
- * CampusLynx login flow type
- */
-export type LoginFlow = 'campuslynx';
-
 // Exam Schedule
 export interface ExamSemester {
   registrationid: string;

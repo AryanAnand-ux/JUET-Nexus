@@ -805,7 +805,7 @@ async function executeAuthenticated<T>(
   return parsed as T;
 }
 
-export async function postEncrypted<T = unknown>(
+export async function postPortal<T = unknown>(
   endpoint: string,
   payload: Record<string, unknown>,
   opts?: { timeout?: number; signal?: AbortSignal }
@@ -824,7 +824,7 @@ export async function postEncrypted<T = unknown>(
   });
 }
 
-export async function getEncrypted<T = unknown>(
+export async function getPortal<T = unknown>(
   endpoint: string,
   opts?: { timeout?: number; signal?: AbortSignal }
 ): Promise<T> {
@@ -840,6 +840,12 @@ export async function getEncrypted<T = unknown>(
     );
   });
 }
+
+/** @deprecated Use `postPortal`. */
+export const postEncrypted = postPortal;
+
+/** @deprecated Use `getPortal`. */
+export const getEncrypted = getPortal;
 
 export async function getBuffer(
   endpoint: string,

@@ -7,7 +7,7 @@ import {
   type ExamMetadataCache,
 } from "@/lib/portalExam";
 import { loadSession } from "@/lib/session";
-import { PortalError, SessionExpiredError } from "@/lib/errors";
+import { isAuthError, toUiError } from "@/lib/errors";
 import { getCached, setCached, sessionCacheKey } from "@/lib/featureCache";
 import type { ExamScheduleResponse, ExamSemester } from "@/types";
 
@@ -201,10 +201,7 @@ export function useExamSchedule() {
           error: null,
         });
       } catch (error: unknown) {
-        if (
-          error instanceof SessionExpiredError ||
-          (error instanceof PortalError && error.httpStatus === 401)
-        ) {
+        if (isAuthError(error)) {
           setState((prev) => ({
             ...prev,
             error: {
@@ -216,13 +213,9 @@ export function useExamSchedule() {
           return;
         }
 
-        const errorMessage =
-          error instanceof Error ? error.message : "Failed to fetch exam schedule";
-        const errorCode = error instanceof PortalError ? error.code : undefined;
-
         setState((prev) => ({
           ...prev,
-          error: { message: errorMessage, code: errorCode },
+          error: toUiError(error, "Failed to fetch exam schedule"),
           isLoading: false,
         }));
       }

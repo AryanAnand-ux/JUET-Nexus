@@ -19,12 +19,6 @@ interface CampusLynxLoginFormProps {
   isLoading: boolean;
   error: AuthError | null;
   onErrorDismiss: () => void;
-  // Optional legacy props
-  step?: 1 | 2;
-  pendingEnrollment?: string;
-  onVerifyUser?: (credentials: { enrollment: string; captchaInput: string }) => Promise<boolean>;
-  onSubmitPassword?: (credentials: { password: string }) => Promise<void>;
-  onBack?: () => void;
 }
 
 const inputBase = [

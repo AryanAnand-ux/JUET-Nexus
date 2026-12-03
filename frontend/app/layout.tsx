@@ -57,6 +57,11 @@ export const metadata: Metadata = {
     canonical: "/",
   },
   manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "JUET Nexus",
+  },
   icons: {
     icon: [
       { url: "/icon.svg", type: "image/svg+xml" },
@@ -180,7 +185,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                   });
                   return;
                 }
-                navigator.serviceWorker.register('/sw.js').catch(function(err) {
+                navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(function(err) {
                   console.error('[SW] Registration failed:', err);
                 });
               };

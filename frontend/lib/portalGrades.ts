@@ -164,17 +164,24 @@ export async function fetchGradeCard(
   transport: GradeTransport,
   identity: PortalIdentity
 ): Promise<GradeCardResponse[]> {
-  // Step 1: get student info for branchid, programid, stynumber & studentid
+  // Step 1: fetch student info and registration list concurrently
   let stynumber = "";
   let studentid = "";
   let branchid = "";
   let programid = "";
+  let registrations: Array<Record<string, unknown>> = [];
 
-  try {
-    const infoRes = (await transport.postEncrypted(GET_STUDENT_INFO_PATH, {
+  const [infoResult, regResult] = await Promise.allSettled([
+    transport.postEncrypted(GET_STUDENT_INFO_PATH, {
       instituteid: identity.instituteid,
-    })) as any;
+    }),
+    transport.postEncrypted(GET_REGISTRATIONS_PATH, {
+      instituteid: identity.instituteid,
+    }),
+  ]);
 
+  if (infoResult.status === "fulfilled") {
+    const infoRes = infoResult.value as any;
     const infoList =
       infoRes?.response?.studentinfo ||
       infoRes?.response?.studentInfo ||
@@ -187,57 +194,60 @@ export async function fetchGradeCard(
       branchid = text(info.branchid || info.branch_id || "");
       programid = text(info.programid || info.program_id || "");
     }
-  } catch (err) {
-    if (err instanceof PortalError && err.httpStatus === 401) {
-      throw err;
-    }
-    // Non-fatal, try fallback below
+  } else if (
+    infoResult.reason instanceof PortalError &&
+    infoResult.reason.httpStatus === 401
+  ) {
+    throw infoResult.reason;
   }
 
-  // Step 2: official bundle flow — getregistrationList + showstudentgradecard
-  if (branchid && programid) {
+  if (regResult.status === "fulfilled") {
+    const regRes = regResult.value as any;
+    if (Array.isArray(regRes?.response?.registrations)) {
+      registrations = regRes.response.registrations as Array<Record<string, unknown>>;
+    }
+  } else if (
+    regResult.reason instanceof PortalError &&
+    regResult.reason.httpStatus === 401
+  ) {
+    throw regResult.reason;
+  }
+
+  // Step 2: official bundle flow — showstudentgradecard per registration
+  if (branchid && programid && registrations.length > 0) {
     try {
-      const regRes = (await transport.postEncrypted(GET_REGISTRATIONS_PATH, {
-        instituteid: identity.instituteid,
-      })) as any;
-      const registrations = Array.isArray(regRes?.response?.registrations)
-        ? (regRes.response.registrations as Array<Record<string, unknown>>)
-        : [];
+      const cardResults = await Promise.allSettled(
+        registrations
+          .filter((r) => text(r?.registrationid))
+          .map(async (reg) => {
+            const registrationid = text(reg.registrationid);
+            const fallbackSem = text(
+              reg.registrationdesc || reg.registrationcode || "Semester"
+            );
+            const cardRes = (await transport.postEncrypted(SHOW_GRADECARD_PATH, {
+              instituteid: identity.instituteid,
+              registrationid,
+              branchid,
+              programid,
+            })) as any;
+            return parseGradeCardPayload(extractGradeRawData(cardRes), fallbackSem);
+          })
+      );
 
-      if (registrations.length > 0) {
-        const cardResults = await Promise.allSettled(
-          registrations
-            .filter((r) => text(r?.registrationid))
-            .map(async (reg) => {
-              const registrationid = text(reg.registrationid);
-              const fallbackSem = text(
-                reg.registrationdesc || reg.registrationcode || "Semester"
-              );
-              const cardRes = (await transport.postEncrypted(SHOW_GRADECARD_PATH, {
-                instituteid: identity.instituteid,
-                registrationid,
-                branchid,
-                programid,
-              })) as any;
-              return parseGradeCardPayload(extractGradeRawData(cardRes), fallbackSem);
-            })
-        );
-
-        const combined: GradeCardResponse[] = [];
-        for (const res of cardResults) {
-          if (res.status === "fulfilled" && res.value.length > 0) {
-            combined.push(...res.value);
-          } else if (
-            res.status === "rejected" &&
-            res.reason instanceof PortalError &&
-            res.reason.httpStatus === 401
-          ) {
-            throw res.reason;
-          }
+      const combined: GradeCardResponse[] = [];
+      for (const res of cardResults) {
+        if (res.status === "fulfilled" && res.value.length > 0) {
+          combined.push(...res.value);
+        } else if (
+          res.status === "rejected" &&
+          res.reason instanceof PortalError &&
+          res.reason.httpStatus === 401
+        ) {
+          throw res.reason;
         }
-        if (combined.length > 0) {
-          return combined;
-        }
+      }
+      if (combined.length > 0) {
+        return combined;
       }
     } catch (err) {
       if (err instanceof PortalError && err.httpStatus === 401) {

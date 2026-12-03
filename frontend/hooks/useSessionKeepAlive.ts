@@ -17,7 +17,7 @@
 "use client";
 
 import { useEffect, useRef, useCallback } from "react";
-import { recoverSession } from "@/utils/sessionRecovery";
+import { recoverPortalSession } from "@/lib/portalClient";
 
 // Refresh every 5 minutes — well within the 15-minute portal token window
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
@@ -48,7 +48,7 @@ export function useSessionKeepAlive(enabled: boolean) {
     lastRefreshAttemptAt = now;
 
     try {
-      await recoverSession();
+      await recoverPortalSession();
     } catch (err) {
       // Zero spontaneous logouts: keep quiet on background refresh failures
       if (process.env.NODE_ENV === "development") {

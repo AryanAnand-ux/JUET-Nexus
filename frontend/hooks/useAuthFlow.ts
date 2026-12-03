@@ -18,11 +18,9 @@ import {
   preTokenCheck,
   generateWebToken,
   type PortalCaptcha,
-  type PortalPreToken,
 } from "@/lib/portalClient";
 import { saveCredentials } from "@/lib/session";
 import { PortalError } from "@/lib/errors";
-import type { LoginFlow } from "@/types";
 
 interface CaptchaState {
   image: string;
@@ -42,21 +40,14 @@ export interface UseAuthFlowReturn {
   captcha: CaptchaState | null;
   error: AuthError | null;
   isAuthenticated: boolean;
-  loginFlow: LoginFlow;
-  step: 1 | 2;
-  pendingEnrollment: string;
   fetchCaptcha: (options?: { keepError?: boolean }) => Promise<void>;
   submitLogin: (credentials: {
     enrollment: string;
     password: string;
     captchaInput: string;
   }) => Promise<boolean>;
-  verifyUser: (credentials: { enrollment: string; captchaInput: string }) => Promise<boolean>;
-  submitPassword: (credentials: { password: string }) => Promise<void>;
-  backToIdentify: () => void;
   clearError: () => void;
   cancelAuth: () => void;
-  resetForm: () => void;
 }
 
 function toDataUri(image: string): string {
@@ -72,10 +63,6 @@ export function useAuthFlow(): UseAuthFlowReturn {
   const [captcha, setCaptcha] = useState<CaptchaState | null>(null);
   const [error, setError] = useState<AuthError | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [loginFlow] = useState<LoginFlow>("campuslynx");
-  const [step, setStep] = useState<1 | 2>(1);
-  const [pendingEnrollment, setPendingEnrollment] = useState("");
-  const preTokenRef = useRef<PortalPreToken | null>(null);
   const authAbortRef = useRef<AbortController | null>(null);
 
   const completeLogin = useCallback(
@@ -165,9 +152,6 @@ export function useAuthFlow(): UseAuthFlowReturn {
           return false;
         }
 
-        preTokenRef.current = pre;
-        setPendingEnrollment(enrollment);
-
         await generateWebToken(
           {
             otppwd: pre.otppwd,
@@ -204,95 +188,6 @@ export function useAuthFlow(): UseAuthFlowReturn {
     [captcha, fetchCaptcha, completeLogin]
   );
 
-  const verifyUser = useCallback(
-    async (credentials: {
-      enrollment: string;
-      captchaInput: string;
-    }): Promise<boolean> => {
-      if (!captcha) {
-        setError({ message: "Captcha not loaded. Please refresh." });
-        return false;
-      }
-
-      setIsLoading(true);
-      setError(null);
-      const enrollment = credentials.enrollment.trim().toUpperCase();
-
-      try {
-        const pre = await preTokenCheck({
-          username: enrollment,
-          usertype: "S",
-          captcha: { ...captcha.raw, captcha: credentials.captchaInput.trim() },
-        });
-
-        if (pre.otppwd !== "PWD") {
-          setError({
-            message:
-              "This account requires an emailed one-time password, which is not supported yet.",
-          });
-          await fetchCaptcha({ keepError: true });
-          return false;
-        }
-
-        preTokenRef.current = pre;
-        setPendingEnrollment(enrollment);
-        setStep(2);
-        return true;
-      } catch (err) {
-        setError({
-          message:
-            err instanceof PortalError
-              ? err.message
-              : "Invalid enrollment number or captcha.",
-        });
-        await fetchCaptcha({ keepError: true });
-        return false;
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [captcha, fetchCaptcha]
-  );
-
-  const submitPassword = useCallback(
-    async (credentials: { password: string }): Promise<void> => {
-      const pre = preTokenRef.current;
-      if (!pre || !pendingEnrollment) {
-        setError({ message: "Your login session expired. Please start again." });
-        setStep(1);
-        return;
-      }
-
-      setIsLoading(true);
-      setError(null);
-
-      try {
-        await generateWebToken({
-          otppwd: pre.otppwd,
-          username: pendingEnrollment,
-          passwordotpvalue: credentials.password,
-          random: pre.random,
-        });
-
-        await completeLogin(pendingEnrollment, credentials.password);
-      } catch (err) {
-        setError({
-          message:
-            err instanceof PortalError ? err.message : "Authentication failed",
-        });
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [pendingEnrollment, completeLogin]
-  );
-
-  const backToIdentify = useCallback(() => {
-    setStep(1);
-    preTokenRef.current = null;
-    fetchCaptcha();
-  }, [fetchCaptcha]);
-
   const clearError = useCallback(() => {
     setError(null);
   }, []);
@@ -304,14 +199,6 @@ export function useAuthFlow(): UseAuthFlowReturn {
     setError(null);
   }, []);
 
-  const resetForm = useCallback(() => {
-    setStep(1);
-    preTokenRef.current = null;
-    setPendingEnrollment("");
-    setError(null);
-    fetchCaptcha();
-  }, [fetchCaptcha]);
-
   useEffect(() => {
     fetchCaptcha();
   }, [fetchCaptcha]);
@@ -322,16 +209,9 @@ export function useAuthFlow(): UseAuthFlowReturn {
     captcha,
     error,
     isAuthenticated,
-    loginFlow,
-    step,
-    pendingEnrollment,
     fetchCaptcha,
     submitLogin,
-    verifyUser,
-    submitPassword,
-    backToIdentify,
     clearError,
     cancelAuth,
-    resetForm,
   };
 }

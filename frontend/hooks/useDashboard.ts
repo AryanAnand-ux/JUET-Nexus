@@ -19,7 +19,7 @@ import {
 } from "@/lib/portalDashboard";
 import { loadSession } from "@/lib/session";
 import { getCached, setCached, sessionCacheKey } from "@/lib/featureCache";
-import { PortalError, SessionExpiredError } from "@/lib/errors";
+import { SessionExpiredError, isAuthError, toUiError } from "@/lib/errors";
 import type { DashboardResponse } from "@/types";
 
 export interface DashboardState {
@@ -324,11 +324,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
         );
       }
     } catch (error: unknown) {
-      const isAuthErr =
-        error instanceof SessionExpiredError ||
-        (error instanceof PortalError && error.httpStatus === 401);
-
-      if (isAuthErr) {
+      if (isAuthError(error)) {
         if (hasDataRef.current && silentRetryCount.current < MAX_SILENT_RETRIES) {
           silentRetryCount.current += 1;
           setState((prev) => ({ ...prev, isLoading: false, isRefreshing: false }));
@@ -351,13 +347,9 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
         return;
       }
 
-      const errorMessage =
-        error instanceof Error ? error.message : "Failed to fetch dashboard";
-      const errorCode = error instanceof PortalError ? error.code : undefined;
-
       setState((prev) => ({
         ...prev,
-        error: { message: errorMessage, code: errorCode },
+        error: toUiError(error, "Failed to fetch dashboard"),
         isLoading: false,
         isRefreshing: false,
       }));
@@ -380,10 +372,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
         ...prev,
         isLoading: false,
         isRefreshing: false,
-        error: {
-          message: error instanceof Error ? error.message : "Failed to sync portal data",
-          code: error instanceof PortalError ? error.code : undefined,
-        },
+        error: toUiError(error, "Failed to sync portal data"),
       }));
       return false;
     }
