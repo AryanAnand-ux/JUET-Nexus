@@ -5,21 +5,32 @@
  * 1. POST /studentgradecard/getstudentinfo
  *    body: { instituteid }
  *    -> response.studentinfo[0] or response.studentInfo[0]
- *       { branch, program, stynumber, studentid, ... }
+ *       { branchid, programid, stynumber, studentid, ... }
  *
- * 2. POST /studentgradecard/getstudentgradecard
+ * 2. POST /studentgradecard/getregistrationList
+ *    body: { instituteid }
+ *    -> response.registrations[] { registrationid, registrationcode, registrationdesc }
+ *
+ * 3. POST /studentgradecard/showstudentgradecard
+ *    body: { instituteid, registrationid, branchid, programid }
+ *    -> response.gradecard[]
+ *
+ * Fallback (legacy):
+ * 4. POST /studentgradecard/getstudentgradecard
  *    body: { instituteid, stynumber, studentid }
  *    -> response.gradecarddata[] or response.studentgradecard[]
  */
 
 import type { GradeCardResponse, GradeSubject } from "@/types";
-import { PortalError } from "./errors"; import type { JuetSession } from "./session"; type PortalIdentity = JuetSession;
+import { PortalError } from "./errors.ts"; import type { JuetSession } from "./session"; type PortalIdentity = JuetSession;
 
 export interface GradeTransport {
   postEncrypted(path: string, payload: Record<string, unknown>): Promise<unknown>;
 }
 
 const GET_STUDENT_INFO_PATH = "/studentgradecard/getstudentinfo";
+const GET_REGISTRATIONS_PATH = "/studentgradecard/getregistrationList";
+const SHOW_GRADECARD_PATH = "/studentgradecard/showstudentgradecard";
 const LOAD_DATA_PATH = "/studentsgpacgpa/loadData";
 const GET_GRADECARD_PATH = "/studentgradecard/getstudentgradecard";
 
@@ -56,13 +67,108 @@ function parseGradeSubject(raw: any): GradeSubject {
   };
 }
 
+function extractGradeRawData(gradeRes: any): unknown {
+  return (
+    gradeRes?.response?.gradecard ||
+    gradeRes?.response?.gradecarddata ||
+    gradeRes?.response?.studentgradecard ||
+    gradeRes?.response?.semesterdata ||
+    gradeRes?.response
+  );
+}
+
+function parseGradeCardPayload(
+  rawData: unknown,
+  fallbackSemester = "Semester"
+): GradeCardResponse[] {
+  if (!rawData) {
+    return [];
+  }
+
+  const results: GradeCardResponse[] = [];
+
+  if (Array.isArray(rawData)) {
+    const firstItem = rawData[0] as Record<string, any> | undefined;
+    const isSemesterItem =
+      firstItem &&
+      (Array.isArray(firstItem.subjects) ||
+        Array.isArray(firstItem.subjectlist) ||
+        Array.isArray(firstItem.gradelist) ||
+        Array.isArray(firstItem.gradecardlist));
+
+    if (isSemesterItem) {
+      for (const sem of rawData) {
+        if (!sem) continue;
+        const subList =
+          sem.subjects || sem.subjectlist || sem.gradelist || sem.gradecardlist || [];
+        const subjects: GradeSubject[] = Array.isArray(subList)
+          ? subList.map(parseGradeSubject)
+          : [];
+
+        results.push({
+          semester: text(sem.semester || sem.semesterdesc || sem.stynumber || fallbackSemester),
+          sgpa: num(sem.sgpa),
+          cgpa: num(sem.cgpa),
+          subjects,
+        });
+      }
+    } else {
+      const groups = new Map<string, { sgpa: number; cgpa: number; subjects: GradeSubject[] }>();
+
+      for (const row of rawData) {
+        if (!row) continue;
+        const semKey = text(row.semester || row.semesterdesc || row.stynumber || fallbackSemester);
+        let group = groups.get(semKey);
+        if (!group) {
+          group = {
+            sgpa: num(row.sgpa),
+            cgpa: num(row.cgpa),
+            subjects: [],
+          };
+          groups.set(semKey, group);
+        } else {
+          if (!group.sgpa && row.sgpa) group.sgpa = num(row.sgpa);
+          if (!group.cgpa && row.cgpa) group.cgpa = num(row.cgpa);
+        }
+        group.subjects.push(parseGradeSubject(row));
+      }
+
+      for (const [semester, data] of groups.entries()) {
+        results.push({
+          semester,
+          sgpa: data.sgpa,
+          cgpa: data.cgpa,
+          subjects: data.subjects,
+        });
+      }
+    }
+  } else if (typeof rawData === "object" && rawData !== null) {
+    const obj = rawData as Record<string, any>;
+    const subList = obj.subjects || obj.subjectlist || obj.gradelist || [];
+    const subjects: GradeSubject[] = Array.isArray(subList)
+      ? subList.map(parseGradeSubject)
+      : [];
+
+    results.push({
+      semester: text(obj.semester || obj.semesterdesc || obj.stynumber || fallbackSemester),
+      sgpa: num(obj.sgpa),
+      cgpa: num(obj.cgpa),
+      subjects,
+    });
+  }
+
+  return results;
+}
+
 export async function fetchGradeCard(
   transport: GradeTransport,
   identity: PortalIdentity
 ): Promise<GradeCardResponse[]> {
-  // Step 1: get student info for stynumber & studentid
+  // Step 1: get student info for branchid, programid, stynumber & studentid
   let stynumber = "";
   let studentid = "";
+  let branchid = "";
+  let programid = "";
 
   try {
     const infoRes = (await transport.postEncrypted(GET_STUDENT_INFO_PATH, {
@@ -78,12 +184,67 @@ export async function fetchGradeCard(
       const info = infoList[0];
       stynumber = text(info.stynumber || info.semester || "");
       studentid = text(info.studentid || info.id || "");
+      branchid = text(info.branchid || info.branch_id || "");
+      programid = text(info.programid || info.program_id || "");
     }
   } catch (err) {
     if (err instanceof PortalError && err.httpStatus === 401) {
       throw err;
     }
     // Non-fatal, try fallback below
+  }
+
+  // Step 2: official bundle flow — getregistrationList + showstudentgradecard
+  if (branchid && programid) {
+    try {
+      const regRes = (await transport.postEncrypted(GET_REGISTRATIONS_PATH, {
+        instituteid: identity.instituteid,
+      })) as any;
+      const registrations = Array.isArray(regRes?.response?.registrations)
+        ? (regRes.response.registrations as Array<Record<string, unknown>>)
+        : [];
+
+      if (registrations.length > 0) {
+        const cardResults = await Promise.allSettled(
+          registrations
+            .filter((r) => text(r?.registrationid))
+            .map(async (reg) => {
+              const registrationid = text(reg.registrationid);
+              const fallbackSem = text(
+                reg.registrationdesc || reg.registrationcode || "Semester"
+              );
+              const cardRes = (await transport.postEncrypted(SHOW_GRADECARD_PATH, {
+                instituteid: identity.instituteid,
+                registrationid,
+                branchid,
+                programid,
+              })) as any;
+              return parseGradeCardPayload(extractGradeRawData(cardRes), fallbackSem);
+            })
+        );
+
+        const combined: GradeCardResponse[] = [];
+        for (const res of cardResults) {
+          if (res.status === "fulfilled" && res.value.length > 0) {
+            combined.push(...res.value);
+          } else if (
+            res.status === "rejected" &&
+            res.reason instanceof PortalError &&
+            res.reason.httpStatus === 401
+          ) {
+            throw res.reason;
+          }
+        }
+        if (combined.length > 0) {
+          return combined;
+        }
+      }
+    } catch (err) {
+      if (err instanceof PortalError && err.httpStatus === 401) {
+        throw err;
+      }
+      // Fall through to legacy getstudentgradecard fallback
+    }
   }
 
   // Fallback to loadData if student info wasn't resolved
@@ -110,99 +271,12 @@ export async function fetchGradeCard(
     studentid = identity.memberid || text(identity.userid || "");
   }
 
-  // Step 2: fetch grade card data
+  // Step 3 (fallback): fetch grade card via legacy endpoint
   const gradeRes = (await transport.postEncrypted(GET_GRADECARD_PATH, {
     instituteid: identity.instituteid,
     stynumber: stynumber || "1",
     studentid,
   })) as any;
 
-  const rawData =
-    gradeRes?.response?.gradecarddata ||
-    gradeRes?.response?.studentgradecard ||
-    gradeRes?.response?.gradecard ||
-    gradeRes?.response?.semesterdata ||
-    gradeRes?.response;
-
-  if (!rawData) {
-    return [];
-  }
-
-  const results: GradeCardResponse[] = [];
-
-  if (Array.isArray(rawData)) {
-    // Check if rawData items represent semesters (contain a subjects/subjectlist array)
-    // or flat subject rows
-    const firstItem = rawData[0];
-    const isSemesterItem =
-      firstItem &&
-      (Array.isArray(firstItem.subjects) ||
-        Array.isArray(firstItem.subjectlist) ||
-        Array.isArray(firstItem.gradelist) ||
-        Array.isArray(firstItem.gradecardlist));
-
-    if (isSemesterItem) {
-      for (const sem of rawData) {
-        if (!sem) continue;
-        const subList =
-          sem.subjects || sem.subjectlist || sem.gradelist || sem.gradecardlist || [];
-        const subjects: GradeSubject[] = Array.isArray(subList)
-          ? subList.map(parseGradeSubject)
-          : [];
-
-        results.push({
-          semester: text(sem.semester || sem.semesterdesc || sem.stynumber || "Semester"),
-          sgpa: num(sem.sgpa),
-          cgpa: num(sem.cgpa),
-          subjects,
-        });
-      }
-    } else {
-      // Group flat subject rows by semester / stynumber
-      const groups = new Map<string, { sgpa: number; cgpa: number; subjects: GradeSubject[] }>();
-
-      for (const row of rawData) {
-        if (!row) continue;
-        const semKey = text(row.semester || row.semesterdesc || row.stynumber || "Semester");
-        let group = groups.get(semKey);
-        if (!group) {
-          group = {
-            sgpa: num(row.sgpa),
-            cgpa: num(row.cgpa),
-            subjects: [],
-          };
-          groups.set(semKey, group);
-        } else {
-          if (!group.sgpa && row.sgpa) group.sgpa = num(row.sgpa);
-          if (!group.cgpa && row.cgpa) group.cgpa = num(row.cgpa);
-        }
-        group.subjects.push(parseGradeSubject(row));
-      }
-
-      for (const [semester, data] of groups.entries()) {
-        results.push({
-          semester,
-          sgpa: data.sgpa,
-          cgpa: data.cgpa,
-          subjects: data.subjects,
-        });
-      }
-    }
-  } else if (typeof rawData === "object" && rawData !== null) {
-    // Single semester object
-    const subList =
-      rawData.subjects || rawData.subjectlist || rawData.gradelist || [];
-    const subjects: GradeSubject[] = Array.isArray(subList)
-      ? subList.map(parseGradeSubject)
-      : [];
-
-    results.push({
-      semester: text(rawData.semester || rawData.semesterdesc || rawData.stynumber || "Semester"),
-      sgpa: num(rawData.sgpa),
-      cgpa: num(rawData.cgpa),
-      subjects,
-    });
-  }
-
-  return results;
+  return parseGradeCardPayload(extractGradeRawData(gradeRes));
 }

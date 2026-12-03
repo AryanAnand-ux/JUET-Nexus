@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { useHydrated } from "@/hooks/useHydrated";
 import { useExamSchedule } from "@/hooks/useExamSchedule";
+import { readCachedDashboard } from "@/hooks/useDashboard";
 import { loadSession } from "@/lib/session";
 import { ExamSchedule } from "@/components/ExamSchedule";
 import { ExamFilterChips } from "@/components/ExamFilterChips";
@@ -78,10 +79,9 @@ export default function ExamPage() {
     }
     name = localStorage.getItem("studentName") || "Student";
     try {
-      const raw = localStorage.getItem(`juet_dashboard_cache_v3_${activeEnrollment.trim().toUpperCase()}`);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        const dashboardData = parsed?.data;
+      const cached = readCachedDashboard(activeEnrollment);
+      const dashboardData = cached?.data;
+      if (dashboardData) {
         if (dashboardData?.student?.name) name = dashboardData.student.name;
         if (Array.isArray(dashboardData?.courses)) {
           for (const c of dashboardData.courses) {

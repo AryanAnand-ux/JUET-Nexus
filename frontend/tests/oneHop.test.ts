@@ -16,6 +16,8 @@ import {
   sessionCacheKey,
   invalidateCacheGeneration,
 } from "../lib/featureCache.ts";
+import { fetchGradeCard } from "../lib/portalGrades.ts";
+import type { JuetSession } from "../lib/session.ts";
 
 test("portalCrypto: generateValue & encrypt match Node AES-128-CBC byte-for-byte", async () => {
   const fixedDate = new Date("2026-11-26T18:30:00.000Z"); // 2026-11-27 00:00 IST (Fri=5)
@@ -100,4 +102,58 @@ test("featureCache: deduplicates concurrent requestFeature calls and aborts on l
   assert.notEqual(nextKey, key);
   setCached(nextKey, { fresh: true });
   assert.deepEqual(getCached<{ fresh: boolean }>(nextKey)?.data, { fresh: true });
+});
+
+test("portalGrades: uses showstudentgradecard when branchid & programid resolve, and falls back otherwise", async () => {
+  const session = {
+    enrollment: "241B610",
+    token: "tok",
+    tokenExpiry: 9999999999,
+    name: "Test",
+    branch: "CSE",
+    semester: "1",
+    clientid: "C1",
+    instituteid: "I1",
+    companyid: "CO1",
+    memberid: "M1",
+    membertype: "S",
+    username: "241B610",
+    otppwd: "PWD",
+    issuedAt: Date.now(),
+  } satisfies JuetSession;
+
+  const calledPaths: string[] = [];
+  const cards = await fetchGradeCard(
+    {
+      async postEncrypted(path) {
+        calledPaths.push(path);
+        if (path === "/studentgradecard/getstudentinfo") {
+          return { response: { studentinfo: [{ branchid: "B1", programid: "P1", stynumber: "2", studentid: "S1" }] } };
+        }
+        if (path === "/studentgradecard/getregistrationList") {
+          return { response: { registrations: [{ registrationid: "R1", registrationdesc: "EVEN 2026" }] } };
+        }
+        if (path === "/studentgradecard/showstudentgradecard") {
+          return {
+            response: {
+              gradecard: [
+                { subjectcode: "CS101", subjectdesc: "Intro", grade: "A", gradepoint: 9, credits: 4, stynumber: "EVEN 2026", sgpa: 9.0, cgpa: 9.0 },
+              ],
+            },
+          };
+        }
+        return {};
+      },
+    },
+    session
+  );
+
+  assert.deepEqual(calledPaths, [
+    "/studentgradecard/getstudentinfo",
+    "/studentgradecard/getregistrationList",
+    "/studentgradecard/showstudentgradecard",
+  ]);
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0].semester, "EVEN 2026");
+  assert.equal(cards[0].subjects[0].grade, "A");
 });

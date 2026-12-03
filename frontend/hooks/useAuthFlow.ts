@@ -3,8 +3,8 @@
  *
  * Drives CampusLynx authentication directly from the browser via /api/proxy/*:
  *   1. GET  /api/proxy/token/getcaptcha
- *   2. POST /api/proxy/token/pretoken-check   (AES-128-CBC encrypted)
- *   3. POST /api/proxy/token/generatewebtoken (AES-128-CBC encrypted)
+ *   2. POST /api/proxy/token/pretoken-check   (plain JSON + Authorization: Bearer )
+ *   3. POST /api/proxy/token/generatewebtoken (plain JSON + Authorization: Bearer )
  *   4. Persist session + encrypted password in localStorage for silent recovery
  */
 

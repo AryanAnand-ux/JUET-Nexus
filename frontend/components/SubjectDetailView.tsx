@@ -5,6 +5,7 @@ import { useParams, useSearchParams, useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { FigmaCard } from "@/components/base";
 import { useAttendanceDetails } from "@/hooks/useAttendanceDetails";
+import { readCachedDashboard } from "@/hooks/useDashboard";
 import { calculateBunkStatus } from "@/utils/bunkHelpers";
 import { useAttendanceTarget } from "@/context/AttendanceTargetContext";
 import { performLogout } from "@/utils/logout";
@@ -77,11 +78,10 @@ function SubjectDetailContent() {
     // If detailLink was not provided in the URL query string (direct visit or bookmark), recover from dashboard cache
     if (!detailLink) {
       try {
-        const rawCache = localStorage.getItem(`juet_dashboard_cache_v3_${stored.trim().toUpperCase()}`);
-        if (rawCache) {
-          const parsed = JSON.parse(rawCache);
-          if (Array.isArray(parsed?.data?.attendance)) {
-            const match = parsed.data.attendance.find(
+        const cached = readCachedDashboard(stored);
+        const attendance = cached?.data?.attendance;
+        if (Array.isArray(attendance)) {
+          const match = attendance.find(
               (r: any) =>
                 r.subject &&
                 (r.subject.toLowerCase() === subjectName.toLowerCase() ||
@@ -96,7 +96,6 @@ function SubjectDetailContent() {
               if (match.practicalPercent !== undefined) setRecoveredPp(match.practicalPercent);
             }
           }
-        }
       } catch {}
     }
   }, [router, detailLink, subjectName]);

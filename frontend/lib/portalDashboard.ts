@@ -82,7 +82,7 @@ export function clearPortalDashboardSessionState(enrollment?: string): void {
   preferredRegistrationByEnrollment.clear();
 }
 
-/** Transport the provider needs: encrypted POST plus the authenticated GET. */
+/** Transport the provider needs: JSON POST plus authenticated GET / PDF buffer. */
 export interface DashboardTransport {
   postEncrypted(path: string, payload: Record<string, unknown>): Promise<unknown>;
   getEncrypted(path: string): Promise<unknown>;

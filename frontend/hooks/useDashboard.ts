@@ -18,6 +18,7 @@ import {
   fetchPerformanceExtras,
 } from "@/lib/portalDashboard";
 import { loadSession } from "@/lib/session";
+import { getCached, setCached, sessionCacheKey } from "@/lib/featureCache";
 import { PortalError, SessionExpiredError } from "@/lib/errors";
 import type { DashboardResponse } from "@/types";
 
@@ -36,7 +37,7 @@ export interface UseDashboardReturn extends DashboardState {
   invalidateCache: () => Promise<boolean>;
 }
 
-const STORAGE_KEY_PREFIX = "juet_dashboard_cache_v3_";
+const LEGACY_STORAGE_KEY_PREFIX = "juet_dashboard_cache_v3_";
 
 /** Minimum interval between auto-refreshes triggered by app reopen (ms). */
 const AUTO_REFRESH_THROTTLE_MS = 5 * 60 * 1000;
@@ -65,38 +66,64 @@ export function clearSharedDashboard(enrollment?: string | null) {
   }
 }
 
-function loadCachedDashboard(enrollment: string | null): { data: DashboardResponse; fetchedAt: Date } | null {
+/**
+ * Read cached dashboard snapshot from in-memory snapshot or `featureCache`
+ * (with one-time migration from legacy `juet_dashboard_cache_v3_*`).
+ */
+export function readCachedDashboard(
+  enrollment: string | null
+): { data: DashboardResponse; fetchedAt: Date } | null {
   if (typeof window === "undefined" || !enrollment) return null;
 
-  const key = enrollment.toUpperCase();
+  const key = enrollment.trim().toUpperCase();
+  if (!key) return null;
 
-  // Fast path: if sharedData already holds data for this enrollment, skip
-  // localStorage.getItem + JSON.parse entirely (saves ~150KB parse).
+  // Fast path: if sharedData already holds data for this enrollment, skip lookup.
   if (sharedData && sharedData.enrollment === key) {
     return { data: sharedData.data, fetchedAt: sharedData.fetchedAt };
   }
 
+  const featureEntry = getCached<DashboardResponse>(
+    sessionCacheKey("dashboard", key)
+  );
+  if (featureEntry?.data) {
+    const fetchedAt = new Date(featureEntry.ts);
+    sharedData = { enrollment: key, data: featureEntry.data, fetchedAt };
+    return { data: featureEntry.data, fetchedAt };
+  }
+
   try {
-    const raw = localStorage.getItem(`${STORAGE_KEY_PREFIX}${key}`);
+    const legacyKey = `${LEGACY_STORAGE_KEY_PREFIX}${key}`;
+    const raw = localStorage.getItem(legacyKey);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed?.data) {
         const fetchedAt = parsed.fetchedAt ? new Date(parsed.fetchedAt) : new Date();
-        const result = {
-          data: parsed.data,
-          fetchedAt,
-        };
-        // Populate sharedData on first parse so subsequent calls skip localStorage
+        setCached(sessionCacheKey("dashboard", key), parsed.data as DashboardResponse);
+        localStorage.removeItem(legacyKey);
         sharedData = {
           enrollment: key,
           data: parsed.data,
           fetchedAt,
         };
-        return result;
+        return { data: parsed.data, fetchedAt };
       }
     }
   } catch {}
   return null;
+}
+
+function writeCachedDashboard(
+  enrollment: string,
+  data: DashboardResponse,
+  fetchedAt = new Date()
+): void {
+  const key = enrollment.trim().toUpperCase();
+  if (!key) return;
+  if (typeof window !== "undefined") {
+    setCached(sessionCacheKey("dashboard", key), data);
+  }
+  sharedData = { enrollment: key, data, fetchedAt };
 }
 
 export function useDashboard(enrollment: string | null): UseDashboardReturn {
@@ -110,7 +137,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
   const hasDataRef = useRef(false);
 
   const [state, setState] = useState<DashboardState>(() => {
-    const cached = loadCachedDashboard(enrollment);
+    const cached = readCachedDashboard(enrollment);
     if (cached) {
       hasDataRef.current = true;
       return {
@@ -142,7 +169,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
   // Hydrate immediately when enrollment becomes available after initial render
   useEffect(() => {
     if (enrollment && !state.data) {
-      const cached = loadCachedDashboard(enrollment);
+      const cached = readCachedDashboard(enrollment);
       if (cached) {
         setState((prev) => ({
           ...prev,
@@ -205,7 +232,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
           const fetchedAt = new Date();
 
           // Preserve previously cached performance/marks while background extras load
-          const existing = loadCachedDashboard(key);
+          const existing = readCachedDashboard(key);
           const initialData: DashboardResponse = {
             ...overview.dashboard,
             performance:
@@ -237,15 +264,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
                   detailedMarks: extras.detailedMarks,
                 };
                 const updatedAt = new Date();
-                if (typeof window !== "undefined") {
-                  try {
-                    localStorage.setItem(
-                      `${STORAGE_KEY_PREFIX}${key}`,
-                      JSON.stringify({ data: merged, fetchedAt: updatedAt.toISOString() })
-                    );
-                  } catch {}
-                  sharedData = { enrollment: key, data: merged, fetchedAt: updatedAt };
-                }
+                writeCachedDashboard(key, merged, updatedAt);
                 setState((prev) => ({
                   ...prev,
                   data: merged,
@@ -279,17 +298,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
       const { data, cacheHeader, fetchedAt, ttl } = responsePayload;
 
       if (typeof window !== "undefined" && enrollment && data) {
-        try {
-          localStorage.setItem(
-            `${STORAGE_KEY_PREFIX}${enrollment.toUpperCase()}`,
-            JSON.stringify({ data, fetchedAt: fetchedAt.toISOString() })
-          );
-        } catch {}
-        sharedData = {
-          enrollment: enrollment.toUpperCase(),
-          data,
-          fetchedAt,
-        };
+        writeCachedDashboard(enrollment, data, fetchedAt);
         try {
           window.dispatchEvent(new CustomEvent("juet:dashboard-updated", { detail: data }));
         } catch {}
@@ -415,7 +424,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
 
     // Fresh app open / reload with localStorage cache: show cached data
     // immediately and refresh once in the background.
-    const cached = loadCachedDashboard(enrollment);
+    const cached = readCachedDashboard(enrollment);
     if (cached) {
       setState((prev) => ({
         ...prev,

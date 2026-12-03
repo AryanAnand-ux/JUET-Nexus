@@ -3,7 +3,7 @@
  *
  * Browser-side CampusLynx fetch client communicating through /api/proxy/*.
  * Handles:
- *  - AES-128-CBC body encryption & LocalName nonce header
+ *  - Plain JSON request bodies + Authorization: Bearer headers
  *  - Anonymous login endpoints (getCaptcha, preTokenCheck, generateWebToken)
  *  - Authenticated endpoints (postEncrypted, getEncrypted, getBuffer)
  *  - Transparent 401/expired recovery safeguards:
@@ -249,7 +249,10 @@ export async function preTokenCheck(
   const body = JSON.stringify({
     username: payload.username,
     usertype: payload.usertype ?? "S",
-    captcha: payload.captcha,
+    captcha: {
+      captcha: payload.captcha.captcha,
+      hidden: payload.captcha.hidden,
+    },
   });
 
   const res = await fetchWithTimeout(normalizeEndpoint("token/pretoken-check"), {

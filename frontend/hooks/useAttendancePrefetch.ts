@@ -8,6 +8,7 @@ import {
   fetchAttendanceDetailDirect,
   getStoredAttendanceDetail,
 } from "@/utils/attendanceCache";
+import { readCachedDashboard } from "@/hooks/useDashboard";
 
 export interface AttendancePrefetchStatus {
   isPrefetching: boolean;
@@ -16,8 +17,8 @@ export interface AttendancePrefetchStatus {
   failed: number;
 }
 
-const MAX_CONCURRENT_PREFETCH = 10; // Fetch all subjects concurrently in background
-const INITIAL_PREFETCH_DELAY_MS = 0; // Start immediately once overview is available
+const MAX_CONCURRENT_PREFETCH = 5; // Stay within browser per-origin socket limits
+const INITIAL_PREFETCH_DELAY_MS = 500; // Let Phase 2 dashboard extras start uncontested
 const TASK_STAGGER_MS = 0;
 
 // Module-level guard so navigating between routes does NOT re-trigger prefetch;
@@ -98,16 +99,9 @@ export function useAttendancePrefetch(
     // 1. Resolve records: use passed records, or recover from local dashboard cache if available
     let records = attendanceRecords;
     if (!records || records.length === 0) {
-      if (typeof window !== "undefined") {
-        try {
-          const raw = localStorage.getItem(`juet_dashboard_cache_v3_${normalizedEnrollment}`);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed?.data?.attendance) && parsed.data.attendance.length > 0) {
-              records = parsed.data.attendance;
-            }
-          }
-        } catch { }
+      const cached = readCachedDashboard(normalizedEnrollment);
+      if (Array.isArray(cached?.data?.attendance) && cached.data.attendance.length > 0) {
+        records = cached.data.attendance;
       }
     }
 
