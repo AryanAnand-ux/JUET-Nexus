@@ -135,26 +135,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const enablePrefetch = true;
   const sidebarRef = React.useRef<HTMLDivElement>(null);
   const contentRef = React.useRef<HTMLDivElement>(null);
-  const previousPathname = React.useRef<string | null>(null);
-
-  /**
-   * Replay the page-enter animation on route change without forcing a
-   * synchronous layout reflow (`offsetWidth`).
-   */
-  React.useEffect(() => {
-    if (previousPathname.current === pathname) return;
-    const first = previousPathname.current === null;
-    previousPathname.current = pathname;
-    if (first) return; // The element mounts with the animation already applied
-
-    const el = contentRef.current;
-    if (!el) return;
-    el.classList.remove("animate-page-enter");
-    const rafId = requestAnimationFrame(() => {
-      el.classList.add("animate-page-enter");
-    });
-    return () => cancelAnimationFrame(rafId);
-  }, [pathname]);
 
   // Helper to get initials for avatar
   const getInitials = (name: string) => {
@@ -378,7 +358,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
         {/* Content body */}
         <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto bg-[var(--surface-page)] p-4 md:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:pb-6 touch-scroll-momentum transition-colors duration-200">
-          <div ref={contentRef} className="max-w-7xl mx-auto animate-page-enter">
+          <div ref={contentRef} className="max-w-7xl mx-auto">
             <OfflineBanner />
             <PwaInstallBanner />
             {children}

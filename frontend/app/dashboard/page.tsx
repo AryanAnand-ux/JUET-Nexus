@@ -273,9 +273,9 @@ export default function DashboardPage() {
   if (!activeEnrollment) {
     return (
       <div className="min-h-screen bg-[var(--surface-page)] flex items-center justify-center font-nunito">
-        <div className="text-center">
-          <div className="w-10 h-10 border-4 border-accent-primary border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-sm font-bold text-[var(--ink-muted)]">Checking session...</p>
+        <div className="flex flex-col items-center gap-3 text-center">
+          <Typing size="lg" duration={0.85} className="text-accent-primary" />
+          <p className="text-sm font-semibold text-[var(--ink-muted)]">Checking session...</p>
         </div>
       </div>
     );

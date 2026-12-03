@@ -485,8 +485,15 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
     };
   }, [enrollment, fetchDashboard]);
 
+  const syncCached =
+    !state.data && enrollment ? readCachedDashboard(enrollment) : null;
+
   return {
     ...state,
+    data: state.data ?? syncCached?.data ?? null,
+    cached: state.data ? state.cached : Boolean(syncCached),
+    cachedAt: state.cachedAt ?? syncCached?.fetchedAt ?? null,
+    isLoading: state.data || syncCached ? false : state.isLoading,
     refresh: fetchDashboard,
     invalidateCache,
   };

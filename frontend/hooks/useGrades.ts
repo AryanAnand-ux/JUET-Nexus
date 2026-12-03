@@ -121,8 +121,19 @@ export function useGrades() {
     fetchGrades();
   }, [fetchGrades]);
 
+  const syncEntry = (() => {
+    if (state.data || typeof window === "undefined") return null;
+    const session = loadSession();
+    if (!session?.enrollment) return null;
+    return getCached<GradeCardResponse[]>(
+      sessionCacheKey("grades", session.enrollment)
+    );
+  })();
+
   return {
     ...state,
+    data: state.data ?? syncEntry?.data ?? null,
+    isLoading: state.data || syncEntry ? false : state.isLoading,
     refresh: () => fetchGrades(true),
   };
 }
