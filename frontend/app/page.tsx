@@ -8,6 +8,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { loadSession } from "@/lib/session";
+import { Typing } from "@/components/loading-ui/typing";
 
 export default function RootPage() {
   const router = useRouter();
@@ -23,8 +24,8 @@ export default function RootPage() {
 
   return (
     <div className="min-h-screen bg-midnight flex items-center justify-center">
-      <div className="text-center text-white space-y-3">
-        <div className="w-9 h-9 border-[3px] border-white/30 border-t-white rounded-full animate-spin mx-auto" />
+      <div className="flex flex-col items-center text-white space-y-3">
+        <Typing size="lg" duration={0.85} className="text-white" />
         <p className="text-sm font-semibold tracking-wide">Loading JUET Nexus…</p>
       </div>
     </div>

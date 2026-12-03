@@ -232,7 +232,7 @@ export default function DashboardPage() {
   const [isRefreshingData, setIsRefreshingData] = useState(false);
 
   const handleRefresh = async () => {
-    if (isRefreshingData || isLoading) return;
+    if (isRefreshingData || isRefreshing || isLoading) return;
     setIsRefreshingData(true);
     await invalidateCache();
     setIsRefreshingData(false);

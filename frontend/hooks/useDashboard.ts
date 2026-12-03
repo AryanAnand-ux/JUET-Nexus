@@ -278,6 +278,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
                 if (inFlightExtrasEnrollment === key) {
                   inFlightExtrasEnrollment = null;
                 }
+                setState((prev) => ({ ...prev, isRefreshing: false }));
               });
           }
 
@@ -314,7 +315,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
         ttl: ttl || 0,
         cachedAt: fetchedAt,
         isLoading: false,
-        isRefreshing: false,
+        isRefreshing: Boolean(enrollment && inFlightExtrasEnrollment === enrollment.toUpperCase()),
         error: null,
       }));
 

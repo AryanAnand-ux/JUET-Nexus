@@ -55,7 +55,7 @@ export const LoadingOverlay: React.FC<LoadingOverlayProps> = ({
       return "Still establishing connection to university portal... Hang tight.";
     }
     if (elapsed > 12000) {
-      return "Connecting to server (waking up cloud service, this may take a moment)...";
+      return "Waiting for CampusLynx to respond (this may take a moment)...";
     }
     if (elapsed > 4000) {
       return "Establishing secure portal session...";

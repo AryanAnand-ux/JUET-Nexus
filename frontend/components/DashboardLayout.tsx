@@ -43,14 +43,21 @@ const SyncButtonWithPrefetch: React.FC<SyncButtonProps> = ({
   const prefetchStatus = useAttendancePrefetch(attendanceRecords, enrollment, enablePrefetch);
   const isSyncing = isRefreshing || prefetchStatus.isPrefetching;
 
+  const syncLabel = prefetchStatus.isPrefetching && prefetchStatus.total > 0
+    ? `Syncing ${prefetchStatus.completed}/${prefetchStatus.total}`
+    : isSyncing
+      ? "Refreshing…"
+      : "Refresh";
+
   if (variant === "mobile") {
     return (
       <button
         type="button"
         onClick={onRefresh}
         disabled={isSyncing}
-        aria-label="Refresh"
-        title="Refresh dashboard"
+        aria-busy={isSyncing}
+        aria-label={syncLabel}
+        title={syncLabel}
         className="p-1.5 rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-subtle)] text-[var(--ink-strong)] hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors active:scale-95 disabled:opacity-50 touch-manipulation cursor-pointer"
       >
         <RefreshCw
@@ -68,25 +75,16 @@ const SyncButtonWithPrefetch: React.FC<SyncButtonProps> = ({
       type="button"
       onClick={onRefresh}
       disabled={isSyncing}
+      aria-busy={isSyncing}
       className={clsx(
         "w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition-colors text-[var(--ink-muted)] hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-[var(--ink-strong)]",
         sidebarCollapsed && "justify-center"
       )}
-      title={
-        sidebarCollapsed
-          ? isSyncing
-            ? `Syncing… ${prefetchStatus.completed}/${prefetchStatus.total}`
-            : "Refresh"
-          : undefined
-      }
+      title={sidebarCollapsed ? syncLabel : undefined}
     >
       <RefreshCw className={clsx("w-4 h-4 shrink-0 transition-transform duration-500", isSyncing && "animate-spin")} />
       {!sidebarCollapsed && (
-        <span className="truncate flex-1">
-          {isSyncing && prefetchStatus.total > 0
-            ? `Syncing ${prefetchStatus.completed}/${prefetchStatus.total}`
-            : "Refresh"}
-        </span>
+        <span className="truncate flex-1">{syncLabel}</span>
       )}
     </button>
   );
