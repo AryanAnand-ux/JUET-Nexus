@@ -267,8 +267,3 @@ export function clearCredentials(): void {
     /* ignore */
   }
 }
-
-export function hasCredentials(enrollment: string): boolean {
-  const record = readCredRecord();
-  return record?.enrollment === enrollment.toUpperCase();
-}

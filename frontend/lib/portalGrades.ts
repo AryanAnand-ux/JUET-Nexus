@@ -22,7 +22,10 @@
  */
 
 import type { GradeCardResponse, GradeSubject } from "@/types";
-import { PortalError } from "./errors.ts"; import type { JuetSession } from "./session"; type PortalIdentity = JuetSession;
+import { PortalError } from "./errors.ts";
+import type { JuetSession } from "./session";
+
+type PortalIdentity = JuetSession;
 
 export interface GradeTransport {
   postEncrypted(path: string, payload: Record<string, unknown>): Promise<unknown>;

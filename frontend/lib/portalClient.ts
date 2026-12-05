@@ -54,15 +54,6 @@ function setSessionStatus(status: SessionStatus) {
   }
 }
 
-export function subscribeSessionStatus(
-  cb: (status: SessionStatus) => void
-): () => void {
-  statusListeners.add(cb);
-  return () => {
-    statusListeners.delete(cb);
-  };
-}
-
 export interface PortalCaptcha {
   captcha: string;
   hidden: string;
@@ -867,10 +858,4 @@ export async function getBuffer(
     },
     { isBuffer: true }
   );
-}
-
-/** Helper to sign out cleanly and abort any in-flight recovery. */
-export function logoutClient(): void {
-  cancelRefresh();
-  clearSession();
 }

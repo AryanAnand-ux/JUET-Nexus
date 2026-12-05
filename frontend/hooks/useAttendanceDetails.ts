@@ -11,18 +11,6 @@ export interface AttendanceDetailsState {
   error: { message: string; code?: string } | null;
 }
 
-// Re-export cache utilities for consumers
-export {
-  detailsMemoryCache,
-  inFlightDetailsRequests,
-  CLIENT_CACHE_TTL_MS,
-  CLIENT_STALE_THRESHOLD_MS,
-  getAttendanceStorageKey,
-  getStoredAttendanceDetail,
-  setStoredAttendanceDetail,
-  clearAttendanceDetailCache,
-  fetchAttendanceDetailDirect,
-} from "@/utils/attendanceCache";
 import {
   getStoredAttendanceDetail,
   fetchAttendanceDetailDirect,

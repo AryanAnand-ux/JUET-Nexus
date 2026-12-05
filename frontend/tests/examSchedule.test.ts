@@ -97,7 +97,6 @@ test("exam schedule: exposes every ERP exam type and fetches the selected one", 
       }
 
       schedulePayloads.push(payload);
-      const eventId = String(payload.exameventid ?? "");
       return {
         response: {
           subjectinfo: [

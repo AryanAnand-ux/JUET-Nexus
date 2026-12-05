@@ -33,10 +33,6 @@ export function clearStoredSession(): void {
   clearAttendanceDetailCache(currentEnrollment);
 }
 
-export async function performLogout(): Promise<void> {
-  clearStoredSession();
-}
-
 export async function logoutAndRedirect(router: { replace: (href: string) => void }): Promise<void> {
   clearStoredSession();
   router.replace("/login");

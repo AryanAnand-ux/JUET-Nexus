@@ -148,10 +148,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             __html: `(function(){try{var p=location.pathname;var login=p==='/login'||p.indexOf('/login/')===0;var r=document.documentElement;r.classList.toggle('dark',!login);r.style.colorScheme=login?'light':'dark';window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__deferredInstallPrompt=e;window.dispatchEvent(new Event('juet:pwa-install-available'));});}catch(e){}})();`,
           }}
         />
-        <meta
-          name="google-site-verification"
-          content="0niLebqPCbZ9SH5BLX0uP_S53oiuwx6Zrxmmw5xAWFM"
-        />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}

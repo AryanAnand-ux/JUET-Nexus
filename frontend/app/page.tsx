@@ -1,6 +1,6 @@
 /**
  * Root Route Page (One-Hop Architecture)
- * Checks localStorage session synchronously and routes to /dashboard or /login.
+ * Checks localStorage session on mount and routes to /dashboard or /login.
  */
 
 "use client";

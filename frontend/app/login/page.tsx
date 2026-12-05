@@ -5,7 +5,7 @@
 
 "use client";
 
-import React, { useEffect } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { LoadingOverlay } from "@/components/LoadingOverlay";
 import { CampusLynxLoginForm } from "@/components/CampusLynxLoginForm";

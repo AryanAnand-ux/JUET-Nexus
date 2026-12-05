@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { FigmaButton, FigmaCard } from "@/components/base";
 import { AlertTriangle } from "lucide-react";
 
-export default function GlobalError({
+export default function RouteError({
   error,
   reset,
 }: {

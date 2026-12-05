@@ -1230,28 +1230,3 @@ export async function fetchPerformanceExtras(
     detailedMarks: mapDetailedMarks(markRows),
   };
 }
-
-/**
- * Build the full dashboard. Profile, registration and attendance are required
- * (their absence means the session or the portal is broken, mirroring how the
- * WebKiosk route treats its main/attendance pages); marks, semesters and
- * notices degrade to empty on any failure, mirroring its tolerant pages.
- */
-export async function fetchCampusLynxDashboard(
-  transport: DashboardTransport,
-  args: CampusLynxDashboardArgs
-): Promise<DashboardResponse> {
-  const overview = await fetchAttendanceOverview(transport, args);
-  const extras = await fetchPerformanceExtras(
-    transport,
-    args,
-    overview.profile,
-    overview.registrations
-  );
-
-  return {
-    ...overview.dashboard,
-    performance: extras.performance,
-    detailedMarks: extras.detailedMarks,
-  };
-}

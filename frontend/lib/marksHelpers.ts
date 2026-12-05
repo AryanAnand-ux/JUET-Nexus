@@ -8,7 +8,7 @@ export interface MarkItem {
   assessmentName?: string;
 }
 
-export interface MarkSummary {
+interface MarkSummary {
   /** Sum of scores with a usable maximum, or null when nothing is published. */
   scored: number | null;
   /** Sum of the matching maximum marks, or null when nothing is published. */

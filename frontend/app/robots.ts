@@ -10,27 +10,6 @@ export default function robots(): MetadataRoute.Robots {
         allow: ["/", "/login"],
         disallow: [
           "/dashboard",
-          "/dashboard/",
-          "/dashboard/*",
-          "/api/",
-          "/_next/",
-        ],
-      },
-      {
-        userAgent: [
-          "bingbot",
-          "msnbot",
-          "GPTBot",
-          "PerplexityBot",
-          "Google-Extended",
-          "ClaudeBot",
-          "Applebot-Extended",
-        ],
-        allow: ["/", "/login"],
-        disallow: [
-          "/dashboard",
-          "/dashboard/",
-          "/dashboard/*",
           "/api/",
           "/_next/",
         ],

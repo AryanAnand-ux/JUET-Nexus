@@ -116,14 +116,6 @@ export async function encrypt(
   return bytesToB64(new Uint8Array(ct));
 }
 
-/** Encrypt a JSON payload object — used for portal request bodies. */
-export async function encryptBody(
-  payload: object,
-  opts?: { now?: Date }
-): Promise<string> {
-  return encrypt(JSON.stringify(payload), opts);
-}
-
 /**
  * Per-request LocalName header value.
  * plain = rand4 + date7 + rand5 (16 chars), then AES-128-CBC encrypted.

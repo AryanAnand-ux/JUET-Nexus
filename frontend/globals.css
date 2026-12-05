@@ -125,66 +125,9 @@ html:not(.dark) {
 
 /* Utility Classes */
 @layer components {
-  .brutal-container {
-    @apply px-4 py-6 max-w-7xl mx-auto;
-  }
-
-  .brutal-section {
-    @apply border-4 border-brutal-black bg-brutal-cream shadow-brutal;
-  }
-
-  .brutal-grid {
-    @apply grid gap-6;
-  }
-
-  /* Loading animation */
-  @keyframes brutal-pulse {
-    0%,
-    100% {
-      opacity: 1;
-    }
-    50% {
-      opacity: 0.5;
-    }
-  }
-
-  .brutal-loading {
-    animation: brutal-pulse 1s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-  }
-
-  /* Page transition — subtle fade when navigating between sidebar pages.
-     Opacity only: a transform here would create a containing block that
-     breaks `position: fixed` overlays such as LoadingOverlay. */
-  @keyframes page-enter {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-
-  .animate-page-enter {
-    animation: page-enter 0.18s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
   @keyframes typing-bounce {
     0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
     30%            { transform: translateY(-40%); opacity: 1; }
-  }
-
-  /* Press effect on active */
-  .brutal-press-effect {
-    @apply transition-all duration-brutal-fast active:translate-x-[2px] active:translate-y-[2px] active:shadow-brutal-none;
-  }
-
-  /* Mobile Safe Area & Touch Utilities */
-  .pb-safe {
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-  }
-
-  .pt-safe {
-    padding-top: env(safe-area-inset-top, 0px);
   }
 
   .touch-scroll-momentum {
@@ -194,10 +137,6 @@ html:not(.dark) {
   .surface-card {
     background: var(--surface-card);
     border: 1px solid var(--line-subtle);
-  }
-
-  .brand-gradient {
-    background: linear-gradient(135deg, #5b43d6 0%, #762c72 100%);
   }
 }
 
@@ -251,10 +190,6 @@ html:not(.dark) ::selection {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-page-enter {
-    animation: none;
-  }
-
   *,
   *::before,
   *::after {

@@ -5,7 +5,7 @@
  * dashboard cache/api hook for profile data; no student details are hardcoded.
  */
 
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { SettingsPanel } from "@/components/SettingsPanel";

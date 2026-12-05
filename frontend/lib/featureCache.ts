@@ -95,16 +95,6 @@ export function setCached<T>(key: string, data: T): void {
   }
 }
 
-/** Remove a single key from both layers. */
-export function evictCached(key: string): void {
-  memCache.delete(key);
-  try {
-    safeStorage()?.removeItem(lsKey(key));
-  } catch {
-    /* ignore */
-  }
-}
-
 /**
  * Request a feature value, deduplicating concurrent callers.
  * If a fetch for `key` is already in-flight, all callers share its result.
