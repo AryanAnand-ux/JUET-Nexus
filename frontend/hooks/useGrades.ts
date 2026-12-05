@@ -5,7 +5,12 @@ import { postEncrypted } from "@/lib/portalClient";
 import { fetchGradeCard } from "@/lib/portalGrades";
 import { loadSession } from "@/lib/session";
 import { isAuthError, toUiError } from "@/lib/errors";
-import { getCached, setCached, sessionCacheKey } from "@/lib/featureCache";
+import {
+  getCached,
+  hydrateFeatureCacheFromIdb,
+  sessionCacheKey,
+  setCached,
+} from "@/lib/featureCache";
 import type { GradeCardResponse } from "@/types";
 
 export interface GradesState {
@@ -54,8 +59,28 @@ export function useGrades() {
     }
 
     const key = sessionCacheKey("grades", session.enrollment);
-    const entry = getCached<GradeCardResponse[]>(key);
+    let entry = getCached<GradeCardResponse[]>(key);
+    if (!entry) {
+      await hydrateFeatureCacheFromIdb(session.enrollment);
+      entry = getCached<GradeCardResponse[]>(key);
+    }
+
     if (!force && entry && Date.now() - entry.ts < GRADES_CACHE_TTL_MS) {
+      setState({
+        data: entry.data,
+        isLoading: false,
+        error: null,
+      });
+      return;
+    }
+
+    // When offline with cached data (even if stale), serve it without failing.
+    if (
+      !force &&
+      entry?.data &&
+      typeof navigator !== "undefined" &&
+      navigator.onLine === false
+    ) {
       setState({
         data: entry.data,
         isLoading: false,
@@ -97,13 +122,26 @@ export function useGrades() {
         error: null,
       });
     } catch (error: unknown) {
+      const isOffline =
+        typeof navigator !== "undefined" && navigator.onLine === false;
+      if ((!force || isOffline) && entry?.data) {
+        setState({
+          data: entry.data,
+          isLoading: false,
+          error: null,
+        });
+        return;
+      }
+
       if (isAuthError(error)) {
         setState((prev) => ({
           ...prev,
-          error: {
-            message: "Grade card temporarily unavailable from portal.",
-            code: "SESSION_RENEWING",
-          },
+          error: prev.data && isOffline
+            ? null
+            : {
+                message: "Grade card temporarily unavailable from portal.",
+                code: "SESSION_RENEWING",
+              },
           isLoading: false,
         }));
         return;
@@ -111,7 +149,9 @@ export function useGrades() {
 
       setState((prev) => ({
         ...prev,
-        error: toUiError(error, "Failed to fetch grade card"),
+        error: prev.data && isOffline
+          ? null
+          : toUiError(error, "Failed to fetch grade card"),
         isLoading: false,
       }));
     }
@@ -119,6 +159,14 @@ export function useGrades() {
 
   useEffect(() => {
     fetchGrades();
+  }, [fetchGrades]);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      void fetchGrades(false);
+    };
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
   }, [fetchGrades]);
 
   const syncEntry = (() => {

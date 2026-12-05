@@ -7,6 +7,8 @@
 
 import { postEncrypted } from "@/lib/portalClient";
 import { parseDetailLink, fetchAttendanceDetail } from "@/lib/portalAttendance";
+import { idbSet } from "@/lib/offlineDb";
+import { registerIdbHydrationHandler } from "@/lib/featureCache";
 import type { AttendanceDetailsResponse, AttendanceRecord } from "@/types";
 
 export interface CacheItem {
@@ -29,6 +31,25 @@ export function computeAttendanceChecksum(record: Pick<
 
 // In-memory module-level cache: key is `${user}:${subject}:${link}`
 export const detailsMemoryCache = new Map<string, CacheItem>();
+
+registerIdbHydrationHandler((record) => {
+  if (!record.key.startsWith("att_detail:")) return;
+  const cacheKey = record.key.slice("att_detail:".length);
+  const payload = record.data as {
+    data?: AttendanceDetailsResponse;
+    timestamp?: number;
+    checksum?: string;
+  } | null;
+  if (!payload?.data || typeof payload.timestamp !== "number") return;
+  const current = detailsMemoryCache.get(cacheKey);
+  if (!current || payload.timestamp > current.timestamp) {
+    detailsMemoryCache.set(cacheKey, {
+      data: payload.data,
+      timestamp: payload.timestamp,
+      checksum: payload.checksum,
+    });
+  }
+});
 
 // Global in-flight requests map to prevent duplicate network calls across hooks/prefetchers
 export const inFlightDetailsRequests = new Map<string, Promise<AttendanceDetailsResponse>>();
@@ -175,6 +196,7 @@ export function setStoredAttendanceDetail(
   enrollment?: string | null,
   checksum?: string
 ): void {
+  const user = resolveUserScope(enrollment);
   const cacheKey = getMemoryCacheKey(subject, link, enrollment);
   const now = Date.now();
   detailsMemoryCache.set(cacheKey, { data, timestamp: now, checksum });
@@ -186,6 +208,12 @@ export function setStoredAttendanceDetail(
   } catch {
     // Gracefully handle storage quota or privacy mode issues
   }
+  void idbSet(
+    `att_detail:${cacheKey}`,
+    user,
+    { data, timestamp: now, checksum },
+    now
+  );
 }
 
 /**

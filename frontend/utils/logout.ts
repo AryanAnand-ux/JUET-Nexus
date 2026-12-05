@@ -17,7 +17,7 @@ export function clearStoredSession(): void {
   cancelRefresh();
   clearSession();
   clearCredentials();
-  invalidateCacheGeneration();
+  invalidateCacheGeneration(currentEnrollment);
   clearExamCache();
   clearPortalDashboardSessionState();
   localStorage.removeItem("dob");

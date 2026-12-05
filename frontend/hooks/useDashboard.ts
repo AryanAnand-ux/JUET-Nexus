@@ -18,7 +18,12 @@ import {
   fetchPerformanceExtras,
 } from "@/lib/portalDashboard";
 import { loadSession } from "@/lib/session";
-import { getCached, setCached, sessionCacheKey } from "@/lib/featureCache";
+import {
+  getCached,
+  hydrateFeatureCacheFromIdb,
+  sessionCacheKey,
+  setCached,
+} from "@/lib/featureCache";
 import { SessionExpiredError, isAuthError, toUiError } from "@/lib/errors";
 import type { DashboardResponse } from "@/types";
 
@@ -326,6 +331,19 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
       }
     } catch (error: unknown) {
       if (isAuthError(error)) {
+        if (
+          hasDataRef.current &&
+          typeof navigator !== "undefined" &&
+          navigator.onLine === false
+        ) {
+          setState((prev) => ({
+            ...prev,
+            error: null,
+            isLoading: false,
+            isRefreshing: false,
+          }));
+          return;
+        }
         if (hasDataRef.current && silentRetryCount.current < MAX_SILENT_RETRIES) {
           silentRetryCount.current += 1;
           setState((prev) => ({ ...prev, isLoading: false, isRefreshing: false }));
@@ -348,11 +366,14 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
         return;
       }
 
-      if (
-        hasDataRef.current &&
-        typeof navigator !== "undefined" &&
-        navigator.onLine === false
-      ) {
+      const errCode = (error as { code?: string; message?: string })?.code;
+      const errMsg = (error as { message?: string })?.message || "";
+      const isConnectivityError =
+        (typeof navigator !== "undefined" && navigator.onLine === false) ||
+        errCode === "NETWORK_ERROR" ||
+        /failed to fetch|network/i.test(errMsg);
+
+      if (hasDataRef.current && isConnectivityError) {
         setState((prev) => ({
           ...prev,
           error: null,
@@ -426,6 +447,8 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
       return;
     }
 
+    let cancelled = false;
+
     // Fresh app open / reload with localStorage cache: show cached data
     // immediately and refresh once in the background (when online).
     const cached = readCachedDashboard(enrollment);
@@ -439,6 +462,9 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
         error: null,
       }));
 
+      // Still warm IndexedDB attendance details in the background for offline sub-pages.
+      void hydrateFeatureCacheFromIdb(key);
+
       if (typeof navigator === "undefined" || navigator.onLine !== false) {
         lastAutoRefreshAt = Date.now();
         fetchDashboard(false, true);
@@ -446,9 +472,46 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
       return;
     }
 
-    // No cached data (new login or cleared storage) — fetch immediately
-    lastAutoRefreshAt = Date.now();
-    fetchDashboard();
+    // Hydrate from IndexedDB before attempting any network request.
+    void (async () => {
+      await hydrateFeatureCacheFromIdb(key);
+      if (cancelled) return;
+
+      const restored = readCachedDashboard(enrollment);
+      if (restored) {
+        setState((prev) => ({
+          ...prev,
+          data: restored.data,
+          cached: true,
+          cachedAt: restored.fetchedAt,
+          isLoading: false,
+          error: null,
+        }));
+
+        if (typeof navigator === "undefined" || navigator.onLine !== false) {
+          lastAutoRefreshAt = Date.now();
+          fetchDashboard(false, true);
+        }
+        return;
+      }
+
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        setState((prev) => ({
+          ...prev,
+          isLoading: false,
+          isRefreshing: false,
+        }));
+        return;
+      }
+
+      // No cached data (new login or cleared storage) — fetch immediately
+      lastAutoRefreshAt = Date.now();
+      fetchDashboard();
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [fetchDashboard, enrollment]);
 
   /**

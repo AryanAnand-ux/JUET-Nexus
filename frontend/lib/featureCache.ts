@@ -1,14 +1,22 @@
 /**
  * featureCache.ts
  *
- * Two-layer SWR cache for portal data:
+ * Three-layer SWR cache for portal data:
  *   Layer 1: in-memory Map (synchronous, zero-latency)
- *   Layer 2: localStorage (persists across reloads, shared across tabs)
+ *   Layer 2: localStorage (synchronous across reloads when within quota)
+ *   Layer 3: IndexedDB (durable, high-capacity per-student offline store)
  *
  * Includes cross-tab `storage` listener and `AbortController`
  * tracking so logout immediately aborts in-flight requests and invalidates
  * all open tabs.
  */
+
+import {
+  idbDeleteForEnrollment,
+  idbGetAllForEnrollment,
+  idbSet,
+  type OfflineCacheRecord,
+} from "./offlineDb.ts";
 
 const STORAGE_PREFIX = "juet.cache.v1.";
 /** Default stale time before a cached entry triggers a background revalidation. */
@@ -31,6 +39,37 @@ const inFlight = new Map<
 // Generation counter — incremented on logout to bust all keys
 let cacheGeneration = 0;
 let storageListenerBound = false;
+const hydratingByEnrollment = new Map<string, Promise<boolean>>();
+const hydratedEnrollments = new Set<string>();
+const idbRecordHandlers = new Set<(record: OfflineCacheRecord) => void>();
+
+export function registerIdbHydrationHandler(
+  handler: (record: OfflineCacheRecord) => void
+): () => void {
+  idbRecordHandlers.add(handler);
+  return () => {
+    idbRecordHandlers.delete(handler);
+  };
+}
+
+function extractEnrollmentFromKey(key: string): string | null {
+  const dot = key.indexOf(".");
+  if (dot <= 0) return null;
+  const candidate = key.slice(0, dot).trim().toUpperCase();
+  return candidate || null;
+}
+
+/**
+ * Strip trailing `.g<number>` generation suffix so IndexedDB records survive
+ * across app restarts regardless of in-memory generation counter.
+ */
+function canonicalIdbKey(key: string): string {
+  return key.replace(/\.g\d+$/, "");
+}
+
+function currentGenKey(canonicalKey: string): string {
+  return `${canonicalKey}.g${cacheGeneration}`;
+}
 
 function ensureStorageListener(): void {
   if (
@@ -83,16 +122,67 @@ export function getCached<T>(key: string): CacheEntry<T> | null {
   }
 }
 
-/** Write to both layers. */
+/** Write to all layers (memory, localStorage, and IndexedDB). */
 export function setCached<T>(key: string, data: T): void {
   ensureStorageListener();
-  const entry: CacheEntry<T> = { data, ts: Date.now() };
+  const ts = Date.now();
+  const entry: CacheEntry<T> = { data, ts };
   memCache.set(key, entry);
   try {
     safeStorage()?.setItem(lsKey(key), JSON.stringify(entry));
   } catch {
-    // localStorage full — memory-only is fine
+    // localStorage full — IndexedDB + memory remain available
   }
+  const enrollment = extractEnrollmentFromKey(key);
+  if (enrollment) {
+    void idbSet(canonicalIdbKey(key), enrollment, data, ts);
+  }
+}
+
+/**
+ * Hydrate `memCache` (and registered listeners such as attendance details)
+ * from IndexedDB for `enrollment` before attempting network requests.
+ */
+export async function hydrateFeatureCacheFromIdb(enrollment: string): Promise<boolean> {
+  const key = enrollment.trim().toUpperCase();
+  if (!key) return false;
+  if (hydratedEnrollments.has(key)) return true;
+
+  const existing = hydratingByEnrollment.get(key);
+  if (existing) return existing;
+
+  const gen = cacheGeneration;
+  const promise = idbGetAllForEnrollment(key)
+    .then((records) => {
+      if (gen !== cacheGeneration) return false;
+      let restored = false;
+      for (const record of records) {
+        if (record.key.startsWith("att_detail:")) {
+          for (const handler of idbRecordHandlers) {
+            handler(record);
+          }
+          restored = true;
+          continue;
+        }
+        const memKey = currentGenKey(record.key);
+        const current = memCache.get(memKey);
+        if (!current || record.ts > current.ts) {
+          memCache.set(memKey, { data: record.data, ts: record.ts });
+          restored = true;
+        }
+      }
+      hydratedEnrollments.add(key);
+      return restored;
+    })
+    .catch(() => false)
+    .finally(() => {
+      if (hydratingByEnrollment.get(key) === promise) {
+        hydratingByEnrollment.delete(key);
+      }
+    });
+
+  hydratingByEnrollment.set(key, promise);
+  return promise;
 }
 
 /**
@@ -145,8 +235,10 @@ export function sessionCacheKey(
  * Increment the generation counter, abort all in-flight fetches, and clear
  * in-memory cache. Called on logout.
  */
-export function invalidateCacheGeneration(): void {
+export function invalidateCacheGeneration(enrollment?: string | null): void {
   cacheGeneration++;
+  hydratedEnrollments.clear();
+  hydratingByEnrollment.clear();
   for (const req of inFlight.values()) {
     req.controller.abort();
   }
@@ -169,6 +261,7 @@ export function invalidateCacheGeneration(): void {
       /* ignore */
     }
   }
+  void idbDeleteForEnrollment(enrollment);
 }
 
 /** True if the cache entry is fresh (within staleMs). */

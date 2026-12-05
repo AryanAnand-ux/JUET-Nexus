@@ -292,6 +292,7 @@ export default function DashboardPage() {
       isRefreshing={isRefreshingData || isLoading || isRefreshing}
       activeTab={activeTab}
       onTabChange={handleTabChange}
+      lastSyncedAt={cachedAt}
     >
       {/* Tab 1: Attendance (always mounted) */}
       <div hidden={activeTab !== "attendance"}>

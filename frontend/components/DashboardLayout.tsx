@@ -8,6 +8,7 @@ import { Settings, RefreshCw, WifiOff } from "lucide-react";
 import { MobileBottomNav, type DashboardTabId } from "./MobileBottomNav";
 import { PwaInstallBanner } from "./PwaInstallBanner";
 import { useAttendancePrefetch } from "@/hooks/useAttendancePrefetch";
+import { getCached, sessionCacheKey } from "@/lib/featureCache";
 
 export interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -19,6 +20,7 @@ export interface DashboardLayoutProps {
   isRefreshing?: boolean;
   activeTab?: DashboardTabId;
   onTabChange?: (tab: DashboardTabId) => void;
+  lastSyncedAt?: Date | number | null;
 }
 
 interface SyncButtonProps {
@@ -90,7 +92,25 @@ const SyncButtonWithPrefetch: React.FC<SyncButtonProps> = ({
   );
 };
 
-const OfflineBanner: React.FC = () => {
+function formatLastSynced(ts: Date | number | null | undefined): string | null {
+  if (!ts) return null;
+  const date = ts instanceof Date ? ts : new Date(ts);
+  if (Number.isNaN(date.getTime())) return null;
+  const now = new Date();
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (sameDay) return `Today at ${time}`;
+  const day = date.toLocaleDateString([], { month: "short", day: "numeric" });
+  return `${day}, ${time}`;
+}
+
+const OfflineBanner: React.FC<{
+  enrollment: string;
+  lastSyncedAt?: Date | number | null;
+}> = ({ enrollment, lastSyncedAt }) => {
   const [isOffline, setIsOffline] = useState(false);
 
   useEffect(() => {
@@ -106,6 +126,12 @@ const OfflineBanner: React.FC = () => {
 
   if (!isOffline) return null;
 
+  const fallbackTs =
+    !lastSyncedAt && enrollment
+      ? getCached(sessionCacheKey("dashboard", enrollment))?.ts ?? null
+      : null;
+  const formattedSync = formatLastSynced(lastSyncedAt ?? fallbackTs);
+
   return (
     <div
       role="status"
@@ -113,7 +139,10 @@ const OfflineBanner: React.FC = () => {
       className="mb-4 flex items-center gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs font-medium text-amber-700 dark:text-amber-300"
     >
       <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
-      <span>You are offline — showing cached data.</span>
+      <span>
+        You are offline — showing cached data
+        {formattedSync ? ` (last synced ${formattedSync}).` : "."}
+      </span>
     </div>
   );
 };
@@ -127,6 +156,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   isRefreshing = false,
   activeTab,
   onTabChange,
+  lastSyncedAt,
 }) => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const pathname = usePathname();
@@ -359,7 +389,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         {/* Content body */}
         <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto bg-[var(--surface-page)] p-4 md:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:pb-6 touch-scroll-momentum transition-colors duration-200">
           <div ref={contentRef} className="max-w-7xl mx-auto">
-            <OfflineBanner />
+            <OfflineBanner enrollment={enrollment} lastSyncedAt={lastSyncedAt} />
             <PwaInstallBanner />
             {children}
           </div>

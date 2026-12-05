@@ -15,6 +15,7 @@ import {
   getStoredAttendanceDetail,
   fetchAttendanceDetailDirect,
 } from "@/utils/attendanceCache";
+import { hydrateFeatureCacheFromIdb } from "@/lib/featureCache";
 
 export function useAttendanceDetails(
   subject: string,
@@ -63,9 +64,16 @@ export function useAttendanceDetails(
         return;
       }
 
-      // Check client cache if not retrying
+      // Check client cache (including IndexedDB hydration) if not retrying
       if (!isRetry) {
-        const cached = getStoredAttendanceDetail(subject, link);
+        let cached = getStoredAttendanceDetail(subject, link);
+        if (!cached && typeof window !== "undefined") {
+          const enrollment = localStorage.getItem("enrollment");
+          if (enrollment) {
+            await hydrateFeatureCacheFromIdb(enrollment);
+            cached = getStoredAttendanceDetail(subject, link, enrollment);
+          }
+        }
         if (cached) {
           // Immediately display cached data
           setState((prev) => ({
@@ -76,8 +84,11 @@ export function useAttendanceDetails(
             error: null,
           }));
 
-          // If cache is still within the fresh window, no background refresh needed
-          if (!cached.isStale) {
+          // If cache is fresh OR we are offline, serve cached data without failing
+          if (
+            !cached.isStale ||
+            (typeof navigator !== "undefined" && navigator.onLine === false)
+          ) {
             return;
           }
         }
@@ -161,20 +172,25 @@ export function useAttendanceDetails(
           return;
         }
 
+        const isOffline =
+          typeof navigator !== "undefined" && navigator.onLine === false;
         const isNetworkError =
-          e?.code === "NETWORK_ERROR" || /network/i.test(e?.message || "");
+          e?.code === "NETWORK_ERROR" || /failed to fetch|network/i.test(e?.message || "");
 
-        const userMessage = isNetworkError
+        const userMessage = isNetworkError || isOffline
           ? "Unable to reach the server. Please check your internet connection."
           : e?.message ||
             "Unable to load attendance logs at this time. Please try again.";
 
         setState((prev) => ({
           ...prev,
-          error: {
-            message: userMessage,
-            code: e?.code || "ATTENDANCE_FETCH_FAILED",
-          },
+          error:
+            prev.data && (isOffline || isNetworkError)
+              ? null
+              : {
+                  message: userMessage,
+                  code: e?.code || "ATTENDANCE_FETCH_FAILED",
+                },
           isLoading: false,
           isRetrying: false,
         }));
@@ -186,13 +202,20 @@ export function useAttendanceDetails(
   );
 
   useEffect(() => {
+    const handleOnline = () => {
+      if (subject && link) {
+        void fetchDetails(false);
+      }
+    };
+    window.addEventListener("online", handleOnline);
     return () => {
+      window.removeEventListener("online", handleOnline);
       // Abort in-flight requests on unmount
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
       }
     };
-  }, []);
+  }, [fetchDetails, subject, link]);
 
   return {
     ...state,

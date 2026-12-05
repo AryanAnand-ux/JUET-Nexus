@@ -8,7 +8,12 @@ import {
 } from "@/lib/portalExam";
 import { loadSession } from "@/lib/session";
 import { isAuthError, toUiError } from "@/lib/errors";
-import { getCached, setCached, sessionCacheKey } from "@/lib/featureCache";
+import {
+  getCached,
+  hydrateFeatureCacheFromIdb,
+  sessionCacheKey,
+  setCached,
+} from "@/lib/featureCache";
 import type { ExamScheduleResponse, ExamSemester } from "@/types";
 
 export interface ExamScheduleState {
@@ -121,12 +126,21 @@ export function useExamSchedule() {
 
       const key = examCacheKey(session.enrollment, registrationId, eventId);
       const flightKey = force ? `${key}:force` : key;
-      const entry = force
+      let entry = force
         ? null
         : getCached<ExamScheduleResponse>(key) ??
           getCached<ExamScheduleResponse>(
             legacyExamCacheKey(session.enrollment, eventId)
           );
+
+      if (!force && !entry) {
+        await hydrateFeatureCacheFromIdb(session.enrollment);
+        entry =
+          getCached<ExamScheduleResponse>(key) ??
+          getCached<ExamScheduleResponse>(
+            legacyExamCacheKey(session.enrollment, eventId)
+          );
+      }
 
       if (!force && entry && Date.now() - entry.ts < EXAM_CACHE_TTL_MS) {
         setState({
@@ -229,8 +243,10 @@ export function useExamSchedule() {
           error: null,
         });
       } catch (error: unknown) {
-        // Keep displaying cached exam schedule silently on background refresh failures
-        if (!force && entry?.data) {
+        const isOffline =
+          typeof navigator !== "undefined" && navigator.onLine === false;
+        // Keep displaying cached exam schedule silently on offline or background refresh failures
+        if ((!force || isOffline) && entry?.data) {
           setState({
             data: entry.data,
             isLoading: false,
@@ -263,6 +279,14 @@ export function useExamSchedule() {
 
   useEffect(() => {
     void fetchSchedule(false);
+  }, [fetchSchedule]);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      void fetchSchedule(false);
+    };
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
   }, [fetchSchedule]);
 
   /**
