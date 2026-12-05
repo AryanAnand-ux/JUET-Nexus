@@ -10,6 +10,12 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
+declare global {
+  interface Window {
+    __deferredInstallPrompt?: BeforeInstallPromptEvent | null;
+  }
+}
+
 function isStandaloneMode(): boolean {
   if (typeof window === "undefined") return false;
   const nav = window.navigator as Navigator & { standalone?: boolean };
@@ -53,20 +59,35 @@ export const PwaInstallBanner: React.FC = () => {
       return;
     }
 
+    if (window.__deferredInstallPrompt) {
+      setDeferredPrompt(window.__deferredInstallPrompt);
+    }
+
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
+      const promptEvent = e as BeforeInstallPromptEvent;
+      window.__deferredInstallPrompt = promptEvent;
+      setDeferredPrompt(promptEvent);
+    };
+
+    const onCaptured = () => {
+      if (window.__deferredInstallPrompt) {
+        setDeferredPrompt(window.__deferredInstallPrompt);
+      }
     };
 
     const onInstalled = () => {
+      window.__deferredInstallPrompt = null;
       setDeferredPrompt(null);
       setDismissed(true);
     };
 
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("juet:pwa-install-available", onCaptured);
     window.addEventListener("appinstalled", onInstalled);
     return () => {
       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("juet:pwa-install-available", onCaptured);
       window.removeEventListener("appinstalled", onInstalled);
     };
   }, []);
@@ -93,6 +114,7 @@ export const PwaInstallBanner: React.FC = () => {
     } catch {
       /* ignore */
     } finally {
+      window.__deferredInstallPrompt = null;
       setDeferredPrompt(null);
     }
   };

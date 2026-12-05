@@ -145,7 +145,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             only light-design route and is exempted by path. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var p=location.pathname;var login=p==='/login'||p.indexOf('/login/')===0;var r=document.documentElement;r.classList.toggle('dark',!login);r.style.colorScheme=login?'light':'dark';}catch(e){}})();`,
+            __html: `(function(){try{var p=location.pathname;var login=p==='/login'||p.indexOf('/login/')===0;var r=document.documentElement;r.classList.toggle('dark',!login);r.style.colorScheme=login?'light':'dark';window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__deferredInstallPrompt=e;window.dispatchEvent(new Event('juet:pwa-install-available'));});}catch(e){}})();`,
           }}
         />
         <meta
