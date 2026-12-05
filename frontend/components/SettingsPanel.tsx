@@ -14,6 +14,7 @@ export interface SettingsPanelProps {
   studentName?: string | null;
   enrollment?: string | null;
   branch?: string | null;
+  semester?: string | number | null;
   lastSyncedAt?: Date | string | null;
   onLogout: () => void;
 }
@@ -23,6 +24,12 @@ const UNAVAILABLE = "Not available";
 function displayValue(value?: string | null): string {
   const trimmed = value?.trim();
   return trimmed ? trimmed : UNAVAILABLE;
+}
+
+function formatSemester(value?: string | number | null): string {
+  const raw = value === null || value === undefined ? "" : String(value).trim();
+  if (!raw || raw === "0") return UNAVAILABLE;
+  return /^\d+$/.test(raw) ? `Semester ${raw}` : raw;
 }
 
 function formatSyncTime(value?: Date | string | null): string {
@@ -49,9 +56,8 @@ const ProfileField: React.FC<{ label: string; value: string; mono?: boolean }> =
       {label}
     </dt>
     <dd
-      className={`mt-1 text-sm font-semibold leading-snug text-[var(--ink-strong)] break-words ${
-        mono ? "font-mono tabular-nums" : ""
-      }`}
+      className={`mt-1 text-sm font-semibold leading-snug text-[var(--ink-strong)] break-words ${mono ? "font-mono tabular-nums" : ""
+        }`}
     >
       {value}
     </dd>
@@ -62,6 +68,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   studentName,
   enrollment,
   branch,
+  semester,
   lastSyncedAt,
   onLogout,
 }) => {
@@ -80,6 +87,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   const name = displayValue(studentName);
   const rollNumber = displayValue(enrollment);
   const branchLabel = displayValue(branch);
+  const semesterLabel = formatSemester(semester);
 
   const handleSaveTarget = () => {
     const parsed = normalizeAttendanceTarget(draftTarget);
@@ -110,7 +118,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         <dl className="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-3">
           <ProfileField label="Roll Number" value={rollNumber} mono />
           <ProfileField label="Branch" value={branchLabel} />
-          <ProfileField label="Last synced" value={formatSyncTime(lastSyncedAt)} />
+          <ProfileField label="Current Semester" value={semesterLabel} />
         </dl>
       </section>
 
@@ -159,9 +167,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           {saveStatus && (
             <p
               role="status"
-              className={`mt-2 text-[11px] font-semibold ${
-                saveStatus.error ? "text-rose-500 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"
-              }`}
+              className={`mt-2 text-[11px] font-semibold ${saveStatus.error ? "text-rose-500 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"
+                }`}
             >
               {saveStatus.text}
             </p>
@@ -181,6 +188,12 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           </span>
         </button>
       </section>
+
+      <footer className="border-t border-[var(--line-subtle)] pt-4">
+        <p className="text-xs text-[var(--ink-muted)]">
+          Last synced: {formatSyncTime(lastSyncedAt)}
+        </p>
+      </footer>
     </div>
   );
 };

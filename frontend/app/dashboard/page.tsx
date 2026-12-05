@@ -123,7 +123,7 @@ const ExamTabPanel: React.FC<{
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h2 className="text-3xl font-editorial-italic text-[var(--ink-strong)]">
+        <h2 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
           Exam Schedule
         </h2>
       </div>
@@ -345,12 +345,6 @@ export default function DashboardPage() {
               attendanceRecords={data.attendance}
               isRefreshing={isRefreshingData || isLoading || isRefreshing}
             />
-
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-[var(--line-subtle)] pt-6">
-              <p className="text-xs text-[var(--ink-muted)]">
-                Last synced: {cachedAt ? new Date(cachedAt).toLocaleString() : new Date().toLocaleString()}
-              </p>
-            </div>
           </div>
         ) : (
           <div className="rounded-2xl border border-[var(--line-subtle)] bg-[var(--surface-card)] p-8 text-center shadow-card">
@@ -386,7 +380,7 @@ export default function DashboardPage() {
       {visited.has("performance") && (
         <div hidden={activeTab !== "performance"}>
           <div className="mb-8">
-            <h2 className="text-3xl font-editorial-italic text-[var(--ink-strong)]">
+            <h2 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
               Academic Performance
             </h2>
           </div>
@@ -418,13 +412,14 @@ export default function DashboardPage() {
       {visited.has("settings") && (
         <div hidden={activeTab !== "settings"}>
           <div className="mx-auto w-full max-w-lg">
-            <h2 className="text-2xl sm:text-3xl font-editorial-italic text-[var(--ink-strong)] mb-6">
+            <h2 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)] mb-6">
               Settings
             </h2>
             <SettingsPanel
               studentName={data?.student.name}
               enrollment={data?.student.enrollment || activeEnrollment}
               branch={data?.student.branch}
+              semester={data?.student.semester}
               lastSyncedAt={cachedAt}
               onLogout={handleLogout}
             />

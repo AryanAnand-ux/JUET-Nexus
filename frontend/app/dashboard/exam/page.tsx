@@ -134,7 +134,7 @@ export default function ExamPage() {
               <ArrowLeft className="w-4 h-4" />
               <span>Back to Dashboard</span>
             </Link>
-            <h2 className="text-3xl font-editorial-italic text-[var(--ink-strong)]">
+            <h2 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
               Exam Schedule
             </h2>
           </div>

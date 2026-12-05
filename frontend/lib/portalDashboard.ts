@@ -1152,7 +1152,16 @@ export async function fetchAttendanceOverview(
     profile,
     registrations,
     dashboard: {
-      student: { name: profile.name, enrollment: profile.enrollment, branch: profile.branch },
+      student: {
+        name: profile.name,
+        enrollment: profile.enrollment,
+        branch: profile.branch,
+        semester:
+          profile.stynumber ||
+          registration.registrationdesc ||
+          registration.registrationcode ||
+          undefined,
+      },
       attendance,
       performance: {
         currentSgpa: 0,

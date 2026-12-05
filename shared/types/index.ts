@@ -8,6 +8,7 @@ export interface StudentInfo {
   name: string;
   enrollment: string;
   branch: string;
+  semester?: string;
 }
 
 // Attendance Data

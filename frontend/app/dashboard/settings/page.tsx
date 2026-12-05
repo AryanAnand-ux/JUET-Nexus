@@ -59,13 +59,14 @@ export default function SettingsPage() {
       onLogout={handleLogout}
     >
       <div className="mx-auto w-full max-w-lg">
-        <h2 className="mb-6 text-2xl font-editorial-italic text-[var(--ink-strong)] sm:text-3xl">
+        <h2 className="mb-6 text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
           Settings
         </h2>
         <SettingsPanel
           studentName={data?.student.name || session?.name}
           enrollment={data?.student.enrollment || activeEnrollment}
           branch={data?.student.branch || session?.branch}
+          semester={data?.student.semester ?? session?.semester}
           lastSyncedAt={cachedAt}
           onLogout={handleLogout}
         />
