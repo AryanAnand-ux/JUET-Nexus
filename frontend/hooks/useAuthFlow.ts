@@ -59,7 +59,7 @@ export function useAuthFlow(): UseAuthFlowReturn {
   const router = useRouter();
 
   const [isLoading, setIsLoading] = useState(false);
-  const [isFetchingCaptcha, setIsFetchingCaptcha] = useState(false);
+  const [isFetchingCaptcha, setIsFetchingCaptcha] = useState(true);
   const [captcha, setCaptcha] = useState<CaptchaState | null>(null);
   const [error, setError] = useState<AuthError | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);

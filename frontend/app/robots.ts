@@ -7,11 +7,11 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/login"],
+        allow: ["/", "/login", "/_next/static/", "/_next/image"],
         disallow: [
           "/dashboard",
+          "/dashboard/",
           "/api/",
-          "/_next/",
         ],
       },
     ],

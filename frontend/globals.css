@@ -110,6 +110,7 @@ html:not(.dark) {
   textarea:focus,
   select:focus {
     outline: none;
+    box-shadow: 0 0 0 3px rgba(99, 85, 216, 0.28);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 28%, transparent);
     border-color: var(--focus-ring);
   }

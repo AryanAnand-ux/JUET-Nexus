@@ -2,17 +2,57 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 export const metadata: Metadata = {
-  title: "Login to CampusLynx Portal",
+  title: {
+    absolute: "JUET Student Portal Login — WebKiosk, CampusLynx ERP & Attendance",
+  },
   description:
-    "Log in to JUET Nexus to access real-time CampusLynx attendance tracking, calculate safe bunks with a custom target, and check your semester SGPA and exam schedule.",
+    "Sign in to JUET Nexus, the fast JUET Student Portal & WebKiosk (Web Kiosk) client for JUET CampusLynx ERP. Check JUET attendance, marks, results, exam timetable, and SGPA.",
+  keywords: [
+    "JUET Student Portal",
+    "JUET WebKiosk",
+    "JUET Web Kiosk",
+    "JUET ERP",
+    "JUET CampusLynx",
+    "JUET attendance",
+    "JUET marks",
+    "JUET results",
+    "JUET timetable",
+    "JUET SGPA",
+    "JUET Nexus",
+    "JUET Guna",
+    "JUET bunk calculator",
+    "Jaypee University of Engineering and Technology",
+  ],
   alternates: {
     canonical: "/login",
   },
+  robots: {
+    index: true,
+    follow: true,
+  },
   openGraph: {
-    title: "Login to CampusLynx Portal | JUET Nexus",
+    title: "JUET Student Portal Login — WebKiosk, CampusLynx ERP & Attendance",
     description:
-      "Instant, persistent student login for Jaypee University of Engineering and Technology (JUET) CampusLynx portal.",
+      "Fast JUET WebKiosk & CampusLynx ERP student portal for JUET attendance, marks, results, exam timetable, and SGPA.",
     url: "/login",
+    siteName: "JUET Nexus",
+    locale: "en_IN",
+    type: "website",
+    images: [
+      {
+        url: "/icon-512x512.png",
+        width: 512,
+        height: 512,
+        alt: "JUET Nexus — JUET Student Portal & WebKiosk",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary",
+    title: "JUET Student Portal Login — WebKiosk, CampusLynx ERP & Attendance",
+    description:
+      "Fast JUET WebKiosk & CampusLynx ERP student portal for JUET attendance, marks, results, exam timetable, and SGPA.",
+    images: ["/icon-512x512.png"],
   },
 };
 

@@ -78,12 +78,21 @@ export const metadata: Metadata = {
     siteName: "JUET Nexus",
     locale: "en_IN",
     type: "website",
+    images: [
+      {
+        url: "/icon-512x512.png",
+        width: 512,
+        height: 512,
+        alt: "JUET Nexus — CampusLynx Student Portal",
+      },
+    ],
   },
   twitter: {
-    card: "summary_large_image",
+    card: "summary",
     title: "JUET Nexus — Student Portal & Real-Time Attendance Tracker",
     description:
       "Instant CampusLynx attendance tracking, customizable safe-bunk calculations, SGPA forecasting, and exam schedules for JUET students.",
+    images: ["/icon-512x512.png"],
   },
   robots: {
     index: true,
@@ -114,6 +123,9 @@ const jsonLd = {
       description:
         "High-speed academic dashboard and CampusLynx portal client for Jaypee University of Engineering and Technology (JUET) students. Tracks real-time attendance, customizable safe-bunking limits, SGPA/CGPA, and exam timetables.",
       browserRequirements: "Requires JavaScript. Requires HTML5.",
+      inLanguage: "en-IN",
+      featureList:
+        "Real-time CampusLynx attendance tracking, custom safe-bunk calculator, SGPA & CGPA grade card, exam schedule",
       softwareVersion: "1.0.0",
       offers: {
         "@type": "Offer",

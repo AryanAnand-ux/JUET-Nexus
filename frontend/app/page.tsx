@@ -23,10 +23,17 @@ export default function RootPage() {
   }, [router]);
 
   return (
-    <div className="min-h-screen bg-midnight flex items-center justify-center">
+    <div className="min-h-screen min-h-[100dvh] bg-midnight flex items-center justify-center">
       <div className="flex flex-col items-center text-white space-y-3">
         <Typing size="lg" duration={0.85} className="text-white" />
         <p className="text-sm font-semibold tracking-wide">Loading JUET Nexus…</p>
+        <noscript>
+          <p className="text-xs text-white/80">
+            <a href="/login" className="underline text-white">
+              Continue to JUET Nexus CampusLynx Login
+            </a>
+          </p>
+        </noscript>
       </div>
     </div>
   );
