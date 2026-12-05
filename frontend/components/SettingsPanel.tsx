@@ -6,6 +6,7 @@
  */
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { LogOut, Target, UserRound } from "lucide-react";
 import { useAttendanceTarget } from "@/context/AttendanceTargetContext";
 import { normalizeAttendanceTarget } from "@/lib/attendanceTarget";
@@ -16,7 +17,7 @@ export interface SettingsPanelProps {
   branch?: string | null;
   semester?: string | number | null;
   lastSyncedAt?: Date | string | null;
-  onLogout: () => void;
+  onLogout: () => void | Promise<void>;
 }
 
 const UNAVAILABLE = "Not available";
@@ -72,9 +73,15 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   lastSyncedAt,
   onLogout,
 }) => {
+  const router = useRouter();
   const { attendanceTarget, setAttendanceTarget } = useAttendanceTarget();
   const [draftTarget, setDraftTarget] = useState(String(attendanceTarget));
   const [saveStatus, setSaveStatus] = useState<{ error: boolean; text: string } | null>(null);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  useEffect(() => {
+    router.prefetch("/login");
+  }, [router]);
 
   useEffect(() => {
     setDraftTarget(String(attendanceTarget));
@@ -97,6 +104,16 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     }
     setAttendanceTarget(parsed);
     setSaveStatus({ error: false, text: `Saved. Attendance target is now ${parsed}%.` });
+  };
+
+  const handleLogoutClick = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      await onLogout();
+    } catch {
+      setIsLoggingOut(false);
+    }
   };
 
   return (
@@ -177,14 +194,16 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
         <button
           type="button"
-          onClick={onLogout}
-          className="w-full flex items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+          onClick={handleLogoutClick}
+          disabled={isLoggingOut}
+          aria-busy={isLoggingOut}
+          className="w-full flex items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-rose-50 dark:hover:bg-rose-950/30 disabled:opacity-60 cursor-pointer"
         >
           <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-            <LogOut className="w-5 h-5" />
+            <LogOut className={`w-5 h-5 ${isLoggingOut ? "animate-pulse" : ""}`} />
           </div>
           <span className="text-sm font-semibold text-rose-600 dark:text-rose-400 flex-1">
-            Logout
+            {isLoggingOut ? "Signing out…" : "Logout"}
           </span>
         </button>
       </section>

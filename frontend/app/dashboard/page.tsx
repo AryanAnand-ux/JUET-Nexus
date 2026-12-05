@@ -18,7 +18,7 @@ import { ExamFilterChips } from "@/components/ExamFilterChips";
 import { useDashboard } from "@/hooks/useDashboard";
 import { useExamSchedule } from "@/hooks/useExamSchedule";
 import { useHydrated } from "@/hooks/useHydrated";
-import { performLogout } from "@/utils/logout";
+import { logoutAndRedirect } from "@/utils/logout";
 import { loadSession } from "@/lib/session";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import { useAttendanceTarget } from "@/context/AttendanceTargetContext";
@@ -253,10 +253,7 @@ export default function DashboardPage() {
     }
   }, [data]);
 
-  const handleLogout = async () => {
-    await performLogout();
-    router.push("/login");
-  };
+  const handleLogout = () => logoutAndRedirect(router);
 
   const courseMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -364,9 +361,7 @@ export default function DashboardPage() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  performLogout().finally(() => router.push("/login"));
-                }}
+                onClick={() => logoutAndRedirect(router)}
                 className="rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-card)] px-4 py-2.5 text-sm font-semibold text-[var(--ink-body)] hover:bg-[var(--surface-subtle)] active:scale-95 transition"
               >
                 Sign in again

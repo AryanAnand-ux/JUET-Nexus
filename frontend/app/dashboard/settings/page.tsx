@@ -12,7 +12,7 @@ import { SettingsPanel } from "@/components/SettingsPanel";
 import { useDashboard } from "@/hooks/useDashboard";
 import { useHydrated } from "@/hooks/useHydrated";
 import { loadSession } from "@/lib/session";
-import { performLogout } from "@/utils/logout";
+import { logoutAndRedirect } from "@/utils/logout";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -36,10 +36,7 @@ export default function SettingsPage() {
 
   const { data, cachedAt } = useDashboard(activeEnrollment);
 
-  const handleLogout = async () => {
-    await performLogout();
-    router.push("/login");
-  };
+  const handleLogout = () => logoutAndRedirect(router);
 
   if (!activeEnrollment) {
     return (

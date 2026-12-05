@@ -9,7 +9,7 @@ import { readCachedDashboard } from "@/hooks/useDashboard";
 import { loadSession } from "@/lib/session";
 import { ExamSchedule } from "@/components/ExamSchedule";
 import { ExamFilterChips } from "@/components/ExamFilterChips";
-import { performLogout } from "@/utils/logout";
+import { logoutAndRedirect } from "@/utils/logout";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { Typing } from "@/components/loading-ui/typing";
@@ -107,10 +107,7 @@ export default function ExamPage() {
     return { studentName: name, courseMap: map };
   }, [isHydrated, activeEnrollment]);
 
-  const handleLogout = async () => {
-    await performLogout();
-    router.push("/login");
-  };
+  const handleLogout = () => logoutAndRedirect(router);
 
   if (!activeEnrollment) return null;
 

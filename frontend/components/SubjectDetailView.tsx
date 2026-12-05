@@ -8,7 +8,7 @@ import { useAttendanceDetails } from "@/hooks/useAttendanceDetails";
 import { readCachedDashboard } from "@/hooks/useDashboard";
 import { calculateBunkStatus } from "@/utils/bunkHelpers";
 import { useAttendanceTarget } from "@/context/AttendanceTargetContext";
-import { performLogout } from "@/utils/logout";
+import { logoutAndRedirect } from "@/utils/logout";
 import { loadSession } from "@/lib/session";
 import { Typing } from "@/components/loading-ui/typing";
 import { AlertTriangle, Clock, Lock, RefreshCw, Calendar } from "lucide-react";
@@ -148,10 +148,7 @@ function SubjectDetailContent() {
   // 1e-9 guards float error from the fractional baseAttended; fine for class counts.
   const retroNeeded = Math.max(0, Math.ceil((targetPercentage * baseHeld) / 100 - baseAttended - 1e-9));
 
-  const handleLogout = async () => {
-    await performLogout();
-    router.push("/login");
-  };
+  const handleLogout = () => logoutAndRedirect(router);
 
   if (!enrollment) return null;
 

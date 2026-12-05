@@ -7,7 +7,7 @@ import { useHydrated } from "@/hooks/useHydrated";
 import { useGrades } from "@/hooks/useGrades";
 import { loadSession } from "@/lib/session";
 import { GradeCard } from "@/components/GradeCard";
-import { performLogout } from "@/utils/logout";
+import { logoutAndRedirect } from "@/utils/logout";
 import { ArrowLeft, RefreshCw, Award } from "lucide-react";
 import Link from "next/link";
 import { Typing } from "@/components/loading-ui/typing";
@@ -62,10 +62,7 @@ export default function GradesPage() {
     ? localStorage.getItem("studentName") || "Student"
     : "Student";
 
-  const handleLogout = async () => {
-    await performLogout();
-    router.push("/login");
-  };
+  const handleLogout = () => logoutAndRedirect(router);
 
   if (!activeEnrollment) return null;
 
