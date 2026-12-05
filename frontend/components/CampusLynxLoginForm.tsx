@@ -30,11 +30,6 @@ const fieldShell = [
   "focus-within:border-[#6246c7] focus-within:shadow-[0_0_0_3px_rgba(98,70,199,0.16)]",
 ].join(" ");
 
-/**
- * Unified Single-Screen CampusLynx Login Form
- * Renders Enrollment Number, Password, and Captcha concurrently on one page.
- * Styled to match the "Student Login" Stitch design while preserving real auth.
- */
 export function CampusLynxLoginForm({
   captchaImage,
   isFetchingCaptcha = false,

@@ -1,22 +1,14 @@
 /**
  * CampusLynx attendance provider.
  *
- * Maps the portal's attendance endpoints onto the shared dashboard contract:
+ * Maps the portal's attendance endpoints:
  *   - `getstudentattendancedetail`  -> `AttendanceRecord[]` (summary list)
  *   - `getstudentsubjectpersentage` -> `AttendanceDetailsResponse` (day-by-day logs)
  *
- * Shapes below are pinned against live fixtures in `tests/fixtures/`
- * (`18-attendance-detail-1.json`, `20-attendance-percentage-*.json`), not
- * against the bundle. Two portal quirks are load-bearing:
+ * Load-bearing CampusLynx quirks:
  *   - the combined percentage key is literally `LTpercantage` (sic);
- *   - `cmpidkey` is an array of `{ subjectcomponentid }`, one entry per call.
- *
- * The dashboard's `detailLink` has no CampusLynx equivalent, so summary
- * records carry an opaque `campuslynx://attendance/detail?...` ref instead.
- * The frontend already treats `detailLink` as an opaque string it passes back
- * to `/api/attendance/details`, so no frontend change is needed: the details
- * route recognises the scheme and resolves it here. The ref carries no
- * secrets -- the session token stays server-side in the auth cookie.
+ *   - `cmpidkey` is an array of `{ subjectcomponentid }`, one entry per call;
+ *   - `detailLink` uses an internal `campuslynx://attendance/detail?...` ref resolved by `attendanceCache.ts`.
  */
 
 import type {

@@ -69,8 +69,7 @@ export default function ExamPage() {
     selectEvent,
   } = useExamSchedule();
 
-  // Read cached studentName & courseMap synchronously from localStorage so
-  // visiting /dashboard/exam never triggers an unrelated background /api/dashboard refresh.
+  // Read cached studentName & courseMap synchronously without triggering a dashboard fetch.
   const { studentName, courseMap } = React.useMemo(() => {
     const map: Record<string, string> = {};
     let name = "Student";
