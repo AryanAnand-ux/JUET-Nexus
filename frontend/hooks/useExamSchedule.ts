@@ -28,8 +28,8 @@ interface Selection {
   eventId: string | null;
 }
 
-const EXAM_CACHE_TTL_MS = 10 * 60 * 1000;
-const EXAM_METADATA_TTL_MS = 10 * 60 * 1000;
+const EXAM_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours (timetables rarely change)
+const EXAM_METADATA_TTL_MS = 6 * 60 * 60 * 1000;
 
 let cachedSemesters: ExamSemester[] | null = null;
 let cachedSemestersAt = 0;
@@ -137,6 +137,21 @@ export function useExamSchedule() {
         return;
       }
 
+      // When offline with cached data (even if stale), serve it without failing.
+      if (
+        !force &&
+        entry?.data &&
+        typeof navigator !== "undefined" &&
+        navigator.onLine === false
+      ) {
+        setState({
+          data: entry.data,
+          isLoading: false,
+          error: null,
+        });
+        return;
+      }
+
       try {
         setState((prev) => ({
           ...prev,
@@ -194,6 +209,19 @@ export function useExamSchedule() {
 
         const responseData = await promise;
         setCached(key, responseData);
+        if (!selection.registrationId && !selection.eventId) {
+          setCached(examCacheKey(session.enrollment), responseData);
+        }
+        if (responseData.registrationid && responseData.exameventid) {
+          setCached(
+            examCacheKey(
+              session.enrollment,
+              responseData.registrationid,
+              responseData.exameventid
+            ),
+            responseData
+          );
+        }
 
         setState({
           data: responseData,
@@ -201,6 +229,16 @@ export function useExamSchedule() {
           error: null,
         });
       } catch (error: unknown) {
+        // Keep displaying cached exam schedule silently on background refresh failures
+        if (!force && entry?.data) {
+          setState({
+            data: entry.data,
+            isLoading: false,
+            error: null,
+          });
+          return;
+        }
+
         if (isAuthError(error)) {
           setState((prev) => ({
             ...prev,
@@ -265,11 +303,16 @@ export function useExamSchedule() {
 
   const refresh = useCallback(() => fetchSchedule(true), [fetchSchedule]);
 
+  const syncInitial = !state.data ? readInitialExamData() : null;
+
   return {
     ...state,
+    data: state.data ?? syncInitial,
+    isLoading: state.data || syncInitial ? false : state.isLoading,
     selectedSemesterId:
-      selection.registrationId ?? state.data?.registrationid ?? "",
-    selectedEventId: selection.eventId ?? state.data?.exameventid ?? "",
+      selection.registrationId ?? state.data?.registrationid ?? syncInitial?.registrationid ?? "",
+    selectedEventId:
+      selection.eventId ?? state.data?.exameventid ?? syncInitial?.exameventid ?? "",
     applySelection,
     selectSemester,
     selectEvent,
