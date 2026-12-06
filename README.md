@@ -20,6 +20,6 @@ Next.js 15 · TypeScript · Tailwind CSS · CampusLynx API
 
 **[Open JUET Nexus](https://juetnexus.vercel.app)**
 
-Built by a JUET student, for JUET students.
+just a side project 
 
 Found a bug or have an idea? Contributions and feedback are always welcome!
