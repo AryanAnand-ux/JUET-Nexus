@@ -8,6 +8,7 @@ export interface AttendanceDetailsState {
   data: AttendanceDetailsResponse | null;
   isLoading: boolean;
   isRetrying: boolean;
+  cachedAt: number | null;
   error: { message: string; code?: string } | null;
 }
 
@@ -27,6 +28,7 @@ export function useAttendanceDetails(
         data: null,
         isLoading: false,
         isRetrying: false,
+        cachedAt: null,
         error: null,
       };
     }
@@ -37,6 +39,7 @@ export function useAttendanceDetails(
         data: cached.data,
         isLoading: false,
         isRetrying: false,
+        cachedAt: cached.timestamp,
         error: null,
       };
     }
@@ -45,6 +48,7 @@ export function useAttendanceDetails(
       data: null,
       isLoading: true,
       isRetrying: false,
+      cachedAt: null,
       error: null,
     };
   });
@@ -79,6 +83,7 @@ export function useAttendanceDetails(
           setState((prev) => ({
             ...prev,
             data: cached.data,
+            cachedAt: cached.timestamp,
             isLoading: false,
             isRetrying: false,
             error: null,
@@ -131,6 +136,7 @@ export function useAttendanceDetails(
 
         setState({
           data: responseData,
+          cachedAt: Date.now(),
           isLoading: false,
           isRetrying: false,
           error: null,

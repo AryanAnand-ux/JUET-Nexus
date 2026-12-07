@@ -16,6 +16,8 @@ import type { GradeCardResponse } from "@/types";
 export interface GradesState {
   data: GradeCardResponse[] | null;
   isLoading: boolean;
+  isRefreshing: boolean;
+  cachedAt: number | null;
   error: { message: string; code?: string } | null;
 }
 
@@ -42,6 +44,8 @@ export function useGrades(enabled = true) {
         return {
           data: entry.data,
           isLoading: false,
+          isRefreshing: false,
+          cachedAt: entry.ts,
           error: null,
         };
       }
@@ -49,6 +53,8 @@ export function useGrades(enabled = true) {
     return {
       data: null,
       isLoading: true,
+      isRefreshing: false,
+      cachedAt: null,
       error: null,
     };
   });
@@ -65,6 +71,7 @@ export function useGrades(enabled = true) {
           code: "SESSION_EXPIRED",
         },
         isLoading: false,
+        isRefreshing: false,
       }));
       return;
     }
@@ -80,6 +87,8 @@ export function useGrades(enabled = true) {
       setState({
         data: entry.data,
         isLoading: false,
+        isRefreshing: false,
+        cachedAt: entry.ts,
         error: null,
       });
       return;
@@ -95,6 +104,8 @@ export function useGrades(enabled = true) {
       setState({
         data: entry.data,
         isLoading: false,
+        isRefreshing: false,
+        cachedAt: entry.ts,
         error: null,
       });
       return;
@@ -104,7 +115,9 @@ export function useGrades(enabled = true) {
       setState((prev) => ({
         ...prev,
         data: prev.data ?? entry?.data ?? null,
+        cachedAt: prev.cachedAt ?? entry?.ts ?? null,
         isLoading: !prev.data && !entry?.data,
+        isRefreshing: true,
         error: null,
       }));
 
@@ -133,6 +146,8 @@ export function useGrades(enabled = true) {
       setState({
         data: responseData,
         isLoading: false,
+        isRefreshing: false,
+        cachedAt: Date.now(),
         error: null,
       });
     } catch (error: unknown) {
@@ -143,6 +158,8 @@ export function useGrades(enabled = true) {
         setState({
           data: entry.data,
           isLoading: false,
+          isRefreshing: false,
+          cachedAt: entry.ts,
           error: null,
         });
         return;
@@ -158,6 +175,7 @@ export function useGrades(enabled = true) {
                 code: "SESSION_RENEWING",
               },
           isLoading: false,
+          isRefreshing: false,
         }));
         return;
       }
@@ -168,6 +186,7 @@ export function useGrades(enabled = true) {
           ? null
           : toUiError(error, "Failed to fetch grade card"),
         isLoading: false,
+        isRefreshing: false,
       }));
     }
   }, [enabled]);

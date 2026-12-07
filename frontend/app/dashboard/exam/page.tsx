@@ -3,43 +3,14 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { ExamScheduleSection } from "@/components/ExamScheduleSection";
 import { useHydrated } from "@/hooks/useHydrated";
 import { useExamSchedule } from "@/hooks/useExamSchedule";
 import { readCachedDashboard } from "@/hooks/useDashboard";
 import { loadSession } from "@/lib/session";
-import { ExamSchedule } from "@/components/ExamSchedule";
-import { ExamFilterChips } from "@/components/ExamFilterChips";
 import { logoutAndRedirect } from "@/utils/logout";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { Typing } from "@/components/loading-ui/typing";
-
-const ErrorBanner: React.FC<{ error: { message: string } }> = ({ error }) => (
-  <div className="mb-6 border border-red-200 dark:border-red-900/50 rounded-2xl bg-red-50 dark:bg-red-950/30 p-4 flex items-start gap-3 shadow-sm">
-    <span className="text-red-500 mt-0.5">⚠</span>
-    <p className="text-sm font-medium text-red-700 dark:text-red-300">
-      {error.message}
-    </p>
-  </div>
-);
-
-const LoadingSkeleton: React.FC = () => (
-  <div className="space-y-6">
-    <div className="flex flex-col items-center justify-center gap-3 py-8 text-[var(--ink-muted)]">
-      <Typing size="lg" duration={0.9} className="text-[var(--accent-text)]" />
-      <p className="text-sm font-medium tracking-wide animate-pulse">Loading exam schedule…</p>
-    </div>
-    <div className="h-40 rounded-3xl bg-[var(--surface-subtle)] border border-[var(--line-subtle)] animate-pulse" />
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-      {[1, 2, 3, 4, 5, 6].map((i) => (
-        <div
-          key={i}
-          className="border border-[var(--line-subtle)] bg-[var(--surface-subtle)] rounded-2xl h-44 animate-pulse"
-        />
-      ))}
-    </div>
-  </div>
-);
 
 export default function ExamPage() {
   const router = useRouter();
@@ -63,9 +34,13 @@ export default function ExamPage() {
   const {
     data: examData,
     isLoading,
+    isRefreshing,
+    cachedAt,
     error,
     refresh,
+    selectedSemesterId,
     selectedEventId,
+    selectSemester,
     selectEvent,
   } = useExamSchedule(Boolean(activeEnrollment));
 
@@ -107,64 +82,38 @@ export default function ExamPage() {
     return { studentName: name, courseMap: map };
   }, [isHydrated, activeEnrollment]);
 
-  const handleLogout = () => logoutAndRedirect(router);
-
   if (!activeEnrollment) return null;
 
   return (
     <DashboardLayout
       studentName={studentName}
       enrollment={activeEnrollment}
-      onLogout={handleLogout}
       onRefresh={refresh}
-      isRefreshing={isLoading}
+      isRefreshing={isLoading || isRefreshing}
+      lastSyncedAt={cachedAt}
     >
-      <div className="space-y-4 sm:space-y-6">
-        {/* Top Action Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <Link
-              href="/dashboard"
-              className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink-strong)] transition-colors w-fit mb-2"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Back to Dashboard</span>
-            </Link>
-            <h2 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
-              Exam Schedule
-            </h2>
-          </div>
-        </div>
-
-        {error && <ErrorBanner error={error} />}
-
-        {examData && (examData.availableEvents?.length ?? 0) > 0 && (
-          <ExamFilterChips
-            events={examData.availableEvents ?? []}
-            selectedEventId={selectedEventId}
-            isLoading={isLoading}
-            onSelect={selectEvent}
-          />
-        )}
-
-        {isLoading ? (
-          <LoadingSkeleton />
-        ) : examData ? (
-          <ExamSchedule
-            schedule={examData}
-            courseMap={courseMap}
-          />
-        ) : (
-          <div className="rounded-3xl border border-dashed border-[var(--line-subtle)] bg-[var(--surface-card)] p-8 text-center sm:p-12">
-            <h3 className="text-base font-bold text-[var(--ink-strong)]">
-              No Exam Data Found
-            </h3>
-            <p className="text-xs text-[var(--ink-muted)] mt-1">
-              Could not retrieve exam schedule for the current session.
-            </p>
-          </div>
-        )}
-      </div>
+      <ExamScheduleSection
+        examData={examData}
+        isLoading={isLoading}
+        isRefreshing={isRefreshing}
+        error={error}
+        courseMap={courseMap}
+        selectedSemesterId={selectedSemesterId}
+        selectedEventId={selectedEventId}
+        onSelectSemester={selectSemester}
+        onSelectEvent={selectEvent}
+        onRetry={() => refresh()}
+        onLogin={() => logoutAndRedirect(router)}
+        backLink={
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink-strong)] transition-colors w-fit mb-2"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to Dashboard</span>
+          </Link>
+        }
+      />
     </DashboardLayout>
   );
 }
