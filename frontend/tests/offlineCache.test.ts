@@ -419,3 +419,251 @@ test("offlineCache: hydrateCacheKeyFromIdb restores single key cleanly and enfor
     "ODD"
   );
 });
+
+test("sw.js: valid syntax, precaches app shell & Next static chunks, serves routes offline, and survives logout cleanup", async () => {
+  const fs = await import("node:fs");
+  const vm = await import("node:vm");
+  const swCode = fs.readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
+
+  const stores = new Map<string, Map<string, Response>>();
+  const normUrl = (req: RequestInfo | URL) => {
+    const raw = typeof req === "string" ? req : req instanceof URL ? req.toString() : req.url;
+    return new URL(raw, "https://juetnexus.vercel.app");
+  };
+  const openStore = (name: string) => {
+    let map = stores.get(name);
+    if (!map) {
+      map = new Map();
+      stores.set(name, map);
+    }
+    return {
+      async match(req: RequestInfo | URL, opts?: { ignoreSearch?: boolean }) {
+        const target = normUrl(req);
+        for (const [k, res] of map!.entries()) {
+          const cached = new URL(k);
+          if (opts?.ignoreSearch ? cached.pathname === target.pathname : cached.toString() === target.toString()) {
+            return res.clone();
+          }
+        }
+        return undefined;
+      },
+      async put(req: RequestInfo | URL, res: Response) {
+        map!.set(normUrl(req).toString(), res.clone());
+      },
+      async add(req: RequestInfo | URL) {
+        const res = await mockFetch(req);
+        if (!res.ok) throw new Error(`add failed ${res.status}`);
+        map!.set(normUrl(req).toString(), res.clone());
+      },
+      async delete(req: RequestInfo | URL) {
+        return map!.delete(normUrl(req).toString());
+      },
+      async keys() {
+        return Array.from(map!.keys()).map((u) => new Request(u));
+      },
+    };
+  };
+
+  const mockCaches = {
+    async open(name: string) {
+      return openStore(name);
+    },
+    async keys() {
+      return Array.from(stores.keys());
+    },
+    async delete(name: string) {
+      return stores.delete(name);
+    },
+    async match(req: RequestInfo | URL, opts?: { cacheName?: string; ignoreSearch?: boolean }) {
+      if (opts?.cacheName) {
+        return openStore(opts.cacheName).match(req, opts);
+      }
+      for (const name of stores.keys()) {
+        const hit = await openStore(name).match(req, opts);
+        if (hit) return hit;
+      }
+      return undefined;
+    },
+  };
+
+  let online = true;
+  let version = 1;
+  const mockFetch = async (input: RequestInfo | URL): Promise<Response> => {
+    if (!online) {
+      throw new TypeError("Failed to fetch");
+    }
+    const u = normUrl(input);
+    if (u.pathname.startsWith("/_next/static/")) {
+      return new Response("console.log('chunk');", {
+        status: 200,
+        headers: { "Content-Type": u.pathname.endsWith(".css") ? "text/css" : "application/javascript" },
+      });
+    }
+    if (u.searchParams.has("_rsc")) {
+      return new Response(`0:{"v":${version},"route":"${u.pathname}"}`, {
+        status: 200,
+        headers: { "Content-Type": "text/x-component" },
+      });
+    }
+    if (u.pathname === "/manifest.json") {
+      return new Response('{"name":"JUET Nexus"}', {
+        status: 200,
+        headers: { "Content-Type": "application/manifest+json" },
+      });
+    }
+    if (u.pathname.startsWith("/dashboard") || u.pathname === "/" || u.pathname === "/login") {
+      const slug = u.pathname === "/" ? "root" : u.pathname.slice(1).replace(/\//g, "-");
+      const html = `<!doctype html><html><head><link rel="stylesheet" href="/_next/static/css/app.css" /></head><body>${u.pathname} v${version}<script src="/_next/static/chunks/main.js"></script><script src="/_next/static/chunks/${slug}.js"></script></body></html>`;
+      return new Response(html, {
+        status: 200,
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      });
+    }
+    return new Response("ok", { status: 200 });
+  };
+
+  stores.set("nexus-cache-v4", new Map());
+  stores.set("nexus-pages-v4", new Map());
+
+  const listeners = new Map<string, Array<(e: unknown) => void>>();
+  let skipWaitingCalled = false;
+  let claimed = false;
+  let preloadEnabled = false;
+
+  const swSelf = {
+    location: { origin: "https://juetnexus.vercel.app" },
+    addEventListener(type: string, cb: (e: unknown) => void) {
+      const list = listeners.get(type) ?? [];
+      list.push(cb);
+      listeners.set(type, list);
+    },
+    skipWaiting() {
+      skipWaitingCalled = true;
+      return Promise.resolve();
+    },
+    clients: {
+      claim() {
+        claimed = true;
+        return Promise.resolve();
+      },
+    },
+    registration: {
+      navigationPreload: {
+        enable() {
+          preloadEnabled = true;
+          return Promise.resolve();
+        },
+      },
+    },
+  };
+
+  vm.runInNewContext(swCode, {
+    self: swSelf,
+    caches: mockCaches,
+    fetch: mockFetch,
+    URL,
+    Request,
+    Response,
+    Promise,
+    Set,
+  });
+
+  // 1. Install + Activate
+  const installWait: Promise<unknown>[] = [];
+  for (const cb of listeners.get("install") ?? []) {
+    cb({ waitUntil: (p: Promise<unknown>) => installWait.push(p) });
+  }
+  await Promise.all(installWait);
+  assert.equal(skipWaitingCalled, true);
+
+  const activateWait: Promise<unknown>[] = [];
+  for (const cb of listeners.get("activate") ?? []) {
+    cb({ waitUntil: (p: Promise<unknown>) => activateWait.push(p) });
+  }
+  await Promise.all(activateWait);
+  assert.equal(claimed, true);
+  assert.equal(preloadEnabled, true);
+  assert.equal(stores.has("nexus-cache-v4"), false);
+  assert.equal(stores.has("nexus-pages-v4"), false);
+
+  const dispatchFetch = async (
+    url: string,
+    opts?: { mode?: string; headers?: Record<string, string> }
+  ): Promise<Response | undefined> => {
+    let responded: Promise<Response> | undefined;
+    const waits: Promise<unknown>[] = [];
+    const req = {
+      url,
+      method: "GET",
+      mode: opts?.mode ?? "cors",
+      headers: new Headers(opts?.headers),
+    };
+    for (const cb of listeners.get("fetch") ?? []) {
+      cb({
+        request: req,
+        preloadResponse: undefined,
+        respondWith(p: Promise<Response>) {
+          responded = Promise.resolve(p);
+        },
+        waitUntil(p: Promise<unknown>) {
+          waits.push(p);
+        },
+      });
+    }
+    const res = responded ? await responded : undefined;
+    await Promise.allSettled(waits);
+    return res;
+  };
+
+  // Verify static chunks extracted during install even before any page reload
+  assert.ok(stores.get("nexus-static-v1")?.has("https://juetnexus.vercel.app/_next/static/chunks/dashboard.js"));
+  assert.ok(stores.get("nexus-static-v1")?.has("https://juetnexus.vercel.app/_next/static/chunks/dashboard-exam.js"));
+  assert.ok(stores.get("nexus-static-v1")?.has("https://juetnexus.vercel.app/_next/static/css/app.css"));
+
+  // 2. Disconnect immediately & verify offline navigation + static chunks across dashboard routes
+  online = false;
+  for (const route of [
+    "/dashboard",
+    "/dashboard/exam",
+    "/dashboard/grades",
+    "/dashboard/performance",
+    "/dashboard/settings",
+    "/dashboard/subject?id=CS301&link=x",
+  ]) {
+    const res = await dispatchFetch(`https://juetnexus.vercel.app${route}`, { mode: "navigate" });
+    assert.ok(res && res.status === 200, `expected offline 200 for ${route}, got ${res?.status}`);
+    assert.equal(res.redirected, false);
+    const body = await res.text();
+    assert.ok(body.includes(route.split("?")[0]), `expected shell HTML for ${route}`);
+  }
+  const chunkRes = await dispatchFetch("https://juetnexus.vercel.app/_next/static/chunks/dashboard-exam.js");
+  assert.equal(chunkRes?.status, 200);
+
+  // 3. Reconnect online: network-first fetches fresh v2 HTML + RSC
+  online = true;
+  version = 2;
+  const freshDash = await dispatchFetch("https://juetnexus.vercel.app/dashboard", { mode: "navigate" });
+  assert.match(await freshDash!.text(), /v2/);
+  const freshRsc = await dispatchFetch("https://juetnexus.vercel.app/dashboard/exam?_rsc=abc", {
+    headers: { rsc: "1" },
+  });
+  assert.match(await freshRsc!.text(), /"v":2/);
+
+  // 4. Logout cleanup deletes session page/RSC caches while keeping precached shell & static chunks intact
+  _resetCacheCleanupStateForTests();
+  (globalThis as unknown as Record<string, unknown>).caches = mockCaches;
+  await clearSessionCachesAsync();
+  assert.equal(stores.has("nexus-pages-v5"), false);
+  assert.equal(stores.has("nexus-rsc-v5"), false);
+  assert.equal(stores.has("nexus-cache-v5"), true);
+  assert.equal(stores.has("nexus-static-v1"), true);
+
+  // Offline /dashboard after logout still serves clean shell + chunks (and uncached RSC returns 503 for MPA fallback)
+  online = false;
+  const postLogoutDash = await dispatchFetch("https://juetnexus.vercel.app/dashboard", { mode: "navigate" });
+  assert.equal(postLogoutDash?.status, 200);
+  const postLogoutRsc = await dispatchFetch("https://juetnexus.vercel.app/dashboard/exam?_rsc=xyz", {
+    headers: { rsc: "1" },
+  });
+  assert.equal(postLogoutRsc?.status, 503);
+});
