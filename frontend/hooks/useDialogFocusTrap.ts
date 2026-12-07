@@ -50,7 +50,11 @@ export function handleTabListKeyDown(
   e: { key: string; currentTarget: EventTarget | null; preventDefault: () => void },
   orientation: "horizontal" | "vertical" = "horizontal"
 ): void {
-  const list = e.currentTarget as HTMLElement | null;
+  const target = e.currentTarget as HTMLElement | null;
+  const list =
+    target?.getAttribute("role") === "tablist"
+      ? target
+      : target?.closest<HTMLElement>('[role="tablist"]');
   if (!list) return;
   const tabs = Array.from(list.querySelectorAll<HTMLElement>('[role="tab"]:not([disabled])'));
   if (tabs.length === 0) return;

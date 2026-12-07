@@ -49,7 +49,7 @@ const OFFLINE_HTML = `<!doctype html>
 </body>
 </html>`;
 
-async function trimCache(cacheName: string, maxEntries: number) {
+async function trimCache(cacheName, maxEntries) {
   const cache = await caches.open(cacheName);
   const keys = await cache.keys();
   if (keys.length <= maxEntries) return;
@@ -57,7 +57,7 @@ async function trimCache(cacheName: string, maxEntries: number) {
   await Promise.all(keys.slice(0, excess).map((k) => cache.delete(k)));
 }
 
-function rscCacheKey(url: URL): string {
+function rscCacheKey(url) {
   const clean = new URL(url.toString());
   clean.searchParams.delete("_rsc");
   return clean.toString();
