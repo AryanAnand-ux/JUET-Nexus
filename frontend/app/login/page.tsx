@@ -28,12 +28,19 @@ export default function LoginPage() {
     cancelAuth,
   } = useAuthFlow();
 
-  // Redirect to dashboard if already logged in with a valid client session.
+  // Redirect to dashboard if already logged in with a valid or recoverable client session.
   useEffect(() => {
     const session = loadSession();
-    if (session?.token && session?.enrollment) {
-      router.replace("/dashboard");
+    if (!session?.token || !session?.enrollment) return;
+
+    const isExpired =
+      session.tokenExpiry > 0 && Date.now() >= session.tokenExpiry * 1000;
+    const hasSavedCreds = Boolean(localStorage.getItem("juet.credentials.v1"));
+    if (isExpired && !hasSavedCreds) {
+      return;
     }
+
+    router.replace("/dashboard");
   }, [router]);
 
   return (
