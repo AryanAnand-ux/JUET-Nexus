@@ -9,6 +9,7 @@ import {
   CalendarCheck,
   Settings,
 } from "lucide-react";
+import { handleTabListKeyDown } from "@/hooks/useDialogFocusTrap";
 
 export type DashboardTabId = "attendance" | "performance" | "exam" | "settings";
 
@@ -60,7 +61,11 @@ export function MobileBottomNav({
       aria-label="Mobile Navigation"
       className="fixed bottom-0 left-0 right-0 z-40 lg:hidden bg-[var(--surface-card)]/95 backdrop-blur-md border-t border-[var(--line-subtle)] shadow-elevated px-2 pt-1.5 pb-[max(0.6rem,env(safe-area-inset-bottom))] transition-colors duration-200"
     >
-      <div className="grid grid-cols-4 items-center max-w-md mx-auto">
+      <div
+        role={onTabChange ? "tablist" : undefined}
+        onKeyDown={onTabChange ? (e) => handleTabListKeyDown(e, "horizontal") : undefined}
+        className="grid grid-cols-4 items-center max-w-md mx-auto"
+      >
         {navItems.map((item) => {
           const isActive = activeTab
             ? activeTab === item.id
@@ -77,6 +82,7 @@ export function MobileBottomNav({
           const content = (
             <>
               <div
+                aria-hidden="true"
                 className={`p-1 rounded-lg transition-all ${
                   isActive ? "bg-brand-50 dark:bg-neutral-800 scale-105" : ""
                 }`}
@@ -95,8 +101,9 @@ export function MobileBottomNav({
               <button
                 key={item.id}
                 type="button"
+                role="tab"
+                aria-selected={isActive}
                 onClick={() => onTabChange(item.id)}
-                aria-current={isActive ? "page" : undefined}
                 className={className}
               >
                 {content}

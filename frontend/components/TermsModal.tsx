@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useRef, useCallback } from "react";
+import React, { useEffect, useRef } from "react";
 import { X, ShieldCheck, AlertTriangle, Lock, FileText, CheckCircle2 } from "lucide-react";
+import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
 
 export interface TermsModalProps {
   isOpen: boolean;
@@ -11,20 +12,7 @@ export interface TermsModalProps {
 export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
   const modalRef = useRef<HTMLDivElement>(null);
 
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent | KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-      }
-    },
-    [onClose]
-  );
-
-  useEffect(() => {
-    if (!isOpen) return;
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, handleKeyDown]);
+  useDialogFocusTrap(isOpen, modalRef, onClose);
 
   useEffect(() => {
     if (isOpen) {
@@ -40,10 +28,7 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
   if (!isOpen) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-6 overflow-y-auto"
-      onKeyDown={handleKeyDown}
-    >
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-6 overflow-y-auto">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm transition-opacity"
@@ -64,7 +49,7 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
         <div className="flex items-start justify-between p-5 sm:p-6 pb-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-[#6355D8]/10 dark:bg-[#6355D8]/20 flex items-center justify-center text-[#6355D8] dark:text-brand-300 shrink-0">
-              <FileText className="w-5 h-5" />
+              <FileText aria-hidden="true" className="w-5 h-5" />
             </div>
             <div>
               <h2 id="terms-modal-title" className="text-xl sm:text-2xl font-editorial-italic font-normal text-[var(--ink-strong)] tracking-normal">
@@ -79,9 +64,9 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
             type="button"
             onClick={onClose}
             aria-label="Close Terms & Conditions"
-            className="p-2 -mr-1 -mt-1 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer touch-manipulation active:scale-95"
+            className="min-w-[44px] min-h-[44px] -mr-2 -mt-2 flex items-center justify-center rounded-xl text-[var(--ink-muted)] hover:text-[var(--ink-strong)] hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer touch-manipulation active:scale-95"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
@@ -94,7 +79,7 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
           {/* Section 1: Data Usage */}
           <div className="space-y-1.5 rounded-2xl p-3.5 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-2 text-slate-900 dark:text-white font-bold text-sm">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <ShieldCheck aria-hidden="true" className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <h3>Data Usage</h3>
             </div>
             <ul className="list-disc pl-5 space-y-1 text-xs text-slate-600 dark:text-slate-300">
@@ -113,7 +98,7 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
           {/* Section 2: Disclaimer */}
           <div className="space-y-1.5 rounded-2xl p-3.5 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-2 text-slate-900 dark:text-white font-bold text-sm">
-              <AlertTriangle className="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0" />
+              <AlertTriangle aria-hidden="true" className="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0" />
               <h3>Disclaimer</h3>
             </div>
             <ul className="list-disc pl-5 space-y-1 text-xs text-slate-600 dark:text-slate-300">
@@ -129,7 +114,7 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
           {/* Section 3: User Responsibility */}
           <div className="space-y-1.5 rounded-2xl p-3.5 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-2 text-slate-900 dark:text-white font-bold text-sm">
-              <Lock className="w-4 h-4 text-[#6355D8] dark:text-brand-300 shrink-0" />
+              <Lock aria-hidden="true" className="w-4 h-4 text-[#6355D8] dark:text-brand-300 shrink-0" />
               <h3>User Responsibility</h3>
             </div>
             <ul className="list-disc pl-5 space-y-1 text-xs text-slate-600 dark:text-slate-300">
@@ -145,7 +130,7 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
           {/* Section 4: Consent */}
           <div className="space-y-1.5 rounded-2xl p-3.5 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-2 text-slate-900 dark:text-white font-bold text-sm">
-              <CheckCircle2 className="w-4 h-4 text-[#6355D8] dark:text-brand-300 shrink-0" />
+              <CheckCircle2 aria-hidden="true" className="w-4 h-4 text-[#6355D8] dark:text-brand-300 shrink-0" />
               <h3>Consent</h3>
             </div>
             <ul className="list-disc pl-5 space-y-1 text-xs text-slate-600 dark:text-slate-300">

@@ -3,11 +3,13 @@ import clsx from "clsx";
 
 export interface FigmaCardProps extends React.HTMLAttributes<HTMLDivElement> {
   heading?: React.ReactNode;
+  headingAs?: "h2" | "h3";
   padding?: "sm" | "md" | "lg";
 }
 
 export const FigmaCard = React.forwardRef<HTMLDivElement, FigmaCardProps>(
-  ({ className, heading, padding = "md", children, ...props }, ref) => {
+  ({ className, heading, headingAs = "h3", padding = "md", children, ...props }, ref) => {
+    const HeadingTag = headingAs;
     const paddingStyles = {
       sm: "p-3 sm:p-4",
       md: "p-4 sm:p-6",
@@ -25,9 +27,9 @@ export const FigmaCard = React.forwardRef<HTMLDivElement, FigmaCardProps>(
         {...props}
       >
         {heading && (
-          <h3 className="text-lg font-bold text-[var(--ink-strong)] mb-4 border-b border-[var(--line-subtle)] pb-3">
+          <HeadingTag className="text-lg font-bold text-[var(--ink-strong)] mb-4 border-b border-[var(--line-subtle)] pb-3">
             {heading}
-          </h3>
+          </HeadingTag>
         )}
         {children}
       </div>

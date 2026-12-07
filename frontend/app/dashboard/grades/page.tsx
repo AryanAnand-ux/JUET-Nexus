@@ -85,10 +85,10 @@ export default function GradesPage() {
               <ArrowLeft className="w-4 h-4" />
               <span>Back to Dashboard</span>
             </Link>
-            <h2 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)] flex items-center gap-2.5">
+            <h1 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)] flex items-center gap-2.5">
               Gradebook
-              <Award className="w-5 h-5 text-brand-600" />
-            </h2>
+              <Award aria-hidden="true" className="w-5 h-5 text-brand-600" />
+            </h1>
           </div>
 
           <button

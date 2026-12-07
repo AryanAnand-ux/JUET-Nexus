@@ -217,12 +217,12 @@ const ScoreCard: React.FC<ScoreCardProps> = ({ title, meta, obtained, max, child
     <section className="mb-3 rounded-2xl border border-[var(--line-subtle)] bg-[var(--surface-card)] shadow-none transition-colors hover:border-[var(--ink-muted)]">
       <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
         <div className="min-w-0">
-          <h4
+          <h2
             className="truncate text-sm font-extrabold uppercase tracking-[0.08em] text-[var(--ink-strong)]"
             title={title}
           >
             {title}
-          </h4>
+          </h2>
           <p
             className="mt-1 truncate font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)] tabular-nums"
             title={meta}
@@ -433,7 +433,7 @@ const PerformanceHubComponent: React.FC<PerformanceHubProps> = ({
       {!hasAnyMarks ? (
         <section className="rounded-2xl border border-[var(--line-subtle)] bg-[var(--surface-card)] p-8 text-center">
           <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-[var(--line-subtle)] bg-[var(--surface-subtle)]">
-            <ClipboardList className="h-5 w-5 text-[var(--ink-muted)]" />
+            <ClipboardList aria-hidden="true" className="h-5 w-5 text-[var(--ink-muted)]" />
           </div>
           <p className="text-sm font-semibold text-[var(--ink-strong)]">No marks published yet</p>
           <p className="mx-auto mt-1 max-w-xs text-xs text-[var(--ink-muted)]">
@@ -443,7 +443,7 @@ const PerformanceHubComponent: React.FC<PerformanceHubProps> = ({
       ) : assessmentItems.length === 0 ? (
         <section className="rounded-2xl border border-[var(--line-subtle)] bg-[var(--surface-card)] p-8 text-center">
           <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-[var(--line-subtle)] bg-[var(--surface-subtle)]">
-            <ClipboardList className="h-5 w-5 text-[var(--ink-muted)]" />
+            <ClipboardList aria-hidden="true" className="h-5 w-5 text-[var(--ink-muted)]" />
           </div>
           <p className="text-sm font-semibold text-[var(--ink-strong)]">
             No marks published for {filterLabel}

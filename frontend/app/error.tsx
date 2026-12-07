@@ -17,17 +17,17 @@ export default function RouteError({
   }, [error]);
 
   return (
-    <div className="min-h-screen bg-[var(--surface-page)] flex items-center justify-center p-6 font-nunito">
+    <main id="main-content" tabIndex={-1} className="min-h-screen bg-[var(--surface-page)] flex items-center justify-center p-6 font-nunito">
       <div className="w-full max-w-md">
         <FigmaCard className="text-center">
           <div className="flex justify-center mb-6">
             <div className="w-16 h-16 bg-red-50 dark:bg-red-950/40 rounded-full flex items-center justify-center">
-              <AlertTriangle className="w-8 h-8 text-figma-red" />
+              <AlertTriangle className="w-8 h-8 text-figma-red" aria-hidden="true" />
             </div>
           </div>
-          <h2 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)] mb-8">
+          <h1 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)] mb-8">
             Something went wrong!
-          </h2>
+          </h1>
           <div className="flex flex-col gap-3">
             <FigmaButton onClick={() => reset()} className="w-full justify-center">
               Try Again
@@ -38,6 +38,6 @@ export default function RouteError({
           </div>
         </FigmaCard>
       </div>
-    </div>
+    </main>
   );
 }

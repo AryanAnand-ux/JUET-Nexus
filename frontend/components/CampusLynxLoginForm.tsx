@@ -124,7 +124,7 @@ export function CampusLynxLoginForm({
           >
             Enrollment Number
           </label>
-          <div className={fieldShell}>
+          <div className={`${fieldShell} ${error?.field === "enrollment" ? "border-rose-300 focus-within:border-rose-400 focus-within:shadow-[0_0_0_3px_rgba(244,63,94,0.12)]" : ""}`}>
             <span className="text-[#5e6878] mr-3 flex items-center">
               <User className="w-4 h-4" aria-hidden="true" />
             </span>
@@ -136,7 +136,8 @@ export function CampusLynxLoginForm({
               onBlur={() => setTouched((prev) => ({ ...prev, enrollment: true }))}
               placeholder="Enter your enrollment number"
               disabled={isLoading}
-              aria-invalid={touched.enrollment && !isValidEnrollment(enrollment)}
+              aria-invalid={(touched.enrollment && !isValidEnrollment(enrollment)) || error?.field === "enrollment"}
+              aria-describedby={error?.field === "enrollment" ? "enrollment-error" : undefined}
               autoFocus
               autoComplete="username"
               autoCapitalize="characters"
@@ -146,6 +147,11 @@ export function CampusLynxLoginForm({
               className={`${inputBase} font-mono tracking-wider uppercase`}
             />
           </div>
+          {error?.field === "enrollment" && (
+            <p id="enrollment-error" role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
+              {error.message}
+            </p>
+          )}
         </div>
 
         {/* Field 2: Password */}
@@ -168,6 +174,8 @@ export function CampusLynxLoginForm({
               onBlur={() => setTouched((prev) => ({ ...prev, password: true }))}
               placeholder="Enter your password"
               disabled={isLoading}
+              aria-invalid={error?.field === "password"}
+              aria-describedby={error?.field === "password" ? "password-error" : undefined}
               autoComplete="current-password"
               autoCapitalize="none"
               autoCorrect="off"
@@ -179,17 +187,19 @@ export function CampusLynxLoginForm({
               type="button"
               onClick={() => setShowPassword(!showPassword)}
               aria-label={showPassword ? "Hide password" : "Show password"}
-              className="p-1.5 min-w-[40px] min-h-[40px] -mr-1.5 flex items-center justify-center text-[#5e6878] hover:text-[#6246c7] transition-colors cursor-pointer touch-manipulation active:scale-95"
+              className="p-1.5 min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center text-[#5e6878] hover:text-[#6246c7] transition-colors cursor-pointer touch-manipulation active:scale-95"
             >
               {showPassword ? (
-                <EyeOff className="w-4 h-4" />
+                <EyeOff className="w-4 h-4" aria-hidden="true" />
               ) : (
-                <Eye className="w-4 h-4" />
+                <Eye className="w-4 h-4" aria-hidden="true" />
               )}
             </button>
           </div>
           {error?.field === "password" && (
-            <p className="mt-1.5 text-xs font-medium text-rose-600">{error.message}</p>
+            <p id="password-error" role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
+              {error.message}
+            </p>
           )}
         </div>
 
@@ -217,6 +227,8 @@ export function CampusLynxLoginForm({
               onBlur={() => setTouched((prev) => ({ ...prev, captcha: true }))}
               placeholder="Enter code"
               disabled={isLoading}
+              aria-invalid={error?.field === "captcha"}
+              aria-describedby={error?.field === "captcha" ? "captcha-error" : undefined}
               maxLength={8}
               autoComplete="off"
               autoCapitalize="none"
@@ -266,7 +278,9 @@ export function CampusLynxLoginForm({
             </button>
           </div>
           {error?.field === "captcha" && (
-            <p className="mt-1.5 text-xs font-medium text-rose-600">{error.message}</p>
+            <p id="captcha-error" role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
+              {error.message}
+            </p>
           )}
         </div>
 
@@ -296,7 +310,7 @@ export function CampusLynxLoginForm({
             <button
               type="button"
               onClick={() => setIsTermsOpen(true)}
-              className="font-semibold text-[#6246c7] hover:underline underline-offset-2 cursor-pointer focus:outline-none"
+              className="font-semibold text-[#6246c7] hover:underline underline-offset-2 cursor-pointer rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6246c7]"
             >
               Terms &amp; Conditions
             </button>

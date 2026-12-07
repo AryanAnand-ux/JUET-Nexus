@@ -23,8 +23,9 @@ export default function RootPage() {
   }, [router]);
 
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-midnight flex items-center justify-center">
+    <main id="main-content" tabIndex={-1} className="min-h-screen min-h-[100dvh] bg-midnight flex items-center justify-center">
       <div className="flex flex-col items-center text-white space-y-3">
+        <h1 className="sr-only">JUET Nexus</h1>
         <Typing size="lg" duration={0.85} className="text-white" />
         <p className="text-sm font-semibold tracking-wide">Loading JUET Nexus…</p>
         <noscript>
@@ -35,6 +36,6 @@ export default function RootPage() {
           </p>
         </noscript>
       </div>
-    </div>
+    </main>
   );
 }

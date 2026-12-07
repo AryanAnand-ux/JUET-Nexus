@@ -156,9 +156,9 @@ export const PwaInstallBanner: React.FC = () => {
           type="button"
           onClick={handleDismiss}
           aria-label="Dismiss install prompt"
-          className="p-1 rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink-strong)] hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+          className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink-strong)] hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
         >
-          <X className="w-3.5 h-3.5" />
+          <X className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
     </div>

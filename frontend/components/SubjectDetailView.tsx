@@ -261,9 +261,9 @@ function SubjectDetailContent() {
         </button>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex-1 min-w-0 pr-2">
-            <h2 className="text-xl sm:text-3xl font-editorial-italic font-normal text-[var(--ink-strong)] tracking-normal break-words leading-snug">
+            <h1 className="text-xl sm:text-3xl font-editorial-italic font-normal text-[var(--ink-strong)] tracking-normal break-words leading-snug">
               {subjectName}
-            </h2>
+            </h1>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <span className={`inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-widest border ${getStatusBadgeColor(officialPct)}`}>
@@ -293,11 +293,11 @@ function SubjectDetailContent() {
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
         {/* LEFT: Calculator */}
         <div className="xl:col-span-1 space-y-6">
-          <FigmaCard heading="Attendance Calculator">
+          <FigmaCard heading="Attendance Calculator" headingAs="h2">
             {/* Ring — bare SVG, no extra wrapper box */}
             <div className="flex flex-col items-center gap-1 my-5">
               <div className="relative w-36 h-36 flex items-center justify-center shrink-0">
-                <svg className="transform -rotate-90 w-36 h-36">
+                <svg aria-hidden="true" className="transform -rotate-90 w-36 h-36">
                   <circle
                     cx="72"
                     cy="72"
@@ -349,7 +349,7 @@ function SubjectDetailContent() {
             </div>
 
             {practicalsExcluded && (
-              <p className="mb-4 text-center text-[11px] font-medium text-gray-400 dark:text-slate-500 font-nunito">
+              <p className="mb-4 text-center text-[11px] font-medium text-[var(--ink-muted)] font-nunito">
                 Practicals excluded from overall %, matching your portal.
               </p>
             )}
@@ -357,7 +357,7 @@ function SubjectDetailContent() {
             {!hasDetailData && isLoading && (
               <div className="mb-4 py-2 flex flex-col items-center gap-2">
                 <Typing size="sm" duration={0.8} className="text-[var(--accent-text)]" />
-                <p className="text-xs font-medium text-gray-400 dark:text-slate-500 font-nunito">
+                <p className="text-xs font-medium text-[var(--ink-muted)] font-nunito">
                   Loading class counts from portal…
                 </p>
               </div>
@@ -365,7 +365,7 @@ function SubjectDetailContent() {
 
             {!hasDetailData && !isLoading && !activeDetailLink && (
               <div className="mb-4 py-2 text-center">
-                <p className="text-xs font-medium text-gray-400 dark:text-slate-500 font-nunito">
+                <p className="text-xs font-medium text-[var(--ink-muted)] font-nunito">
                   Daily log unavailable — showing overall percentage only.
                 </p>
               </div>
@@ -378,12 +378,13 @@ function SubjectDetailContent() {
                   {/* Attend row */}
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-green-600 dark:text-green-400 font-nunito w-12">Attend</span>
-                    <div className="flex items-center gap-3 ml-auto">
+                    <div className="flex items-center gap-2.5 ml-auto">
                       <button
+                        type="button"
                         onClick={undoAttend}
                         disabled={extraAttends <= 0}
                         aria-label="Remove an attended class"
-                        className="w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--line-subtle)] text-[var(--ink-muted)] font-black text-base hover:bg-[var(--surface-subtle)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                        className="w-11 h-11 flex items-center justify-center rounded-xl border border-[var(--line-subtle)] text-[var(--ink-muted)] font-black text-base hover:bg-[var(--surface-subtle)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                       >
                         −
                       </button>
@@ -391,9 +392,10 @@ function SubjectDetailContent() {
                         {extraAttends}
                       </span>
                       <button
+                        type="button"
                         onClick={handleAttend}
                         aria-label="Add an attended class"
-                        className="w-8 h-8 flex items-center justify-center rounded-lg bg-green-500 text-white font-black text-base hover:bg-green-600 transition-all active:scale-95"
+                        className="w-11 h-11 flex items-center justify-center rounded-xl bg-green-500 text-white font-black text-base hover:bg-green-600 transition-all active:scale-95"
                       >
                         +
                       </button>
@@ -403,12 +405,13 @@ function SubjectDetailContent() {
                   {/* Skip row */}
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-red-500 dark:text-red-400 font-nunito w-12">Skip</span>
-                    <div className="flex items-center gap-3 ml-auto">
+                    <div className="flex items-center gap-2.5 ml-auto">
                       <button
+                        type="button"
                         onClick={undoBunk}
                         disabled={extraBunks <= 0}
                         aria-label="Remove a skipped class"
-                        className="w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--line-subtle)] text-[var(--ink-muted)] font-black text-base hover:bg-[var(--surface-subtle)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                        className="w-11 h-11 flex items-center justify-center rounded-xl border border-[var(--line-subtle)] text-[var(--ink-muted)] font-black text-base hover:bg-[var(--surface-subtle)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                       >
                         −
                       </button>
@@ -416,9 +419,10 @@ function SubjectDetailContent() {
                         {extraBunks}
                       </span>
                       <button
+                        type="button"
                         onClick={handleBunk}
                         aria-label="Add a skipped class"
-                        className="w-8 h-8 flex items-center justify-center rounded-lg bg-red-500 text-white font-black text-base hover:bg-red-600 transition-all active:scale-95"
+                        className="w-11 h-11 flex items-center justify-center rounded-xl bg-red-500 text-white font-black text-base hover:bg-red-600 transition-all active:scale-95"
                       >
                         +
                       </button>
@@ -438,7 +442,7 @@ function SubjectDetailContent() {
             )}
           </FigmaCard>
           {hasDetailData && (
-            <FigmaCard heading="Marked Absent by Mistake?">
+            <FigmaCard heading="Marked Absent by Mistake?" headingAs="h2">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-bold text-[var(--ink-strong)]">
@@ -454,10 +458,11 @@ function SubjectDetailContent() {
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <button
+                    type="button"
                     onClick={() => setRetroFixes((n) => Math.max(0, n - 1))}
                     disabled={fixes <= 0}
                     aria-label="Correct one fewer absence"
-                    className="w-8 h-8 flex items-center justify-center rounded-lg border border-[var(--line-subtle)] font-black text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] transition-colors disabled:opacity-30"
+                    className="w-11 h-11 flex items-center justify-center rounded-xl border border-[var(--line-subtle)] font-black text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] transition-colors disabled:opacity-30"
                   >
                     −
                   </button>
@@ -465,10 +470,11 @@ function SubjectDetailContent() {
                     {fixes}/{recordedAbsences}
                   </span>
                   <button
+                    type="button"
                     onClick={() => setRetroFixes((n) => Math.min(recordedAbsences, n + 1))}
                     disabled={fixes >= recordedAbsences}
                     aria-label="Correct one more absence"
-                    className="w-8 h-8 flex items-center justify-center rounded-lg bg-accent-primary text-white font-black hover:bg-accent-primary/90 transition-colors disabled:opacity-30"
+                    className="w-11 h-11 flex items-center justify-center rounded-xl bg-accent-primary text-white font-black hover:bg-accent-primary/90 transition-colors disabled:opacity-30"
                   >
                     +
                   </button>
@@ -542,41 +548,51 @@ const SubjectDailyLogPanel = React.memo(function SubjectDailyLogPanel({
   return (
         <div className="xl:col-span-2 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
-            <h3 className="text-xl font-editorial-italic font-normal text-[var(--ink-strong)] flex items-center gap-2">
+            <h2 className="text-xl font-editorial-italic font-normal text-[var(--ink-strong)] flex items-center gap-2">
               <span>Day-by-Day Log</span>
               {(isRetrying || (isLoading && data)) && (
-                <RefreshCw className="w-3.5 h-3.5 animate-spin text-accent-primary shrink-0" />
+                <RefreshCw aria-hidden="true" className="w-3.5 h-3.5 animate-spin text-accent-primary shrink-0" />
               )}
-            </h3>
+            </h2>
 
             {totalLogs > 0 && (
-              <div className="flex items-center gap-1 bg-[var(--surface-subtle)] border border-[var(--line-subtle)] p-1 rounded-xl w-fit">
+              <div
+                role="group"
+                aria-label="Filter attendance log"
+                className="flex items-center gap-1 bg-[var(--surface-subtle)] border border-[var(--line-subtle)] p-1 rounded-xl w-fit"
+              >
                 <button
+                  type="button"
+                  aria-pressed={logFilter === "all"}
                   onClick={() => setLogFilter("all")}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold font-nunito transition-colors ${
                     logFilter === "all"
                       ? "bg-[var(--surface-card)] text-[var(--ink-strong)] shadow-card"
-                      : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink-strong)]"
                   }`}
                 >
                   All ({totalLogs})
                 </button>
                 <button
+                  type="button"
+                  aria-pressed={logFilter === "present"}
                   onClick={() => setLogFilter("present")}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold font-nunito transition-colors ${
                     logFilter === "present"
                       ? "bg-[var(--surface-card)] text-emerald-600 shadow-card"
-                      : "text-slate-500 dark:text-slate-400 hover:text-green-600 dark:hover:text-green-400"
+                      : "text-[var(--ink-muted)] hover:text-green-600 dark:hover:text-green-400"
                   }`}
                 >
                   Present ({presentCount})
                 </button>
                 <button
+                  type="button"
+                  aria-pressed={logFilter === "absent"}
                   onClick={() => setLogFilter("absent")}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold font-nunito transition-colors ${
                     logFilter === "absent"
                       ? "bg-[var(--surface-card)] text-rose-600 shadow-card"
-                      : "text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400"
+                      : "text-[var(--ink-muted)] hover:text-red-600 dark:hover:text-red-400"
                   }`}
                 >
                   Absent ({absentCount})
@@ -772,7 +788,7 @@ export function SubjectDetailView() {
     <Suspense
       fallback={
         <div className="flex h-screen items-center justify-center bg-[var(--surface-page)] font-nunito">
-          <p className="text-sm font-medium text-gray-400 dark:text-slate-500 animate-pulse">
+          <p className="text-sm font-medium text-[var(--ink-muted)] animate-pulse">
             Loading…
           </p>
         </div>
