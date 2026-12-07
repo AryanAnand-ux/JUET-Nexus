@@ -5,9 +5,10 @@
  * Displays the CGPA Viewer (PerformanceHub) with a premium visual design
  */
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { ErrorBanner } from "@/components/ErrorBanner";
 import { logoutAndRedirect } from "@/utils/logout";
 import { PerformanceHub } from "@/components/PerformanceHub";
 import { useDashboard } from "@/hooks/useDashboard";
@@ -16,17 +17,7 @@ import { loadSession } from "@/lib/session";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { Typing } from "@/components/loading-ui/typing";
-
 import { useToast } from "@/context/ToastContext";
-
-const ErrorBanner: React.FC<{ error: { message: string } }> = ({ error }) => (
-  <div className="mb-6 border border-red-200 dark:border-red-900/50 rounded-2xl bg-red-50 dark:bg-red-950/30 p-4 flex items-start gap-3 shadow-sm">
-    <span className="text-red-500 mt-0.5">⚠</span>
-    <p className="text-sm font-medium text-red-700 dark:text-red-300">
-      {error.message}
-    </p>
-  </div>
-);
 
 const LoadingSkeleton: React.FC = () => (
   <div className="space-y-6">
@@ -57,9 +48,10 @@ export default function PerformancePage() {
     }
   }, [router, isHydrated]);
 
-  const { data, isLoading, isRefreshing, error, invalidateCache } = useDashboard(activeEnrollment);
+  const { data, isLoading, isRefreshing, error, invalidateCache, cachedAt } =
+    useDashboard(activeEnrollment);
   const toast = useToast();
-  const [isSyncing, setIsSyncing] = useState(false);
+  const [isSyncing, setIsSyncing] = React.useState(false);
 
   const handleSync = async () => {
     if (isSyncing || isLoading) return;
@@ -73,23 +65,22 @@ export default function PerformancePage() {
     }
   };
 
-  const handleLogout = () => logoutAndRedirect(router);
-
   if (!activeEnrollment) return null;
 
   return (
     <DashboardLayout
       studentName={data?.student.name || "Loading..."}
       enrollment={activeEnrollment}
-      onLogout={handleLogout}
+      attendanceRecords={data?.attendance}
       onRefresh={handleSync}
       isRefreshing={isSyncing || isLoading || isRefreshing}
+      lastSyncedAt={cachedAt}
     >
       {/* Header bar and Navigation */}
       <div className="mb-8">
         <div className="flex items-center gap-2 mb-2">
-          <Link 
-            href="/dashboard" 
+          <Link
+            href="/dashboard"
             className="text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink-strong)] flex items-center gap-1 transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" /> Back to Attendance
@@ -100,7 +91,13 @@ export default function PerformancePage() {
         </h1>
       </div>
 
-      {error && <ErrorBanner error={error} />}
+      {error && (
+        <ErrorBanner
+          error={error}
+          onRetry={handleSync}
+          onLogin={() => logoutAndRedirect(router)}
+        />
+      )}
 
       {isLoading && !data ? (
         <LoadingSkeleton />

@@ -11,7 +11,14 @@ import {
 } from "lucide-react";
 import { handleTabListKeyDown } from "@/hooks/useDialogFocusTrap";
 
-export type DashboardTabId = "attendance" | "performance" | "exam" | "settings";
+import {
+  DASHBOARD_NAV_LABELS,
+  isDashboardNavActive,
+  type DashboardTabId,
+} from "@/utils/dashboardNav";
+
+export type { DashboardTabId };
+export { DASHBOARD_NAV_LABELS, isDashboardNavActive };
 
 interface NavItem {
   id: DashboardTabId;
@@ -33,25 +40,25 @@ export function MobileBottomNav({
     {
       id: "attendance",
       href: "/dashboard",
-      label: "Attendance",
+      label: DASHBOARD_NAV_LABELS.attendance,
       icon: <CheckCircle2 className="w-5 h-5" />,
     },
     {
       id: "performance",
       href: "/dashboard#performance",
-      label: "Marks",
+      label: DASHBOARD_NAV_LABELS.performance,
       icon: <TrendingUp className="w-5 h-5" />,
     },
     {
       id: "exam",
       href: "/dashboard#exam",
-      label: "Exams",
+      label: DASHBOARD_NAV_LABELS.exam,
       icon: <CalendarCheck className="w-5 h-5" />,
     },
     {
       id: "settings",
       href: "/dashboard#settings",
-      label: "Settings",
+      label: DASHBOARD_NAV_LABELS.settings,
       icon: <Settings className="w-5 h-5" />,
     },
   ];
@@ -59,19 +66,15 @@ export function MobileBottomNav({
   return (
     <nav
       aria-label="Mobile Navigation"
-      className="fixed bottom-0 left-0 right-0 z-40 lg:hidden bg-[var(--surface-card)]/95 backdrop-blur-md border-t border-[var(--line-subtle)] shadow-elevated px-2 pt-1.5 pb-[max(0.6rem,env(safe-area-inset-bottom))] transition-colors duration-200"
+      className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-[var(--surface-card)]/95 backdrop-blur-md border-t border-[var(--line-subtle)] shadow-elevated px-2 pt-1.5 pb-[max(0.6rem,env(safe-area-inset-bottom))] transition-colors duration-200"
     >
       <div
         role={onTabChange ? "tablist" : undefined}
         onKeyDown={onTabChange ? (e) => handleTabListKeyDown(e, "horizontal") : undefined}
-        className="grid grid-cols-4 items-center max-w-md mx-auto"
+        className="grid grid-cols-4 items-center max-w-lg mx-auto"
       >
         {navItems.map((item) => {
-          const isActive = activeTab
-            ? activeTab === item.id
-            : item.id === "attendance"
-              ? pathname === "/dashboard"
-              : pathname === `/dashboard/${item.id}` || pathname.startsWith(`/dashboard/${item.id}/`);
+          const isActive = isDashboardNavActive(item.id, pathname, activeTab);
 
           const className = `flex flex-col items-center justify-center py-1.5 px-1 min-h-[48px] rounded-xl transition-colors duration-150 relative touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-card)] ${
             isActive

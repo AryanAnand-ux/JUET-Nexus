@@ -5,7 +5,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import clsx from "clsx";
 import { Settings, RefreshCw, WifiOff } from "lucide-react";
-import { MobileBottomNav, type DashboardTabId } from "./MobileBottomNav";
+import {
+  DASHBOARD_NAV_LABELS,
+  MobileBottomNav,
+  isDashboardNavActive,
+  type DashboardTabId,
+} from "./MobileBottomNav";
 import { handleTabListKeyDown } from "@/hooks/useDialogFocusTrap";
 import { PwaInstallBanner } from "./PwaInstallBanner";
 import { useAttendancePrefetch } from "@/hooks/useAttendancePrefetch";
@@ -16,7 +21,6 @@ export interface DashboardLayoutProps {
   studentName: string;
   enrollment: string;
   attendanceRecords?: import("@/types").AttendanceRecord[];
-  onLogout?: () => void;
   onRefresh?: () => void;
   isRefreshing?: boolean;
   activeTab?: DashboardTabId;
@@ -187,7 +191,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     {
       id: "attendance",
       href: "/dashboard",
-      label: "Attendance",
+      label: DASHBOARD_NAV_LABELS.attendance,
       icon: (
         <svg aria-hidden="true" className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -197,7 +201,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     {
       id: "performance",
       href: "/dashboard#performance",
-      label: "Performance",
+      label: DASHBOARD_NAV_LABELS.performance,
       icon: (
         <svg aria-hidden="true" className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
@@ -207,7 +211,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     {
       id: "exam",
       href: "/dashboard#exam",
-      label: "Exam Schedule",
+      label: DASHBOARD_NAV_LABELS.exam,
       icon: (
         <svg aria-hidden="true" className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -217,7 +221,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     {
       id: "settings",
       href: "/dashboard#settings",
-      label: "Settings",
+      label: DASHBOARD_NAV_LABELS.settings,
       icon: <Settings aria-hidden="true" className="w-5 h-5 shrink-0" />,
     },
   ];
@@ -229,9 +233,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       <aside
         ref={sidebarRef}
         className={clsx(
-          "hidden lg:flex fixed inset-y-0 left-0 z-50 lg:static flex-col bg-[var(--surface-card)] border-r border-[var(--line-subtle)] transition-all duration-300 ease-in-out",
-          // Desktop state — only changes via the explicit toggle button
-          sidebarCollapsed ? "lg:w-20" : "lg:w-64"
+          "hidden md:flex fixed inset-y-0 left-0 z-50 md:static flex-col bg-[var(--surface-card)] border-r border-[var(--line-subtle)] transition-all duration-300 ease-in-out",
+          // Desktop/tablet sidebar state — changes via the explicit toggle button
+          sidebarCollapsed ? "md:w-20" : "md:w-56 lg:w-64"
         )}
       >
         {/* Brand Header */}
@@ -290,11 +294,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             className="space-y-1.5"
           >
           {navItems.map((item) => {
-            const isActive = activeTab
-              ? activeTab === item.id
-              : item.id === "attendance"
-                ? pathname === "/dashboard"
-                : pathname === `/dashboard/${item.id}`;
+            const isActive = isDashboardNavActive(item.id, pathname, activeTab);
             const cls = clsx(
               "w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium tracking-wide transition-all text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-card)]",
               isActive
@@ -334,8 +334,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           </div>
         </nav>
 
-        {/* Footer: Refresh + explicit collapse toggle (Desktop only) */}
-        <div className="border-t border-[var(--line-subtle)] p-4 hidden lg:block space-y-3">
+        {/* Footer: Refresh + explicit collapse toggle (Desktop/Tablet sidebar) */}
+        <div className="border-t border-[var(--line-subtle)] p-4 hidden md:block space-y-3">
           {onRefresh && (
             <SyncButtonWithPrefetch
               variant="desktop"
@@ -370,7 +370,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {/* Main Workspace Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Mobile Top Header */}
-        <header className="lg:hidden flex items-center justify-between px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] bg-[var(--surface-card)] border-b border-[var(--line-subtle)] shrink-0 z-20">
+        <header className="md:hidden flex items-center justify-between px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] bg-[var(--surface-card)] border-b border-[var(--line-subtle)] shrink-0 z-20">
           <div className="flex items-center gap-2.5 min-w-0">
             <img src="/icon-192x192.png" alt="" className="h-7 w-7 rounded-lg shrink-0" />
             <span className="font-nunito text-base font-extrabold tracking-tight text-[var(--ink-strong)] truncate">
@@ -398,7 +398,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </header>
 
         {/* Content body */}
-        <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto bg-[var(--surface-page)] p-4 md:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:pb-6 touch-scroll-momentum transition-colors duration-200">
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto bg-[var(--surface-page)] p-4 md:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-6 touch-scroll-momentum transition-colors duration-200">
           <div ref={contentRef} className="max-w-7xl mx-auto">
             <OfflineBanner enrollment={enrollment} lastSyncedAt={lastSyncedAt} />
             <PwaInstallBanner />

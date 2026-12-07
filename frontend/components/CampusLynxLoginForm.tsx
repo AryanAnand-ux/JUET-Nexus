@@ -124,7 +124,14 @@ export function CampusLynxLoginForm({
           >
             Enrollment Number
           </label>
-          <div className={`${fieldShell} ${error?.field === "enrollment" ? "border-rose-300 focus-within:border-rose-400 focus-within:shadow-[0_0_0_3px_rgba(244,63,94,0.12)]" : ""}`}>
+          <div
+            className={`${fieldShell} ${
+              (touched.enrollment && !isValidEnrollment(enrollment)) ||
+              error?.field === "enrollment"
+                ? "border-rose-300 focus-within:border-rose-400 focus-within:shadow-[0_0_0_3px_rgba(244,63,94,0.12)]"
+                : ""
+            }`}
+          >
             <span className="text-[#5e6878] mr-3 flex items-center">
               <User className="w-4 h-4" aria-hidden="true" />
             </span>
@@ -136,8 +143,16 @@ export function CampusLynxLoginForm({
               onBlur={() => setTouched((prev) => ({ ...prev, enrollment: true }))}
               placeholder="Enter your enrollment number"
               disabled={isLoading}
-              aria-invalid={(touched.enrollment && !isValidEnrollment(enrollment)) || error?.field === "enrollment"}
-              aria-describedby={error?.field === "enrollment" ? "enrollment-error" : undefined}
+              aria-invalid={
+                (touched.enrollment && !isValidEnrollment(enrollment)) ||
+                error?.field === "enrollment"
+              }
+              aria-describedby={
+                (touched.enrollment && !isValidEnrollment(enrollment)) ||
+                error?.field === "enrollment"
+                  ? "enrollment-hint"
+                  : undefined
+              }
               autoFocus
               autoComplete="username"
               autoCapitalize="characters"
@@ -147,11 +162,15 @@ export function CampusLynxLoginForm({
               className={`${inputBase} font-mono tracking-wider uppercase`}
             />
           </div>
-          {error?.field === "enrollment" && (
-            <p id="enrollment-error" role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
+          {error?.field === "enrollment" ? (
+            <p id="enrollment-hint" role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
               {error.message}
             </p>
-          )}
+          ) : touched.enrollment && !isValidEnrollment(enrollment) ? (
+            <p id="enrollment-hint" role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
+              Enter a valid enrollment number (at least 6 letters/digits, e.g. 24BCS100).
+            </p>
+          ) : null}
         </div>
 
         {/* Field 2: Password */}

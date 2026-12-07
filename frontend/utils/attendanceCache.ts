@@ -143,7 +143,7 @@ export function getStoredAttendanceDetail(
   subject: string,
   link: string,
   enrollment?: string | null
-): { data: AttendanceDetailsResponse; isStale: boolean; checksum?: string } | null {
+): { data: AttendanceDetailsResponse; isStale: boolean; checksum?: string; timestamp: number } | null {
   const cacheKey = getMemoryCacheKey(subject, link, enrollment);
   const now = Date.now();
 
@@ -158,6 +158,7 @@ export function getStoredAttendanceDetail(
         !isCachedOnCurrentPortalDay(mem.timestamp) &&
         now - mem.timestamp > CLIENT_STALE_THRESHOLD_MS,
       checksum: mem.checksum,
+      timestamp: mem.timestamp,
     };
   }
 
@@ -187,6 +188,7 @@ export function getStoredAttendanceDetail(
         !isCachedOnCurrentPortalDay(parsed.timestamp) &&
         now - parsed.timestamp > CLIENT_STALE_THRESHOLD_MS,
       checksum: parsed.checksum,
+      timestamp: parsed.timestamp,
     };
   } catch {
     return null;

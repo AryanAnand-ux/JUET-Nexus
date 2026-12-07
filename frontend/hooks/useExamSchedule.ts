@@ -19,6 +19,8 @@ import type { ExamScheduleResponse, ExamSemester } from "@/types";
 export interface ExamScheduleState {
   data: ExamScheduleResponse | null;
   isLoading: boolean;
+  isRefreshing: boolean;
+  cachedAt: number | null;
   error: { message: string; code?: string } | null;
 }
 
@@ -85,15 +87,15 @@ function legacyExamCacheKey(enrollment: string, eventId?: string | null): string
   return sessionCacheKey("exam", enrollment, eventId || "default");
 }
 
-function readInitialExamData(): ExamScheduleResponse | null {
+function readInitialExamEntry(): { data: ExamScheduleResponse; ts: number } | null {
   const session = loadSession();
   if (!session?.enrollment) return null;
   const current = getCached<ExamScheduleResponse>(examCacheKey(session.enrollment));
-  if (current) return current.data;
+  if (current) return { data: current.data, ts: current.ts };
   const legacy = getCached<ExamScheduleResponse>(
     legacyExamCacheKey(session.enrollment)
   );
-  return legacy?.data ?? null;
+  return legacy ? { data: legacy.data, ts: legacy.ts } : null;
 }
 
 function isFresh(timestamp: number, ttl = EXAM_METADATA_TTL_MS): boolean {
@@ -102,18 +104,18 @@ function isFresh(timestamp: number, ttl = EXAM_METADATA_TTL_MS): boolean {
 
 export function useExamSchedule(enabled = true) {
   const [state, setState] = useState<ExamScheduleState>(() => {
-    const data = readInitialExamData();
-    return data
-      ? { data, isLoading: false, error: null }
-      : { data: null, isLoading: true, error: null };
+    const initial = readInitialExamEntry();
+    return initial
+      ? { data: initial.data, isLoading: false, isRefreshing: false, cachedAt: initial.ts, error: null }
+      : { data: null, isLoading: true, isRefreshing: false, cachedAt: null, error: null };
   });
 
   // Explicit selections made by the user. Null means "use the ERP default".
   const [selection, setSelection] = useState<Selection>(() => {
-    const data = readInitialExamData();
+    const initial = readInitialExamEntry();
     return {
-      registrationId: data?.registrationid ?? null,
-      eventId: data?.exameventid ?? null,
+      registrationId: initial?.data.registrationid ?? null,
+      eventId: initial?.data.exameventid ?? null,
     };
   });
 
@@ -144,6 +146,7 @@ export function useExamSchedule(enabled = true) {
             code: "SESSION_EXPIRED",
           },
           isLoading: false,
+          isRefreshing: false,
         }));
         return;
       }
@@ -174,6 +177,8 @@ export function useExamSchedule(enabled = true) {
         setState({
           data: entry.data,
           isLoading: false,
+          isRefreshing: false,
+          cachedAt: entry.ts,
           error: null,
         });
         return;
@@ -189,6 +194,8 @@ export function useExamSchedule(enabled = true) {
         setState({
           data: entry.data,
           isLoading: false,
+          isRefreshing: false,
+          cachedAt: entry.ts,
           error: null,
         });
         return;
@@ -198,7 +205,9 @@ export function useExamSchedule(enabled = true) {
         setState((prev) => ({
           ...prev,
           data: prev.data ?? entry?.data ?? null,
+          cachedAt: prev.cachedAt ?? entry?.ts ?? null,
           isLoading: !prev.data && !entry?.data,
+          isRefreshing: true,
           error: null,
         }));
 
@@ -280,6 +289,8 @@ export function useExamSchedule(enabled = true) {
         setState({
           data: responseData,
           isLoading: false,
+          isRefreshing: false,
+          cachedAt: Date.now(),
           error: null,
         });
       } catch (error: unknown) {
@@ -293,6 +304,8 @@ export function useExamSchedule(enabled = true) {
           setState({
             data: entry.data,
             isLoading: false,
+            isRefreshing: false,
+            cachedAt: entry.ts,
             error: null,
           });
           return;
@@ -306,6 +319,7 @@ export function useExamSchedule(enabled = true) {
               code: "SESSION_RENEWING",
             },
             isLoading: false,
+            isRefreshing: false,
           }));
           return;
         }
@@ -314,6 +328,7 @@ export function useExamSchedule(enabled = true) {
           ...prev,
           error: toUiError(error, "Failed to fetch exam schedule"),
           isLoading: false,
+          isRefreshing: false,
         }));
       }
     },
@@ -373,16 +388,17 @@ export function useExamSchedule(enabled = true) {
 
   const refresh = useCallback(() => fetchSchedule(true), [fetchSchedule]);
 
-  const syncInitial = !state.data ? readInitialExamData() : null;
+  const syncInitial = !state.data ? readInitialExamEntry() : null;
 
   return {
     ...state,
-    data: state.data ?? syncInitial,
+    data: state.data ?? syncInitial?.data ?? null,
+    cachedAt: state.cachedAt ?? syncInitial?.ts ?? null,
     isLoading: state.data || syncInitial ? false : state.isLoading,
     selectedSemesterId:
-      selection.registrationId ?? state.data?.registrationid ?? syncInitial?.registrationid ?? "",
+      selection.registrationId ?? state.data?.registrationid ?? syncInitial?.data.registrationid ?? "",
     selectedEventId:
-      selection.eventId ?? state.data?.exameventid ?? syncInitial?.exameventid ?? "",
+      selection.eventId ?? state.data?.exameventid ?? syncInitial?.data.exameventid ?? "",
     applySelection,
     selectSemester,
     selectEvent,
