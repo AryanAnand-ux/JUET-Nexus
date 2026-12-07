@@ -340,7 +340,7 @@ function findTimeValue(obj: Record<string, unknown>): string | undefined {
   return undefined;
 }
 
-function normalizeDateString(rawDate: string): string {
+export function normalizeDateString(rawDate: string): string {
   const dmyMatch = rawDate.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(.*)$/);
   if (!dmyMatch) return rawDate;
 
@@ -353,7 +353,10 @@ function normalizeDateString(rawDate: string): string {
     day = month;
     month = temp;
   }
-  return `${year}-${pad2(month)}-${pad2(day)}${rest ? rest.trim() : ""}`;
+  const suffix = rest ? rest.trim() : "";
+  return suffix
+    ? `${year}-${pad2(month)}-${pad2(day)} ${suffix}`
+    : `${year}-${pad2(month)}-${pad2(day)}`;
 }
 
 function mapScheduleItems(rawItems: unknown, codeToNameMap?: Record<string, string>): ExamScheduleItem[] {

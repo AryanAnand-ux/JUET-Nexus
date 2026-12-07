@@ -36,11 +36,16 @@ function SubjectDetailContent() {
   const subjectName = safeDecodeSubject(rawId);
   const detailLink = searchParams.get("link");
 
-  // URL-passed percentages (available immediately)
-  const urlPct = parseFloat(searchParams.get("pct") || "0");
-  const urlLp = parseFloat(searchParams.get("lp") || "0");
-  const urlTp = parseFloat(searchParams.get("tp") || "0");
-  const urlPp = parseFloat(searchParams.get("pp") || "0");
+  // URL-passed percentages (available immediately; preserve explicit 0%)
+  const parseOptionalPct = (raw: string | null): number | null => {
+    if (raw === null || raw === "") return null;
+    const n = parseFloat(raw);
+    return Number.isFinite(n) ? n : null;
+  };
+  const urlPct = parseOptionalPct(searchParams.get("pct"));
+  const urlLp = parseOptionalPct(searchParams.get("lp"));
+  const urlTp = parseOptionalPct(searchParams.get("tp"));
+  const urlPp = parseOptionalPct(searchParams.get("pp"));
 
   const [enrollment, setEnrollment] = useState<string | null>(null);
   const [studentName, setStudentName] = useState<string>("");
@@ -51,10 +56,10 @@ function SubjectDetailContent() {
   const [recoveredPp, setRecoveredPp] = useState<number | null>(null);
 
   const activeDetailLink = detailLink || recoveredLink;
-  const activePct = urlPct || (recoveredPct ?? 0);
-  const activeLp = urlLp || (recoveredLp ?? 0);
-  const activeTp = urlTp || (recoveredTp ?? 0);
-  const activePp = urlPp || (recoveredPp ?? 0);
+  const activePct = urlPct ?? recoveredPct ?? 0;
+  const activeLp = urlLp ?? recoveredLp ?? 0;
+  const activeTp = urlTp ?? recoveredTp ?? 0;
+  const activePp = urlPp ?? recoveredPp ?? 0;
 
   // Global default target saved in Settings; calculator simulation state is local.
   const { attendanceTarget: targetPercentage } = useAttendanceTarget();
@@ -131,8 +136,13 @@ function SubjectDetailContent() {
     if (enrollment && activeDetailLink) fetchDetails();
   }, [enrollment, activeDetailLink, fetchDetails]);
 
-  // Official baseline percentage from portal (authoritative API response takes precedence over URL param)
-  const officialPct = data?.percentage !== undefined && data.percentage > 0 ? data.percentage : activePct;
+  // Official baseline percentage from portal (authoritative API response takes precedence over URL param; preserves 0%)
+  const hasApiPct =
+    typeof data?.percentage === "number" &&
+    Number.isFinite(data.percentage) &&
+    data.percentage >= 0;
+  const hasExplicitPct = hasApiPct || urlPct !== null || recoveredPct !== null;
+  const officialPct = hasApiPct ? data!.percentage : activePct;
 
   // The headline ring must match the dashboard exactly. The portal computes its
   // official percentage (`LTpercantage`) over a held-count the day-by-day logs
@@ -148,7 +158,7 @@ function SubjectDetailContent() {
   const hasDetailData = logHeld > 0;
   const baseHeld = logHeld;
   const baseAttended =
-    baseHeld > 0 && officialPct > 0 ? (officialPct / 100) * baseHeld : logAttended;
+    baseHeld > 0 && hasExplicitPct ? (officialPct / 100) * baseHeld : logAttended;
   const attendedCount = baseAttended + extraAttends;
   const totalCount = baseHeld + extraAttends + extraBunks;
 
