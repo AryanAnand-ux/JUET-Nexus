@@ -235,25 +235,41 @@ export async function fetchGradeCard(
     throw regResult.reason;
   }
 
-  // Step 2: official bundle flow — showstudentgradecard per registration
+  // Step 2: official bundle flow — showstudentgradecard per registration (capped at 3 concurrent)
   if (branchid && programid && registrations.length > 0) {
     try {
-      const cardResults = await Promise.allSettled(
-        registrations
-          .filter((r) => text(r?.registrationid))
-          .map(async (reg) => {
-            const registrationid = text(reg.registrationid);
-            const fallbackSem = text(
-              reg.registrationdesc || reg.registrationcode || "Semester"
-            );
-            const cardRes = (await transport.postEncrypted(SHOW_GRADECARD_PATH, {
-              instituteid: identity.instituteid,
-              registrationid,
-              branchid,
-              programid,
-            })) as any;
-            return parseGradeCardPayload(extractGradeRawData(cardRes), fallbackSem);
-          })
+      const eligibleRegs = registrations.filter((r) => text(r?.registrationid));
+      const cardResults: Array<PromiseSettledResult<GradeCardResponse[]>> = new Array(
+        eligibleRegs.length
+      );
+      let cursor = 0;
+      const workerCount = Math.min(3, eligibleRegs.length);
+
+      await Promise.all(
+        Array.from({ length: workerCount }, async () => {
+          while (cursor < eligibleRegs.length) {
+            const idx = cursor++;
+            const reg = eligibleRegs[idx];
+            try {
+              const registrationid = text(reg.registrationid);
+              const fallbackSem = text(
+                reg.registrationdesc || reg.registrationcode || "Semester"
+              );
+              const cardRes = (await transport.postEncrypted(SHOW_GRADECARD_PATH, {
+                instituteid: identity.instituteid,
+                registrationid,
+                branchid,
+                programid,
+              })) as any;
+              cardResults[idx] = {
+                status: "fulfilled",
+                value: parseGradeCardPayload(extractGradeRawData(cardRes), fallbackSem),
+              };
+            } catch (reason) {
+              cardResults[idx] = { status: "rejected", reason };
+            }
+          }
+        })
       );
 
       const combined: GradeCardResponse[] = [];

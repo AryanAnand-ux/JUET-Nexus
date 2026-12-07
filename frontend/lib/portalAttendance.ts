@@ -95,7 +95,7 @@ export interface AttendanceTransport {
   postEncrypted(
     path: string,
     payload: Record<string, unknown>,
-    options?: { timeout?: number }
+    options?: { timeout?: number; signal?: AbortSignal }
   ): Promise<unknown>;
 }
 
@@ -507,7 +507,8 @@ export async function fetchAttendanceSummary(
 export async function fetchAttendanceDetail(
   transport: AttendanceTransport,
   ctx: AttendanceContext,
-  subject: SubjectRef & { officialPercentage?: number }
+  subject: SubjectRef & { officialPercentage?: number },
+  options?: { signal?: AbortSignal }
 ): Promise<AttendanceDetailsResponse> {
   const logs: AttendanceDetailItem[] = [];
 
@@ -518,19 +519,26 @@ export async function fetchAttendanceDetail(
   const componentPromises = activeComponents.map(async ({ key, label }) => {
     const componentid = subject.components[key]!;
     const makeRequest = () =>
-      transport.postEncrypted(CLASS_LOG_PATH, {
-        instituteid: ctx.instituteid,
-        subjectid: subject.subjectid,
-        registrationid: ctx.registrationid,
-        cmpidkey: componentIdsFor(componentid).map((subjectcomponentid) => ({ subjectcomponentid })),
-        subjectcode: subject.individualsubjectcode,
-        registrationcode: ctx.registrationcode,
-      });
+      transport.postEncrypted(
+        CLASS_LOG_PATH,
+        {
+          instituteid: ctx.instituteid,
+          subjectid: subject.subjectid,
+          registrationid: ctx.registrationid,
+          cmpidkey: componentIdsFor(componentid).map((subjectcomponentid) => ({ subjectcomponentid })),
+          subjectcode: subject.individualsubjectcode,
+          registrationcode: ctx.registrationcode,
+        },
+        options?.signal ? { signal: options.signal } : undefined
+      );
 
     let payload: unknown;
     try {
       payload = await makeRequest();
     } catch (err: any) {
+      if (options?.signal?.aborted || err?.name === "AbortError") {
+        throw err;
+      }
       if (err instanceof PortalError && err.httpStatus === 404) {
         return [];
       }
@@ -538,6 +546,9 @@ export async function fetchAttendanceDetail(
         try {
           payload = await makeRequest();
         } catch (retryErr: any) {
+          if (options?.signal?.aborted || retryErr?.name === "AbortError") {
+            throw retryErr;
+          }
           if (retryErr instanceof PortalError && retryErr.httpStatus === 404) {
             return [];
           }

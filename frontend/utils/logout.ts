@@ -10,16 +10,22 @@ import { clearSessionCachesAsync } from "@/lib/cacheCleanup";
 import { clearAttendanceDetailCache } from "@/utils/attendanceCache";
 import { clearSharedDashboard } from "@/hooks/useDashboard";
 import { clearExamCache } from "@/hooks/useExamSchedule";
+import { clearGradesCache } from "@/hooks/useGrades";
+import { clearPrefetchState } from "@/hooks/useAttendancePrefetch";
+import { resetKeepAliveState } from "@/hooks/useSessionKeepAlive";
 import { clearPortalDashboardSessionState } from "@/lib/portalDashboard";
 
 export function clearStoredSession(): Promise<boolean> {
   if (typeof window === "undefined") return Promise.resolve(true);
   const currentEnrollment = loadSession()?.enrollment || localStorage.getItem("enrollment");
   cancelRefresh();
+  resetKeepAliveState();
+  clearPrefetchState();
   clearSession();
   clearCredentials();
   invalidateCacheGeneration(currentEnrollment);
   clearExamCache(currentEnrollment);
+  clearGradesCache(currentEnrollment);
   clearPortalDashboardSessionState(currentEnrollment ?? undefined);
   localStorage.removeItem("dob");
   localStorage.removeItem("studentName");

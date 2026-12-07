@@ -186,8 +186,6 @@ export interface PerformanceHubProps {
   detailedMarks?: DetailedCourseMarks[];
 }
 
-type ViewMode = "exam" | "subject";
-
 function examLabelFor(item: MarkItem, assessment: AssessmentType): string {
   const name = item.assessmentName?.trim();
   if (name) return name.toUpperCase();
@@ -251,7 +249,6 @@ const PerformanceHubComponent: React.FC<PerformanceHubProps> = ({
   detailedMarks = [],
 }) => {
   const [selectedAssessment, setSelectedAssessment] = useState<AssessmentType>("ALL");
-  const [viewMode, setViewMode] = useState<ViewMode>("exam");
 
   const courseIndex = useMemo(() => {
     const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -421,31 +418,6 @@ const PerformanceHubComponent: React.FC<PerformanceHubProps> = ({
         </div>
       </section>
 
-      {/* View toggle — active option is high-contrast inverted */}
-      <div className="mb-3">
-        <div
-          role="group"
-          aria-label="Marks view"
-          className="inline-flex rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-subtle)] p-1"
-        >
-          {(["exam", "subject"] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => setViewMode(mode)}
-              aria-pressed={viewMode === mode}
-              className={`rounded-lg border px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-                viewMode === mode
-                  ? "border-[var(--ink-strong)] bg-[var(--ink-strong)] text-[var(--surface-page)]"
-                  : "border-transparent text-[var(--ink-muted)] hover:text-[var(--ink-strong)]"
-              }`}
-            >
-              {mode === "exam" ? "By Exam" : "By Subject"}
-            </button>
-          ))}
-        </div>
-      </div>
-
       {/* Horizontal filter pills — shared universal design with Exam */}
       <FilterPills
         options={ASSESSMENT_OPTIONS.map((option) => ({
@@ -480,7 +452,7 @@ const PerformanceHubComponent: React.FC<PerformanceHubProps> = ({
             The university portal has not released results for this evaluation yet.
           </p>
         </section>
-      ) : viewMode === "exam" ? (
+      ) : selectedAssessment !== "ALL" ? (
         assessmentItems.map((item, index) => (
           <ScoreCard
             key={`${item.code || item.subject}-${item.assessmentName || index}`}

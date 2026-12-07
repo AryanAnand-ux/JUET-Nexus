@@ -11,6 +11,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { markSessionFresh } from "@/hooks/useSessionKeepAlive";
 import { postEncrypted, getEncrypted, getBuffer } from "@/lib/portalClient";
 import {
   clearPortalDashboardSessionState,
@@ -76,12 +77,14 @@ export function clearSharedDashboard(enrollment?: string | null) {
  * (with one-time migration from legacy `juet_dashboard_cache_v3_*`).
  */
 export function readCachedDashboard(
-  enrollment: string | null
+  enrollment: string | null,
+  options?: { updateShared?: boolean }
 ): { data: DashboardResponse; fetchedAt: Date } | null {
   if (typeof window === "undefined" || !enrollment) return null;
 
   const key = enrollment.trim().toUpperCase();
   if (!key) return null;
+  const shouldUpdateShared = options?.updateShared !== false;
 
   // Fast path: if sharedData already holds data for this enrollment, skip lookup.
   if (sharedData && sharedData.enrollment === key) {
@@ -93,7 +96,9 @@ export function readCachedDashboard(
   );
   if (featureEntry?.data) {
     const fetchedAt = new Date(featureEntry.ts);
-    sharedData = { enrollment: key, data: featureEntry.data, fetchedAt };
+    if (shouldUpdateShared) {
+      sharedData = { enrollment: key, data: featureEntry.data, fetchedAt };
+    }
     return { data: featureEntry.data, fetchedAt };
   }
 
@@ -104,13 +109,15 @@ export function readCachedDashboard(
       const parsed = JSON.parse(raw);
       if (parsed?.data) {
         const fetchedAt = parsed.fetchedAt ? new Date(parsed.fetchedAt) : new Date();
-        setCached(sessionCacheKey("dashboard", key), parsed.data as DashboardResponse);
-        localStorage.removeItem(legacyKey);
-        sharedData = {
-          enrollment: key,
-          data: parsed.data,
-          fetchedAt,
-        };
+        if (shouldUpdateShared) {
+          setCached(sessionCacheKey("dashboard", key), parsed.data as DashboardResponse);
+          localStorage.removeItem(legacyKey);
+          sharedData = {
+            enrollment: key,
+            data: parsed.data,
+            fetchedAt,
+          };
+        }
         return { data: parsed.data, fetchedAt };
       }
     }
@@ -134,6 +141,7 @@ function writeCachedDashboard(
 export function useDashboard(enrollment: string | null): UseDashboardReturn {
   /** Tracks silent 401 retries so we don't immediately show the error banner. */
   const silentRetryCount = useRef(0);
+  const silentRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /**
    * Tracks data availability via ref so it can be read safely in callbacks
@@ -275,9 +283,21 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
                   data: merged,
                   cachedAt: updatedAt,
                 }));
+                try {
+                  window.dispatchEvent(
+                    new CustomEvent("juet:dashboard-extras-done", {
+                      detail: { enrollment: key, data: merged, fetchedAt: updatedAt },
+                    })
+                  );
+                } catch {}
               })
               .catch(() => {
                 // Non-fatal: attendance is already rendered
+                try {
+                  window.dispatchEvent(
+                    new CustomEvent("juet:dashboard-extras-done", { detail: { enrollment: key } })
+                  );
+                } catch {}
               })
               .finally(() => {
                 if (inFlightExtrasEnrollment === key) {
@@ -306,12 +326,15 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
       if (typeof window !== "undefined" && enrollment && data) {
         writeCachedDashboard(enrollment, data, fetchedAt);
         try {
-          window.dispatchEvent(new CustomEvent("juet:dashboard-updated", { detail: data }));
+          window.dispatchEvent(
+            new CustomEvent("juet:dashboard-updated", { detail: { data, force: forceFresh } })
+          );
         } catch {}
       }
 
-      // Successful fetch — reset silent retry counter
+      // Successful fetch — reset silent retry counter and keep-alive timer
       silentRetryCount.current = 0;
+      markSessionFresh();
 
       setState((prev) => ({
         ...prev,
@@ -347,7 +370,11 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
         if (hasDataRef.current && silentRetryCount.current < MAX_SILENT_RETRIES) {
           silentRetryCount.current += 1;
           setState((prev) => ({ ...prev, isLoading: false, isRefreshing: false }));
-          setTimeout(() => fetchDashboard(false, true), SILENT_RETRY_DELAY_MS);
+          if (silentRetryTimerRef.current) clearTimeout(silentRetryTimerRef.current);
+          silentRetryTimerRef.current = setTimeout(() => {
+            silentRetryTimerRef.current = null;
+            void fetchDashboard(false, true);
+          }, SILENT_RETRY_DELAY_MS);
           return;
         }
 
@@ -539,17 +566,36 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
       fetchDashboard(false, true);
     };
 
+    const handleExtrasDone = (e: Event) => {
+      const detail = (e as CustomEvent<{ enrollment?: string; data?: DashboardResponse; fetchedAt?: Date }>).detail;
+      if (detail?.enrollment && detail.enrollment !== enrollment.toUpperCase()) return;
+      setState((prev) => ({
+        ...prev,
+        data: detail?.data ?? prev.data,
+        cachedAt: detail?.fetchedAt ?? prev.cachedAt,
+        isRefreshing: false,
+      }));
+    };
+
     document.addEventListener("visibilitychange", handleVisible);
     window.addEventListener("online", handleOnline);
+    window.addEventListener("juet:dashboard-extras-done", handleExtrasDone);
 
     return () => {
       document.removeEventListener("visibilitychange", handleVisible);
       window.removeEventListener("online", handleOnline);
+      window.removeEventListener("juet:dashboard-extras-done", handleExtrasDone);
+      if (silentRetryTimerRef.current) {
+        clearTimeout(silentRetryTimerRef.current);
+        silentRetryTimerRef.current = null;
+      }
     };
   }, [enrollment, fetchDashboard]);
 
   const syncCached =
-    !state.data && enrollment ? readCachedDashboard(enrollment) : null;
+    !state.data && enrollment
+      ? readCachedDashboard(enrollment, { updateShared: false })
+      : null;
 
   return {
     ...state,

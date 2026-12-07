@@ -100,7 +100,7 @@ function isFresh(timestamp: number, ttl = EXAM_METADATA_TTL_MS): boolean {
   return timestamp > 0 && Date.now() - timestamp < ttl;
 }
 
-export function useExamSchedule() {
+export function useExamSchedule(enabled = true) {
   const [state, setState] = useState<ExamScheduleState>(() => {
     const data = readInitialExamData();
     return data
@@ -123,11 +123,20 @@ export function useExamSchedule() {
     registrationId: selection.registrationId,
     eventId: selection.eventId,
   });
+  const requestIdRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const fetchSchedule = useCallback(
     async (force = false) => {
+      if (!enabled) return;
+      const reqId = ++requestIdRef.current;
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
       const session = loadSession();
       if (!session?.token || !session?.instituteid) {
+        if (reqId !== requestIdRef.current || controller.signal.aborted) return;
         setState((prev) => ({
           ...prev,
           error: {
@@ -193,7 +202,7 @@ export function useExamSchedule() {
           error: null,
         }));
 
-        let promise = inFlightExamPromises.get(flightKey);
+        let promise = !force ? inFlightExamPromises.get(flightKey) : undefined;
         if (!promise) {
           const enrollmentKey = session.enrollment.trim().toUpperCase();
           const metaKey = registrationId ? `${enrollmentKey}:${registrationId}` : null;
@@ -204,8 +213,16 @@ export function useExamSchedule() {
           const freshSemesters =
             semEntry && isFresh(semEntry.ts) ? semEntry.semesters : undefined;
 
-          promise = fetchExamSchedule(
-            { postEncrypted: (path, payload) => postEncrypted(path, payload) },
+          let nextPromise!: Promise<ExamScheduleResponse>;
+          const evictOnAbort = () => {
+            if (inFlightExamPromises.get(flightKey) === nextPromise) {
+              inFlightExamPromises.delete(flightKey);
+            }
+          };
+          controller.signal.addEventListener("abort", evictOnAbort, { once: true });
+
+          nextPromise = fetchExamSchedule(
+            { postEncrypted: (path, payload) => postEncrypted(path, payload, { signal: controller.signal }) },
             session,
             {
               registrationid: registrationId,
@@ -226,22 +243,25 @@ export function useExamSchedule() {
                 });
               },
             }
-          )
-            .then((data) => {
-              resolvedRef.current = {
-                registrationId: data.registrationid ?? null,
-                eventId: data.exameventid ?? null,
-              };
-              return data;
-            })
-            .finally(() => {
+          ).finally(() => {
+            controller.signal.removeEventListener("abort", evictOnAbort);
+            if (inFlightExamPromises.get(flightKey) === nextPromise) {
               inFlightExamPromises.delete(flightKey);
-            });
+            }
+          });
 
-          inFlightExamPromises.set(flightKey, promise);
+          promise = nextPromise;
+          inFlightExamPromises.set(flightKey, nextPromise);
         }
 
         const responseData = await promise;
+        if (reqId !== requestIdRef.current || controller.signal.aborted) {
+          return;
+        }
+        resolvedRef.current = {
+          registrationId: responseData.registrationid ?? null,
+          eventId: responseData.exameventid ?? null,
+        };
         setCached(key, responseData);
         if (!selection.registrationId && !selection.eventId) {
           setCached(examCacheKey(session.enrollment), responseData);
@@ -263,6 +283,9 @@ export function useExamSchedule() {
           error: null,
         });
       } catch (error: unknown) {
+        if (reqId !== requestIdRef.current || controller.signal.aborted) {
+          return;
+        }
         const isOffline =
           typeof navigator !== "undefined" && navigator.onLine === false;
         // Keep displaying cached exam schedule silently on offline or background refresh failures
@@ -294,11 +317,14 @@ export function useExamSchedule() {
         }));
       }
     },
-    [selection]
+    [selection, enabled]
   );
 
   useEffect(() => {
     void fetchSchedule(false);
+    return () => {
+      abortControllerRef.current?.abort();
+    };
   }, [fetchSchedule]);
 
   useEffect(() => {

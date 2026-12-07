@@ -67,7 +67,7 @@ export default function ExamPage() {
     refresh,
     selectedEventId,
     selectEvent,
-  } = useExamSchedule();
+  } = useExamSchedule(Boolean(activeEnrollment));
 
   // Read cached studentName & courseMap synchronously without triggering a dashboard fetch.
   const { studentName, courseMap } = React.useMemo(() => {

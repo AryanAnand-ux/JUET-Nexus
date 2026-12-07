@@ -54,6 +54,11 @@ registerIdbHydrationHandler((record) => {
 
 // Global in-flight requests map to prevent duplicate network calls across hooks/prefetchers
 export const inFlightDetailsRequests = new Map<string, Promise<AttendanceDetailsResponse>>();
+const inFlightAbortState = new Map<
+  Promise<AttendanceDetailsResponse>,
+  { controller: AbortController; totalWaiters: number }
+>();
+let attendanceCacheGeneration = 0;
 
 export const CLIENT_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days (persist historical logs across sessions)
 export const CLIENT_STALE_THRESHOLD_MS = 15 * 60 * 1000; // Fallback threshold (used only when portal-day check can't apply)
@@ -222,6 +227,7 @@ export function setStoredAttendanceDetail(
  * Clear cached attendance details (called on logout)
  */
 export function clearAttendanceDetailCache(enrollment?: string | null): void {
+  attendanceCacheGeneration += 1;
   const target = enrollment?.trim().toUpperCase();
   if (target) {
     const memPrefix = `${target}:`;
@@ -230,14 +236,20 @@ export function clearAttendanceDetailCache(enrollment?: string | null): void {
         detailsMemoryCache.delete(k);
       }
     }
-    for (const k of inFlightDetailsRequests.keys()) {
+    for (const [k, promise] of inFlightDetailsRequests.entries()) {
       if (k.startsWith(memPrefix)) {
+        inFlightAbortState.get(promise)?.controller.abort();
+        inFlightAbortState.delete(promise);
         inFlightDetailsRequests.delete(k);
       }
     }
     void idbDeleteForEnrollment(target);
   } else {
     detailsMemoryCache.clear();
+    for (const state of inFlightAbortState.values()) {
+      state.controller.abort();
+    }
+    inFlightAbortState.clear();
     inFlightDetailsRequests.clear();
     void idbDeleteForEnrollment();
   }
@@ -292,8 +304,14 @@ export async function fetchAttendanceDetailDirect(
   isRefresh = false,
   signal?: AbortSignal,
   checksum?: string,
-  timeoutMs?: number
+  timeoutMs?: number,
+  skipInFlightDedupe = false,
+  abortUnderlyingOnCancel = true
 ): Promise<AttendanceDetailsResponse> {
+  if (signal?.aborted) {
+    throw signal.reason ?? new DOMException("Aborted", "AbortError");
+  }
+
   const cacheKey = getMemoryCacheKey(subject, link, enrollment);
 
   // If not explicitly refreshing, return cached data when checksum matches or entry is fresh
@@ -304,13 +322,52 @@ export async function fetchAttendanceDetailDirect(
     }
   }
 
+  const awaitSharedPromise = (sharedPromise: Promise<AttendanceDetailsResponse>) => {
+    const abortEntry = inFlightAbortState.get(sharedPromise);
+    if (!abortEntry) {
+      return raceWithAbort(sharedPromise, signal);
+    }
+
+    abortEntry.totalWaiters += 1;
+    let released = false;
+    const onCallerAbort = () => {
+      if (released) return;
+      released = true;
+      abortEntry.totalWaiters -= 1;
+      if (abortUnderlyingOnCancel && abortEntry.totalWaiters <= 0) {
+        abortEntry.controller.abort();
+      }
+    };
+
+    if (signal) {
+      signal.addEventListener("abort", onCallerAbort, { once: true });
+    }
+
+    return raceWithAbort(sharedPromise, signal).finally(() => {
+      if (signal) {
+        signal.removeEventListener("abort", onCallerAbort);
+      }
+      if (!released) {
+        released = true;
+        abortEntry.totalWaiters -= 1;
+      }
+    });
+  };
+
   // Deduplicate against an already running in-flight request
   const existingPromise = inFlightDetailsRequests.get(cacheKey);
-  if (existingPromise && !isRefresh) {
-    return raceWithAbort(existingPromise, signal);
+  if (existingPromise && !skipInFlightDedupe) {
+    return awaitSharedPromise(existingPromise);
   }
 
-  const fetchPromise = (async () => {
+  if (existingPromise && skipInFlightDedupe) {
+    inFlightAbortState.get(existingPromise)?.controller.abort();
+  }
+
+  const requestGen = attendanceCacheGeneration;
+  const internalController = new AbortController();
+  let fetchPromise!: Promise<AttendanceDetailsResponse>;
+  fetchPromise = (async () => {
     try {
       const ref = parseDetailLink(link);
       if (!ref) {
@@ -319,7 +376,10 @@ export async function fetchAttendanceDetailDirect(
       const responseData = await fetchAttendanceDetail(
         {
           postEncrypted: (path, payload, options) =>
-            postEncrypted(path, payload, { timeout: timeoutMs ?? options?.timeout }),
+            postEncrypted(path, payload, {
+              timeout: timeoutMs ?? options?.timeout,
+              signal: options?.signal ?? internalController.signal,
+            }),
         },
         ref,
         {
@@ -328,15 +388,25 @@ export async function fetchAttendanceDetailDirect(
           individualsubjectcode: ref.individualsubjectcode,
           components: ref.components,
           officialPercentage: ref.officialPercentage,
-        }
+        },
+        { signal: internalController.signal }
       );
-      setStoredAttendanceDetail(subject, link, responseData, enrollment, checksum);
+      if (requestGen === attendanceCacheGeneration && !internalController.signal.aborted) {
+        setStoredAttendanceDetail(subject, link, responseData, enrollment, checksum);
+      }
       return responseData;
     } finally {
-      inFlightDetailsRequests.delete(cacheKey);
+      inFlightAbortState.delete(fetchPromise);
+      if (inFlightDetailsRequests.get(cacheKey) === fetchPromise) {
+        inFlightDetailsRequests.delete(cacheKey);
+      }
     }
   })();
 
+  inFlightAbortState.set(fetchPromise, {
+    controller: internalController,
+    totalWaiters: 0,
+  });
   inFlightDetailsRequests.set(cacheKey, fetchPromise);
-  return raceWithAbort(fetchPromise, signal);
+  return awaitSharedPromise(fetchPromise);
 }

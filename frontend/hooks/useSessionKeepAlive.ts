@@ -36,31 +36,47 @@ export function markSessionFresh(): void {
   lastRefreshAttemptAt = Date.now();
 }
 
+/** Reset throttle timestamps (called on logout). */
+export function resetKeepAliveState(): void {
+  lastRefreshAttemptAt = 0;
+}
+
 export function useSessionKeepAlive(enabled: boolean) {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isMounted = useRef(true);
+  const inFlightRef = useRef(false);
 
   const refresh = useCallback(async () => {
-    if (!enabled || !isMounted.current) return;
+    if (!enabled || !isMounted.current || inFlightRef.current) return;
     if (typeof navigator !== "undefined" && navigator.onLine === false) return;
 
     const now = Date.now();
     if (now - lastRefreshAttemptAt < REFRESH_THROTTLE_MS) return;
-    lastRefreshAttemptAt = now;
+    inFlightRef.current = true;
 
     try {
-      await recoverPortalSession();
+      const ok = await recoverPortalSession();
+      if (ok) {
+        lastRefreshAttemptAt = Date.now();
+      }
     } catch (err) {
       // Zero spontaneous logouts: keep quiet on background refresh failures
       if (process.env.NODE_ENV === "development") {
         console.debug("[KeepAlive] Background refresh check:", err);
       }
+    } finally {
+      inFlightRef.current = false;
     }
   }, [enabled]);
 
-  // Periodic refresh while visible
+  // Periodic refresh while visible (declared mount tracking first so StrictMode remounts cleanly)
   useEffect(() => {
-    if (!enabled) return;
+    isMounted.current = true;
+    if (!enabled) {
+      return () => {
+        isMounted.current = false;
+      };
+    }
 
     // Fire once immediately on mount to catch stale tokens right away
     refresh();
@@ -68,6 +84,7 @@ export function useSessionKeepAlive(enabled: boolean) {
     timerRef.current = setInterval(refresh, REFRESH_INTERVAL_MS);
 
     return () => {
+      isMounted.current = false;
       if (timerRef.current) clearInterval(timerRef.current);
     };
   }, [enabled, refresh]);
@@ -96,12 +113,4 @@ export function useSessionKeepAlive(enabled: boolean) {
       window.removeEventListener("online", refresh);
     };
   }, [enabled, refresh]);
-
-  // Track unmount to avoid state updates after cleanup
-  useEffect(() => {
-    isMounted.current = true;
-    return () => {
-      isMounted.current = false;
-    };
-  }, []);
 }

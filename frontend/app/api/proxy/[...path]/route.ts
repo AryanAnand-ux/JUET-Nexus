@@ -81,10 +81,12 @@ function forwardUpstream(
   statusCode: number;
   headers: Record<string, string | string[] | undefined>;
   stream: NodeJS.ReadableStream;
+  isTimedOut: () => boolean;
 }> {
   return new Promise((resolve, reject) => {
     const url = new URL(target);
     let settled = false;
+    let timedOut = false;
 
     const req = https.request(
       {
@@ -107,6 +109,7 @@ function forwardUpstream(
           statusCode: res.statusCode ?? 502,
           headers: res.headers,
           stream: res,
+          isTimedOut: () => timedOut,
         });
       }
     );
@@ -126,6 +129,7 @@ function forwardUpstream(
     signal.addEventListener("abort", onAbort, { once: true });
 
     req.setTimeout(UPSTREAM_TIMEOUT_MS, () => {
+      timedOut = true;
       if (!settled) {
         settled = true;
         reject(Object.assign(new Error("Upstream timeout"), { code: "UPSTREAM_TIMEOUT" }));
@@ -281,6 +285,10 @@ async function handleProxy(
       };
       const onClose = () => {
         cleanup();
+        if (upstream.isTimedOut()) {
+          reject(Object.assign(new Error("Upstream timeout"), { code: "UPSTREAM_TIMEOUT" }));
+          return;
+        }
         reject(Object.assign(new Error("Premature close"), { code: "ERR_STREAM_PREMATURE_CLOSE" }));
       };
       const onAbort = () => {
