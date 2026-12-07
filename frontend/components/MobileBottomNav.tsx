@@ -70,25 +70,22 @@ export function MobileBottomNav({
     >
       <div
         role={onTabChange ? "tablist" : undefined}
-        onKeyDown={onTabChange ? (e) => handleTabListKeyDown(e, "horizontal") : undefined}
         className="grid grid-cols-4 items-center max-w-lg mx-auto"
       >
         {navItems.map((item) => {
           const isActive = isDashboardNavActive(item.id, pathname, activeTab);
 
-          const className = `flex flex-col items-center justify-center py-1.5 px-1 min-h-[48px] rounded-xl transition-colors duration-150 relative touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-card)] ${
-            isActive
+          const className = `flex flex-col items-center justify-center py-1.5 px-1 min-h-[48px] rounded-xl transition-colors duration-150 relative touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-card)] ${isActive
               ? "text-brand-600 dark:text-white font-bold"
               : "text-[var(--ink-muted)] hover:text-[var(--ink-strong)] font-medium"
-          }`;
+            }`;
 
           const content = (
             <>
               <div
                 aria-hidden="true"
-                className={`p-1 rounded-lg transition-all ${
-                  isActive ? "bg-brand-50 dark:bg-neutral-800 scale-105" : ""
-                }`}
+                className={`p-1 rounded-lg transition-all ${isActive ? "bg-brand-50 dark:bg-neutral-800 scale-105" : ""
+                  }`}
               >
                 {item.icon}
               </div>
@@ -107,6 +104,7 @@ export function MobileBottomNav({
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => onTabChange(item.id)}
+                onKeyDown={(e) => handleTabListKeyDown(e, "horizontal")}
                 className={className}
               >
                 {content}

@@ -85,7 +85,7 @@ export const ExamScheduleSection: React.FC<ExamScheduleSectionProps> = ({
               id="exam-semester-select"
               aria-label="Semester"
               value={activeSemesterId}
-              disabled={isLoading || isRefreshing}
+              disabled={isLoading}
               onChange={(e) => onSelectSemester(e.target.value)}
               className="rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-strong)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)] disabled:opacity-60 cursor-pointer"
             >
@@ -110,7 +110,7 @@ export const ExamScheduleSection: React.FC<ExamScheduleSectionProps> = ({
         <ExamFilterChips
           events={availableEvents}
           selectedEventId={selectedEventId}
-          isLoading={isLoading || isRefreshing}
+          isLoading={isLoading}
           onSelect={onSelectEvent}
         />
       )}

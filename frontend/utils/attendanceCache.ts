@@ -7,7 +7,7 @@
 
 import { postEncrypted } from "@/lib/portalClient";
 import { parseDetailLink, fetchAttendanceDetail } from "@/lib/portalAttendance";
-import { idbDeleteForEnrollment, idbSet } from "@/lib/offlineDb";
+import { idbDeleteForEnrollment, idbGet, idbSet } from "@/lib/offlineDb";
 import { registerIdbHydrationHandler } from "@/lib/featureCache";
 import { loadSession } from "@/lib/session";
 import type { AttendanceDetailsResponse, AttendanceRecord } from "@/types";
@@ -116,7 +116,7 @@ function resolveUserScope(enrollment?: string | null): string {
     .toUpperCase();
 }
 
-function getMemoryCacheKey(
+export function getMemoryCacheKey(
   subject: string,
   link: string,
   enrollment?: string | null
@@ -193,6 +193,55 @@ export function getStoredAttendanceDetail(
   } catch {
     return null;
   }
+}
+
+/**
+ * Targeted O(1) IndexedDB lookup for a single subject's attendance details when
+ * memory and localStorage miss. Preserves per-student cache isolation.
+ */
+export async function hydrateAttendanceDetailFromIdb(
+  subject: string,
+  link: string,
+  enrollment?: string | null
+): Promise<{ data: AttendanceDetailsResponse; isStale: boolean; checksum?: string; timestamp: number } | null> {
+  const syncCached = getStoredAttendanceDetail(subject, link, enrollment);
+  if (syncCached) return syncCached;
+
+  const user = resolveUserScope(enrollment);
+  const cacheKey = getMemoryCacheKey(subject, link, enrollment);
+  const gen = attendanceCacheGeneration;
+  const record = await idbGet<{
+    data?: AttendanceDetailsResponse;
+    timestamp?: number;
+    checksum?: string;
+  }>(`att_detail:${cacheKey}`);
+
+  if (!record || gen !== attendanceCacheGeneration) return null;
+  if (record.enrollment !== user) return null;
+
+  const payload = record.data;
+  if (!payload?.data || typeof payload.timestamp !== "number") return null;
+
+  const now = Date.now();
+  if (now - payload.timestamp > CLIENT_CACHE_TTL_MS) return null;
+
+  const current = detailsMemoryCache.get(cacheKey);
+  if (!current || payload.timestamp > current.timestamp) {
+    detailsMemoryCache.set(cacheKey, {
+      data: payload.data,
+      timestamp: payload.timestamp,
+      checksum: payload.checksum,
+    });
+  }
+
+  return {
+    data: payload.data,
+    isStale:
+      !isCachedOnCurrentPortalDay(payload.timestamp) &&
+      now - payload.timestamp > CLIENT_STALE_THRESHOLD_MS,
+    checksum: payload.checksum,
+    timestamp: payload.timestamp,
+  };
 }
 
 /**

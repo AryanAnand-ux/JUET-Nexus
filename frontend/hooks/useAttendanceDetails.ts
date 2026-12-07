@@ -13,10 +13,13 @@ export interface AttendanceDetailsState {
 }
 
 import {
+  getMemoryCacheKey,
   getStoredAttendanceDetail,
   fetchAttendanceDetailDirect,
+  hydrateAttendanceDetailFromIdb,
+  inFlightDetailsRequests,
 } from "@/utils/attendanceCache";
-import { hydrateFeatureCacheFromIdb } from "@/lib/featureCache";
+import { loadSession } from "@/lib/session";
 
 export function useAttendanceDetails(
   subject: string,
@@ -55,6 +58,8 @@ export function useAttendanceDetails(
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const inFlightRef = useRef<boolean>(false);
+  const requestIdRef = useRef(0);
+  const mountedRef = useRef(true);
 
   const fetchDetails = useCallback(
     async (isRetry = false) => {
@@ -68,14 +73,19 @@ export function useAttendanceDetails(
         return;
       }
 
-      // Check client cache (including IndexedDB hydration) if not retrying
+      const reqId = ++requestIdRef.current;
+      const enrollment =
+        loadSession()?.enrollment ??
+        (typeof window !== "undefined" ? localStorage.getItem("enrollment") : null);
+
+      // Check client cache (including targeted O(1) IndexedDB lookup) if not retrying
       if (!isRetry) {
-        let cached = getStoredAttendanceDetail(subject, link);
-        if (!cached && typeof window !== "undefined") {
-          const enrollment = localStorage.getItem("enrollment");
-          if (enrollment) {
-            await hydrateFeatureCacheFromIdb(enrollment);
-            cached = getStoredAttendanceDetail(subject, link, enrollment);
+        let cached = getStoredAttendanceDetail(subject, link, enrollment);
+        const cacheKey = getMemoryCacheKey(subject, link, enrollment);
+        if (!cached && !inFlightDetailsRequests.has(cacheKey)) {
+          cached = await hydrateAttendanceDetailFromIdb(subject, link, enrollment);
+          if (!mountedRef.current || reqId !== requestIdRef.current) {
+            return;
           }
         }
         if (cached) {
@@ -122,7 +132,6 @@ export function useAttendanceDetails(
       }));
 
       try {
-        const enrollment = typeof window !== "undefined" ? localStorage.getItem("enrollment") : null;
         const responseData = await fetchAttendanceDetailDirect(
           subject,
           link,
@@ -213,6 +222,7 @@ export function useAttendanceDetails(
   );
 
   useEffect(() => {
+    mountedRef.current = true;
     const handleOnline = () => {
       if (subject && link) {
         void fetchDetails(false);
@@ -220,6 +230,7 @@ export function useAttendanceDetails(
     };
     window.addEventListener("online", handleOnline);
     return () => {
+      mountedRef.current = false;
       window.removeEventListener("online", handleOnline);
       // Abort in-flight requests on unmount
       if (abortControllerRef.current) {

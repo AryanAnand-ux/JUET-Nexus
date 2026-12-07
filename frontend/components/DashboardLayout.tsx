@@ -33,9 +33,7 @@ interface SyncButtonProps {
   sidebarCollapsed?: boolean;
   onRefresh: () => void;
   isRefreshing: boolean;
-  attendanceRecords?: import("@/types").AttendanceRecord[];
-  enrollment: string;
-  enablePrefetch: boolean;
+  prefetchStatus: import("@/hooks/useAttendancePrefetch").AttendancePrefetchStatus;
 }
 
 const SyncButtonWithPrefetch: React.FC<SyncButtonProps> = ({
@@ -43,11 +41,8 @@ const SyncButtonWithPrefetch: React.FC<SyncButtonProps> = ({
   sidebarCollapsed = false,
   onRefresh,
   isRefreshing,
-  attendanceRecords,
-  enrollment,
-  enablePrefetch,
+  prefetchStatus,
 }) => {
-  const prefetchStatus = useAttendancePrefetch(attendanceRecords, enrollment, enablePrefetch);
   const isSyncing = isRefreshing || prefetchStatus.isPrefetching;
 
   const syncLabel = prefetchStatus.isPrefetching && prefetchStatus.total > 0
@@ -166,9 +161,15 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 }) => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const pathname = usePathname();
-  // Background prefetch runs 5 subjects at a time (after initial paint) so it
-  // populates IndexedDB/localStorage cache quickly over HTTP/2 & keep-alive.
-  const enablePrefetch = true;
+  // Only run background attendance detail prefetch on the active Attendance dashboard
+  // view so Exam Schedule, Subject Detail, and Grades requests stay uncontested.
+  const enablePrefetch =
+    pathname === "/dashboard" && (!activeTab || activeTab === "attendance");
+  const prefetchStatus = useAttendancePrefetch(
+    attendanceRecords,
+    enrollment,
+    enablePrefetch
+  );
   const sidebarRef = React.useRef<HTMLDivElement>(null);
   const contentRef = React.useRef<HTMLDivElement>(null);
 
@@ -188,43 +189,43 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     label: string;
     icon: React.ReactNode;
   }> = [
-    {
-      id: "attendance",
-      href: "/dashboard",
-      label: DASHBOARD_NAV_LABELS.attendance,
-      icon: (
-        <svg aria-hidden="true" className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
-      ),
-    },
-    {
-      id: "performance",
-      href: "/dashboard#performance",
-      label: DASHBOARD_NAV_LABELS.performance,
-      icon: (
-        <svg aria-hidden="true" className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-        </svg>
-      ),
-    },
-    {
-      id: "exam",
-      href: "/dashboard#exam",
-      label: DASHBOARD_NAV_LABELS.exam,
-      icon: (
-        <svg aria-hidden="true" className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-        </svg>
-      ),
-    },
-    {
-      id: "settings",
-      href: "/dashboard#settings",
-      label: DASHBOARD_NAV_LABELS.settings,
-      icon: <Settings aria-hidden="true" className="w-5 h-5 shrink-0" />,
-    },
-  ];
+      {
+        id: "attendance",
+        href: "/dashboard",
+        label: DASHBOARD_NAV_LABELS.attendance,
+        icon: (
+          <svg aria-hidden="true" className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        ),
+      },
+      {
+        id: "performance",
+        href: "/dashboard#performance",
+        label: DASHBOARD_NAV_LABELS.performance,
+        icon: (
+          <svg aria-hidden="true" className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+        ),
+      },
+      {
+        id: "exam",
+        href: "/dashboard#exam",
+        label: DASHBOARD_NAV_LABELS.exam,
+        icon: (
+          <svg aria-hidden="true" className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        ),
+      },
+      {
+        id: "settings",
+        href: "/dashboard#settings",
+        label: DASHBOARD_NAV_LABELS.settings,
+        icon: <Settings aria-hidden="true" className="w-5 h-5 shrink-0" />,
+      },
+    ];
 
   return (
     <div className="flex h-screen bg-[var(--surface-page)] font-nunito overflow-hidden transition-colors duration-200">
@@ -290,47 +291,47 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           <div
             role={onTabChange ? "tablist" : undefined}
             aria-orientation={onTabChange ? "vertical" : undefined}
-            onKeyDown={onTabChange ? (e) => handleTabListKeyDown(e, "vertical") : undefined}
             className="space-y-1.5"
           >
-          {navItems.map((item) => {
-            const isActive = isDashboardNavActive(item.id, pathname, activeTab);
-            const cls = clsx(
-              "w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium tracking-wide transition-all text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-card)]",
-              isActive
-                ? "bg-midnight dark:bg-neutral-800 text-white shadow-sm"
-                : "text-[var(--ink-muted)] hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-[var(--ink-strong)]",
-              sidebarCollapsed && "justify-center"
-            );
-            if (onTabChange) {
+            {navItems.map((item) => {
+              const isActive = isDashboardNavActive(item.id, pathname, activeTab);
+              const cls = clsx(
+                "w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium tracking-wide transition-all text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-card)]",
+                isActive
+                  ? "bg-midnight dark:bg-neutral-800 text-white shadow-sm"
+                  : "text-[var(--ink-muted)] hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-[var(--ink-strong)]",
+                sidebarCollapsed && "justify-center"
+              );
+              if (onTabChange) {
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => onTabChange(item.id)}
+                    onKeyDown={(e) => handleTabListKeyDown(e, "vertical")}
+                    className={cls}
+                    title={sidebarCollapsed ? item.label : undefined}
+                  >
+                    {item.icon}
+                    {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                  </button>
+                );
+              }
               return (
-                <button
+                <Link
                   key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => onTabChange(item.id)}
+                  href={item.href}
+                  aria-current={isActive ? "page" : undefined}
                   className={cls}
                   title={sidebarCollapsed ? item.label : undefined}
                 >
                   {item.icon}
                   {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                </button>
+                </Link>
               );
-            }
-            return (
-              <Link
-                key={item.id}
-                href={item.href}
-                aria-current={isActive ? "page" : undefined}
-                className={cls}
-                title={sidebarCollapsed ? item.label : undefined}
-              >
-                {item.icon}
-                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-              </Link>
-            );
-          })}
+            })}
           </div>
         </nav>
 
@@ -342,9 +343,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               sidebarCollapsed={sidebarCollapsed}
               onRefresh={onRefresh}
               isRefreshing={isRefreshing}
-              attendanceRecords={attendanceRecords}
-              enrollment={enrollment}
-              enablePrefetch={enablePrefetch}
+              prefetchStatus={prefetchStatus}
             />
           )}
           <button
@@ -389,9 +388,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 variant="mobile"
                 onRefresh={onRefresh}
                 isRefreshing={isRefreshing}
-                attendanceRecords={attendanceRecords}
-                enrollment={enrollment}
-                enablePrefetch={false}
+                prefetchStatus={prefetchStatus}
               />
             )}
           </div>

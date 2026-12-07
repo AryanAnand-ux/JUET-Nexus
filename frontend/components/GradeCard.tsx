@@ -92,7 +92,6 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
       <div
         role="tablist"
         aria-label="Semesters"
-        onKeyDown={(e) => handleTabListKeyDown(e, "horizontal")}
         className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none"
       >
         {grades.map((sem, idx) => (
@@ -105,11 +104,11 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
               setSelectedSemesterIndex(idx);
               setSearchTerm("");
             }}
-            className={`min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold transition-all shrink-0 border ${
-              selectedSemesterIndex === idx
+            onKeyDown={(e) => handleTabListKeyDown(e, "horizontal")}
+            className={`min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold transition-all shrink-0 border ${selectedSemesterIndex === idx
                 ? "bg-midnight dark:bg-brand-600 text-white border-midnight dark:border-brand-600 shadow-card"
                 : "bg-[var(--surface-card)] text-[var(--ink-muted)] border-[var(--line-subtle)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-strong)]"
-            }`}
+              }`}
           >
             {sem.semester.startsWith("Semester") ? sem.semester : `Semester ${sem.semester}`}
           </button>

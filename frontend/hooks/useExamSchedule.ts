@@ -10,11 +10,11 @@ import { loadSession } from "@/lib/session";
 import { isAuthError, toUiError } from "@/lib/errors";
 import {
   getCached,
-  hydrateFeatureCacheFromIdb,
+  hydrateCacheKeyFromIdb,
   sessionCacheKey,
   setCached,
 } from "@/lib/featureCache";
-import type { ExamScheduleResponse, ExamSemester } from "@/types";
+import type { ExamEvent, ExamScheduleResponse, ExamSemester } from "@/types";
 
 export interface ExamScheduleState {
   data: ExamScheduleResponse | null;
@@ -44,8 +44,99 @@ const cachedSemestersByEnrollment = new Map<
 >();
 const metadataByRegistration = new Map<string, ExamMetadataCache>();
 const inFlightExamPromises = new Map<string, Promise<ExamScheduleResponse>>();
+let examCacheGeneration = 0;
+
+interface PersistedExamMetadata {
+  semesters?: { list: ExamSemester[]; ts: number };
+  eventsByReg?: Record<
+    string,
+    { semester: string; availableEvents: ExamEvent[]; ts: number }
+  >;
+}
+
+function examMetaCacheKey(enrollment: string): string {
+  return sessionCacheKey("exam_meta", enrollment);
+}
+
+function seedMetadataFromSchedule(
+  enrollmentKey: string,
+  schedule: ExamScheduleResponse | undefined,
+  ts: number
+): void {
+  if (!schedule) return;
+  if (
+    Array.isArray(schedule.availableSemesters) &&
+    schedule.availableSemesters.length > 0 &&
+    !cachedSemestersByEnrollment.has(enrollmentKey)
+  ) {
+    cachedSemestersByEnrollment.set(enrollmentKey, {
+      semesters: schedule.availableSemesters,
+      ts,
+    });
+  }
+  if (
+    schedule.registrationid &&
+    Array.isArray(schedule.availableEvents) &&
+    schedule.availableEvents.length > 0
+  ) {
+    const metaKey = `${enrollmentKey}:${schedule.registrationid}`;
+    if (!metadataByRegistration.has(metaKey)) {
+      metadataByRegistration.set(metaKey, {
+        registrationid: schedule.registrationid,
+        semester: schedule.semester,
+        availableEvents: schedule.availableEvents,
+        ts,
+      });
+    }
+  }
+}
+
+function loadPersistedExamMeta(enrollmentKey: string): void {
+  const cached = getCached<PersistedExamMetadata>(examMetaCacheKey(enrollmentKey));
+  if (!cached?.data) return;
+  const meta = cached.data;
+  if (meta.semesters?.list?.length && !cachedSemestersByEnrollment.has(enrollmentKey)) {
+    cachedSemestersByEnrollment.set(enrollmentKey, {
+      semesters: meta.semesters.list,
+      ts: meta.semesters.ts,
+    });
+  }
+  if (meta.eventsByReg) {
+    for (const [regId, ev] of Object.entries(meta.eventsByReg)) {
+      const metaKey = `${enrollmentKey}:${regId}`;
+      if (!metadataByRegistration.has(metaKey) && ev.availableEvents?.length) {
+        metadataByRegistration.set(metaKey, {
+          registrationid: regId,
+          semester: ev.semester,
+          availableEvents: ev.availableEvents,
+          ts: ev.ts,
+        });
+      }
+    }
+  }
+}
+
+function persistExamMeta(enrollmentKey: string): void {
+  const semesters = cachedSemestersByEnrollment.get(enrollmentKey);
+  const eventsByReg: NonNullable<PersistedExamMetadata["eventsByReg"]> = {};
+  const prefix = `${enrollmentKey}:`;
+  for (const [k, v] of metadataByRegistration.entries()) {
+    if (k.startsWith(prefix) && v.availableEvents.length > 0) {
+      eventsByReg[k.slice(prefix.length)] = {
+        semester: v.semester,
+        availableEvents: v.availableEvents,
+        ts: v.ts ?? Date.now(),
+      };
+    }
+  }
+  setCached<PersistedExamMetadata>(examMetaCacheKey(enrollmentKey), {
+    semesters: semesters ? { list: semesters.semesters, ts: semesters.ts } : undefined,
+    eventsByReg,
+  });
+}
 
 export function clearExamCache(enrollment?: string | null): void {
+  examCacheGeneration += 1;
   const target = enrollment?.trim().toUpperCase();
   if (target) {
     cachedSemestersByEnrollment.delete(target);
@@ -126,19 +217,18 @@ export function useExamSchedule(enabled = true) {
     eventId: selection.eventId,
   });
   const requestIdRef = useRef(0);
-  const abortControllerRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
+  const isExplicitSelectionRef = useRef(false);
 
   const fetchSchedule = useCallback(
     async (force = false) => {
       if (!enabled) return;
       const reqId = ++requestIdRef.current;
-      abortControllerRef.current?.abort();
-      const controller = new AbortController();
-      abortControllerRef.current = controller;
+      const reqGen = examCacheGeneration;
 
       const session = loadSession();
       if (!session?.token || !session?.instituteid) {
-        if (reqId !== requestIdRef.current || controller.signal.aborted) return;
+        if (reqId !== requestIdRef.current || !mountedRef.current) return;
         setState((prev) => ({
           ...prev,
           error: {
@@ -151,26 +241,46 @@ export function useExamSchedule(enabled = true) {
         return;
       }
 
+      const enrollmentKey = session.enrollment.trim().toUpperCase();
       const registrationId =
         selection.registrationId ?? resolvedRef.current.registrationId ?? undefined;
       const eventId = selection.eventId ?? resolvedRef.current.eventId ?? undefined;
 
       const key = examCacheKey(session.enrollment, registrationId, eventId);
-      const flightKey = force ? `${key}:force` : key;
+      const legacyKey = legacyExamCacheKey(session.enrollment, eventId);
       let entry = force
         ? null
         : getCached<ExamScheduleResponse>(key) ??
-          getCached<ExamScheduleResponse>(
-            legacyExamCacheKey(session.enrollment, eventId)
-          );
+          getCached<ExamScheduleResponse>(legacyKey);
 
       if (!force && !entry) {
-        await hydrateFeatureCacheFromIdb(session.enrollment);
-        entry =
-          getCached<ExamScheduleResponse>(key) ??
-          getCached<ExamScheduleResponse>(
-            legacyExamCacheKey(session.enrollment, eventId)
-          );
+        const [curIdb, legIdb] = await Promise.all([
+          hydrateCacheKeyFromIdb<ExamScheduleResponse>(key, enrollmentKey),
+          hydrateCacheKeyFromIdb<ExamScheduleResponse>(legacyKey, enrollmentKey),
+          hydrateCacheKeyFromIdb<PersistedExamMetadata>(
+            examMetaCacheKey(enrollmentKey),
+            enrollmentKey
+          ),
+        ]);
+        entry = curIdb ?? legIdb;
+      } else if (!force && !getCached<PersistedExamMetadata>(examMetaCacheKey(enrollmentKey))) {
+        await hydrateCacheKeyFromIdb<PersistedExamMetadata>(
+          examMetaCacheKey(enrollmentKey),
+          enrollmentKey
+        );
+        if (reqId !== requestIdRef.current || !mountedRef.current || reqGen !== examCacheGeneration) {
+          return;
+        }
+      }
+
+      if (reqId !== requestIdRef.current || !mountedRef.current || reqGen !== examCacheGeneration) {
+        return;
+      }
+
+      // Seed semester/event metadata from persisted exam metadata or cached entry
+      loadPersistedExamMeta(enrollmentKey);
+      if (entry?.data) {
+        seedMetadataFromSchedule(enrollmentKey, entry.data, entry.ts);
       }
 
       if (!force && entry && Date.now() - entry.ts < EXAM_CACHE_TTL_MS) {
@@ -201,6 +311,12 @@ export function useExamSchedule(enabled = true) {
         return;
       }
 
+      const effectiveRegId = registrationId ?? entry?.data?.registrationid ?? undefined;
+      const effectiveEventId = eventId ?? entry?.data?.exameventid ?? undefined;
+      const flightKey = force
+        ? `${examCacheKey(session.enrollment, effectiveRegId, effectiveEventId)}:force`
+        : examCacheKey(session.enrollment, effectiveRegId, effectiveEventId);
+
       try {
         setState((prev) => ({
           ...prev,
@@ -211,10 +327,11 @@ export function useExamSchedule(enabled = true) {
           error: null,
         }));
 
-        let promise = !force ? inFlightExamPromises.get(flightKey) : undefined;
+        let promise = !force
+          ? inFlightExamPromises.get(flightKey) ?? inFlightExamPromises.get(key)
+          : undefined;
         if (!promise) {
-          const enrollmentKey = session.enrollment.trim().toUpperCase();
-          const metaKey = registrationId ? `${enrollmentKey}:${registrationId}` : null;
+          const metaKey = effectiveRegId ? `${enrollmentKey}:${effectiveRegId}` : null;
           const metadata = metaKey ? metadataByRegistration.get(metaKey) : undefined;
           const freshMetadata =
             metadata && isFresh(metadata.ts ?? 0) ? metadata : undefined;
@@ -223,68 +340,74 @@ export function useExamSchedule(enabled = true) {
             semEntry && isFresh(semEntry.ts) ? semEntry.semesters : undefined;
 
           let nextPromise!: Promise<ExamScheduleResponse>;
-          const evictOnAbort = () => {
-            if (inFlightExamPromises.get(flightKey) === nextPromise) {
-              inFlightExamPromises.delete(flightKey);
-            }
-          };
-          controller.signal.addEventListener("abort", evictOnAbort, { once: true });
-
           nextPromise = fetchExamSchedule(
-            { postEncrypted: (path, payload) => postEncrypted(path, payload, { signal: controller.signal }) },
+            { postEncrypted: (path, payload, opts) => postEncrypted(path, payload, opts) },
             session,
             {
-              registrationid: registrationId,
-              exameventid: eventId,
+              registrationid: effectiveRegId,
+              exameventid: effectiveEventId,
               cachedSemesters: freshSemesters,
               cachedMetadata: freshMetadata,
               force,
               onSemestersResolved: (semesters) => {
+                if (reqGen !== examCacheGeneration) return;
                 cachedSemestersByEnrollment.set(enrollmentKey, {
                   semesters,
                   ts: Date.now(),
                 });
+                persistExamMeta(enrollmentKey);
               },
               onMetadataResolved: (meta) => {
+                if (reqGen !== examCacheGeneration) return;
                 metadataByRegistration.set(`${enrollmentKey}:${meta.registrationid}`, {
                   ...meta,
                   ts: Date.now(),
                 });
+                persistExamMeta(enrollmentKey);
               },
             }
-          ).finally(() => {
-            controller.signal.removeEventListener("abort", evictOnAbort);
-            if (inFlightExamPromises.get(flightKey) === nextPromise) {
-              inFlightExamPromises.delete(flightKey);
-            }
-          });
+          )
+            .then((responseData) => {
+              if (reqGen === examCacheGeneration) {
+                setCached(key, responseData);
+                if (!isExplicitSelectionRef.current) {
+                  setCached(examCacheKey(session.enrollment), responseData);
+                }
+                if (responseData.registrationid && responseData.exameventid) {
+                  setCached(
+                    examCacheKey(
+                      session.enrollment,
+                      responseData.registrationid,
+                      responseData.exameventid
+                    ),
+                    responseData
+                  );
+                }
+              }
+              return responseData;
+            })
+            .finally(() => {
+              if (inFlightExamPromises.get(flightKey) === nextPromise) {
+                inFlightExamPromises.delete(flightKey);
+              }
+            });
 
           promise = nextPromise;
           inFlightExamPromises.set(flightKey, nextPromise);
         }
 
         const responseData = await promise;
-        if (reqId !== requestIdRef.current || controller.signal.aborted) {
+        if (
+          reqId !== requestIdRef.current ||
+          !mountedRef.current ||
+          reqGen !== examCacheGeneration
+        ) {
           return;
         }
         resolvedRef.current = {
           registrationId: responseData.registrationid ?? null,
           eventId: responseData.exameventid ?? null,
         };
-        setCached(key, responseData);
-        if (!selection.registrationId && !selection.eventId) {
-          setCached(examCacheKey(session.enrollment), responseData);
-        }
-        if (responseData.registrationid && responseData.exameventid) {
-          setCached(
-            examCacheKey(
-              session.enrollment,
-              responseData.registrationid,
-              responseData.exameventid
-            ),
-            responseData
-          );
-        }
 
         setState({
           data: responseData,
@@ -294,7 +417,11 @@ export function useExamSchedule(enabled = true) {
           error: null,
         });
       } catch (error: unknown) {
-        if (reqId !== requestIdRef.current || controller.signal.aborted) {
+        if (
+          reqId !== requestIdRef.current ||
+          !mountedRef.current ||
+          reqGen !== examCacheGeneration
+        ) {
           return;
         }
         const isOffline =
@@ -336,9 +463,10 @@ export function useExamSchedule(enabled = true) {
   );
 
   useEffect(() => {
+    mountedRef.current = true;
     void fetchSchedule(false);
     return () => {
-      abortControllerRef.current?.abort();
+      mountedRef.current = false;
     };
   }, [fetchSchedule]);
 
@@ -362,6 +490,7 @@ export function useExamSchedule(enabled = true) {
 
     if (!semesterChanged && nextEventId === resolvedRef.current.eventId) return;
 
+    isExplicitSelectionRef.current = true;
     resolvedRef.current = {
       registrationId: next.semesterId,
       eventId: nextEventId,

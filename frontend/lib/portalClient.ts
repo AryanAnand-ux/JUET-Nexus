@@ -20,7 +20,6 @@ import {
 import {
   loadSession,
   saveSession,
-  clearSession,
   loadCredentials,
   clearCredentials,
   type JuetSession,
@@ -356,12 +355,12 @@ async function authenticateWebToken(
   const tokendate =
     String(
       regdata.tokendate ||
-        regdata.TokenDate ||
-        regdata.tokenDate ||
-        regdata.token_date ||
-        regdata.issuedate ||
-        regdata.issuedAt ||
-        ""
+      regdata.TokenDate ||
+      regdata.tokenDate ||
+      regdata.token_date ||
+      regdata.issuedate ||
+      regdata.issuedAt ||
+      ""
     ) || undefined;
 
   const session: JuetSession = {
