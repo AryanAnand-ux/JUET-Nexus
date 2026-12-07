@@ -7,7 +7,7 @@
   "scope": "/",
   "display": "standalone",
   "background_color": "#0F0F10",
-  "theme_color": "#6246C7",
+  "theme_color": "#0F0F10",
   "categories": ["education", "utilities"],
   "shortcuts": [
     {
