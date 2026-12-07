@@ -69,9 +69,9 @@ export default function SettingsPage() {
       lastSyncedAt={cachedAt}
     >
       <div className="mx-auto w-full max-w-lg">
-        <h2 className="mb-6 text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
+        <h1 className="mb-6 text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
           Settings
-        </h2>
+        </h1>
         <SettingsPanel
           studentName={data?.student.name || session?.name}
           enrollment={data?.student.enrollment || activeEnrollment}

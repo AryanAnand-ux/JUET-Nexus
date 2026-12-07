@@ -71,11 +71,11 @@ export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
 
   return (
     <div className="font-sans">
-      <h3 className="mb-4 border-b border-[var(--line-subtle)] pb-3 text-lg font-bold text-[var(--ink-strong)]">
+      <h2 className="mb-4 border-b border-[var(--line-subtle)] pb-3 text-lg font-bold text-[var(--ink-strong)]">
         <span className="font-editorial-italic text-2xl text-[var(--ink-strong)] font-normal">
           Attendance
         </span>
-      </h3>
+      </h2>
       {attendanceRecords.length === 0 ? (
         <div className="text-center py-12">
           <p className="text-sm text-[var(--ink-muted)]">
@@ -158,7 +158,7 @@ export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
                   <div className="grid grid-cols-[72px_1fr] md:grid-cols-[96px_1fr] gap-x-3 gap-y-3 md:gap-x-6 md:gap-y-3 items-center">
                     {/* Circular Progress Indicator */}
                     <div className="relative w-[72px] h-[72px] md:w-24 md:h-24 flex items-center justify-center shrink-0 bg-[var(--surface-subtle)] border border-[var(--line-subtle)] rounded-full">
-                      <svg viewBox="0 0 96 96" className="transform -rotate-90 w-[72px] h-[72px] md:w-24 md:h-24">
+                      <svg aria-hidden="true" viewBox="0 0 96 96" className="transform -rotate-90 w-[72px] h-[72px] md:w-24 md:h-24">
                         <circle
                           cx="48"
                           cy="48"
@@ -192,9 +192,9 @@ export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
                     <div className="min-w-0 flex flex-col justify-center">
                       {/* Title & Loading Spinner */}
                       <div className="flex items-center justify-between gap-2 md:gap-4 mb-1.5 md:mb-2">
-                        <h4 className="text-sm md:text-base font-semibold text-[var(--ink-strong)] leading-snug break-words flex-1 min-w-0">
+                        <h3 className="text-sm md:text-base font-semibold text-[var(--ink-strong)] leading-snug break-words flex-1 min-w-0">
                           {record.subject}
-                        </h4>
+                        </h3>
                         {(navigatingSubject === record.subject ||
                           isRefreshing ||
                           pendingPrefetchSubjects.has(record.subject)) && (
@@ -211,7 +211,7 @@ export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
                                   : "p-1 md:p-1.5"
                               }`}
                             >
-                              <Loader2 className="w-2.5 h-2.5 md:w-3 md:h-3 animate-spin" />
+                              <Loader2 aria-hidden="true" className="w-2.5 h-2.5 md:w-3 md:h-3 animate-spin" />
                               {navigatingSubject === record.subject && <span>Opening...</span>}
                             </span>
                           </div>

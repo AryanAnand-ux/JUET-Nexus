@@ -194,9 +194,9 @@ export const ExamSchedule: React.FC<ExamScheduleProps> = ({
       {/* Exam Items Grid */}
       {scheduledCount === 0 ? (
         <div className="rounded-3xl border border-dashed border-[var(--line-subtle)] bg-[var(--surface-card)] p-8 text-center sm:p-12">
-          <h3 className="text-lg font-bold text-[var(--ink-strong)]">
+          <h2 className="text-lg font-bold text-[var(--ink-strong)]">
             {hasNoExamTypes ? "No Examination Types Available" : "No Exams Scheduled"}
-          </h3>
+          </h2>
           <p className="mt-2 text-sm text-[var(--ink-muted)] max-w-sm mx-auto">
             {hasNoExamTypes
               ? "CampusLynx has not published any exam types for this semester yet."
@@ -215,7 +215,7 @@ export const ExamSchedule: React.FC<ExamScheduleProps> = ({
                   {/* Top tags row */}
                   <div className="flex items-center justify-between gap-2 mb-3">
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--surface-subtle)] text-[var(--ink-muted)] border border-[var(--line-subtle)]">
-                      <BookOpen className="w-3 h-3" />
+                      <BookOpen aria-hidden="true" className="w-3 h-3" />
                       Paper {paperNum}
                     </span>
 
@@ -229,9 +229,9 @@ export const ExamSchedule: React.FC<ExamScheduleProps> = ({
                   </div>
 
                   {/* Subject Name */}
-                  <h4 className="text-base font-semibold text-[var(--ink-strong)] break-words leading-snug transition-colors">
+                  <h2 className="text-base font-semibold text-[var(--ink-strong)] break-words leading-snug transition-colors">
                     {cleanedSubject}
-                  </h4>
+                  </h2>
 
                   {/* Date & Time */}
                   <div className="mt-3.5 space-y-2 text-xs text-[var(--ink-muted)]">
@@ -240,7 +240,7 @@ export const ExamSchedule: React.FC<ExamScheduleProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <Clock className="w-4 h-4 text-brand-600 shrink-0" />
+                      <Clock aria-hidden="true" className="w-4 h-4 text-brand-600 shrink-0" />
                       <span>{timeStr || "Timing to be announced"}</span>
                     </div>
                   </div>
@@ -249,12 +249,12 @@ export const ExamSchedule: React.FC<ExamScheduleProps> = ({
                 {/* Venue & Seat Footer */}
                 <div className="mt-5 pt-3.5 border-t border-[var(--line-subtle)] flex items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)] sm:text-xs">
                   <div className="flex min-w-0 items-center gap-1.5 font-semibold text-[var(--ink-strong)]">
-                    <MapPin className="w-3.5 h-3.5 shrink-0 text-rose-500" />
+                    <MapPin aria-hidden="true" className="w-3.5 h-3.5 shrink-0 text-rose-500" />
                     <span className="truncate">Room: {roomLabel || "TBA"}</span>
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1.5 font-semibold text-[var(--ink-strong)]">
-                    <Hash className="w-3.5 h-3.5 text-amber-500" />
+                    <Hash aria-hidden="true" className="w-3.5 h-3.5 text-amber-500" />
                     <span>Seat: {item.seatno || "TBA"}</span>
                   </div>
                 </div>

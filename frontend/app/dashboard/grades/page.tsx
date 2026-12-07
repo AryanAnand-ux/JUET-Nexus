@@ -72,13 +72,13 @@ export default function GradesPage() {
             href="/dashboard"
             className="inline-flex items-center gap-2 text-xs font-semibold text-brand-600 dark:text-brand-100 hover:text-brand-700 transition-colors w-fit mb-2"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft aria-hidden="true" className="w-4 h-4" />
             <span>Back to Dashboard</span>
           </Link>
-          <h2 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)] flex items-center gap-2.5">
+          <h1 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)] flex items-center gap-2.5">
             Gradebook
-            <Award className="w-5 h-5 text-brand-600" />
-          </h2>
+            <Award aria-hidden="true" className="w-5 h-5 text-brand-600" />
+          </h1>
         </div>
 
         {error && (
@@ -95,10 +95,10 @@ export default function GradesPage() {
           <GradeCard grades={gradesData} />
         ) : (
           <div className="rounded-3xl border border-dashed border-[var(--line-subtle)] bg-[var(--surface-card)] p-12 text-center">
-            <Award className="w-12 h-12 text-[var(--ink-muted)] opacity-50 mx-auto mb-3" />
-            <h3 className="text-base font-bold text-[var(--ink-strong)]">
+            <Award aria-hidden="true" className="w-12 h-12 text-[var(--ink-muted)] opacity-50 mx-auto mb-3" />
+            <h2 className="text-base font-bold text-[var(--ink-strong)]">
               No Grade Data Found
-            </h3>
+            </h2>
             <p className="text-xs text-[var(--ink-muted)] mt-1">
               Could not retrieve grade records for this student.
             </p>

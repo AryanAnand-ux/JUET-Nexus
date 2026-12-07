@@ -95,10 +95,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => removeToast(t.id)}
-                className="text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 p-1 rounded-lg transition-colors cursor-pointer shrink-0 ml-1"
+                className="min-w-[44px] min-h-[44px] -mr-1.5 flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink-strong)] rounded-lg transition-colors cursor-pointer shrink-0 ml-1"
                 aria-label="Dismiss notification"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           );

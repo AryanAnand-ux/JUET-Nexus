@@ -11,6 +11,7 @@ import {
   isDashboardNavActive,
   type DashboardTabId,
 } from "./MobileBottomNav";
+import { handleTabListKeyDown } from "@/hooks/useDialogFocusTrap";
 import { PwaInstallBanner } from "./PwaInstallBanner";
 import { useAttendancePrefetch } from "@/hooks/useAttendancePrefetch";
 import { getCached, sessionCacheKey } from "@/lib/featureCache";
@@ -64,9 +65,10 @@ const SyncButtonWithPrefetch: React.FC<SyncButtonProps> = ({
         aria-busy={isSyncing}
         aria-label={syncLabel}
         title={syncLabel}
-        className="p-1.5 rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-subtle)] text-[var(--ink-strong)] hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors active:scale-95 disabled:opacity-50 touch-manipulation cursor-pointer"
+        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-subtle)] text-[var(--ink-strong)] hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors active:scale-95 disabled:opacity-50 touch-manipulation cursor-pointer"
       >
         <RefreshCw
+          aria-hidden="true"
           className={clsx(
             "w-4 h-4 transition-transform duration-500 text-[var(--ink-strong)]",
             isSyncing && "animate-spin"
@@ -191,7 +193,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       href: "/dashboard",
       label: DASHBOARD_NAV_LABELS.attendance,
       icon: (
-        <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg aria-hidden="true" className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
       ),
@@ -201,7 +203,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       href: "/dashboard#performance",
       label: DASHBOARD_NAV_LABELS.performance,
       icon: (
-        <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg aria-hidden="true" className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
         </svg>
       ),
@@ -211,7 +213,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       href: "/dashboard#exam",
       label: DASHBOARD_NAV_LABELS.exam,
       icon: (
-        <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg aria-hidden="true" className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
         </svg>
       ),
@@ -220,7 +222,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       id: "settings",
       href: "/dashboard#settings",
       label: DASHBOARD_NAV_LABELS.settings,
-      icon: <Settings className="w-5 h-5 shrink-0" />,
+      icon: <Settings aria-hidden="true" className="w-5 h-5 shrink-0" />,
     },
   ];
 
@@ -244,9 +246,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {!sidebarCollapsed ? (
             <div className="flex items-center gap-3 min-w-0">
               <img src="/icon-192x192.png" alt="" className="h-9 w-9 rounded-xl shrink-0" />
-              <h2 className="font-nunito text-xl font-extrabold tracking-tight text-[var(--ink-strong)] truncate">
+              <span className="font-nunito text-xl font-extrabold tracking-tight text-[var(--ink-strong)] truncate">
                 JUET <span className="text-accent-primary">Nexus</span>
-              </h2>
+              </span>
             </div>
           ) : (
             <img src="/icon-192x192.png" alt="JUET Nexus" className="h-10 w-10 rounded-xl" />
@@ -284,11 +286,17 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </div>
 
         {/* Navigation Items */}
-        <nav className="flex-1 p-4 space-y-1.5 overflow-y-auto" aria-label="Dashboard sections">
+        <nav className="flex-1 p-4 overflow-y-auto" aria-label="Dashboard sections">
+          <div
+            role={onTabChange ? "tablist" : undefined}
+            aria-orientation={onTabChange ? "vertical" : undefined}
+            onKeyDown={onTabChange ? (e) => handleTabListKeyDown(e, "vertical") : undefined}
+            className="space-y-1.5"
+          >
           {navItems.map((item) => {
             const isActive = isDashboardNavActive(item.id, pathname, activeTab);
             const cls = clsx(
-              "w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium tracking-wide transition-all text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-card)]",
+              "w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium tracking-wide transition-all text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-card)]",
               isActive
                 ? "bg-midnight dark:bg-neutral-800 text-white shadow-sm"
                 : "text-[var(--ink-muted)] hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-[var(--ink-strong)]",
@@ -299,8 +307,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 <button
                   key={item.id}
                   type="button"
+                  role="tab"
+                  aria-selected={isActive}
                   onClick={() => onTabChange(item.id)}
-                  aria-current={isActive ? "page" : undefined}
                   className={cls}
                   title={sidebarCollapsed ? item.label : undefined}
                 >
@@ -322,6 +331,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               </Link>
             );
           })}
+          </div>
         </nav>
 
         {/* Footer: Refresh + explicit collapse toggle (Desktop/Tablet sidebar) */}
@@ -340,11 +350,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           <button
             type="button"
             onClick={() => setSidebarCollapsed((prev) => !prev)}
-            className="w-full flex items-center justify-center py-2 px-3 rounded-xl text-[var(--ink-muted)] hover:text-[var(--ink-strong)] hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+            className="w-full min-h-[44px] flex items-center justify-center py-2 px-3 rounded-xl text-[var(--ink-muted)] hover:text-[var(--ink-strong)] hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
             title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
             <svg
+              aria-hidden="true"
               className={clsx("w-5 h-5 transition-transform duration-300", sidebarCollapsed && "rotate-180")}
               fill="none"
               stroke="currentColor"

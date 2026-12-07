@@ -8,6 +8,7 @@ import {
   XCircle,
   Search,
 } from "lucide-react";
+import { handleTabListKeyDown } from "@/hooks/useDialogFocusTrap";
 
 interface GradeCardProps {
   grades: GradeCardResponse[];
@@ -74,10 +75,10 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
   if (!grades || grades.length === 0 || !currentSemester) {
     return (
       <div className="rounded-3xl border border-dashed border-[var(--line-subtle)] bg-[var(--surface-card)] p-12 text-center">
-        <Award className="w-12 h-12 text-[var(--ink-muted)] mx-auto mb-3" />
-        <h3 className="text-base font-bold text-[var(--ink-strong)]">
+        <Award aria-hidden="true" className="w-12 h-12 text-[var(--ink-muted)] mx-auto mb-3" />
+        <h2 className="text-base font-bold text-[var(--ink-strong)]">
           No Grade Card Records Available
-        </h3>
+        </h2>
         <p className="text-xs text-[var(--ink-muted)] mt-1 max-w-sm mx-auto">
           Grade card results have not yet been published by the examination branch.
         </p>
@@ -88,15 +89,23 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
   return (
     <div className="space-y-6">
       {/* Semester Tab Switcher */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+      <div
+        role="tablist"
+        aria-label="Semesters"
+        onKeyDown={(e) => handleTabListKeyDown(e, "horizontal")}
+        className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none"
+      >
         {grades.map((sem, idx) => (
           <button
             key={`${sem.semester}-${idx}`}
+            type="button"
+            role="tab"
+            aria-selected={selectedSemesterIndex === idx}
             onClick={() => {
               setSelectedSemesterIndex(idx);
               setSearchTerm("");
             }}
-            className={`px-4 py-2 rounded-2xl text-xs font-semibold transition-all shrink-0 border ${
+            className={`min-h-[44px] px-4 py-2 rounded-2xl text-xs font-semibold transition-all shrink-0 border ${
               selectedSemesterIndex === idx
                 ? "bg-midnight dark:bg-brand-600 text-white border-midnight dark:border-brand-600 shadow-card"
                 : "bg-[var(--surface-card)] text-[var(--ink-muted)] border-[var(--line-subtle)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-strong)]"
@@ -156,9 +165,14 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
       {subjects.length > 0 && (
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--ink-muted)]" />
+            <label htmlFor="gradebook-search" className="sr-only">
+              Search course or code
+            </label>
+            <Search aria-hidden="true" className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--ink-muted)]" />
             <input
+              id="gradebook-search"
               type="text"
+              aria-label="Search course or code"
               placeholder="Search course or code..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -247,10 +261,10 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
               <div key={`${sub.subjectcode}-${idx}`} className="p-4 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <h4 className="font-semibold text-[var(--ink-strong)] text-sm">
+                    <h3 className="font-semibold text-[var(--ink-strong)] text-sm">
                       {sub.subjectdesc || "Untitled Course"}
-                    </h4>
-                    <p className="text-xs font-mono text-gray-400 dark:text-slate-500 mt-0.5">
+                    </h3>
+                    <p className="text-xs font-mono text-[var(--ink-muted)] mt-0.5">
                       {sub.subjectcode}
                     </p>
                   </div>

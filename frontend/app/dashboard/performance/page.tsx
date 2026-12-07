@@ -86,9 +86,9 @@ export default function PerformancePage() {
             <ArrowLeft className="w-3.5 h-3.5" /> Back to Attendance
           </Link>
         </div>
-        <h2 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
+        <h1 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
           Academic Performance
-        </h2>
+        </h1>
       </div>
 
       {error && (

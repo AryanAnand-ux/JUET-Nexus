@@ -20,6 +20,7 @@ export interface ExamScheduleSectionProps {
   onRetry: () => void;
   onLogin?: () => void;
   backLink?: React.ReactNode;
+  headingAs?: "h1" | "h2";
 }
 
 const ExamLoadingSkeleton: React.FC = () => (
@@ -55,7 +56,9 @@ export const ExamScheduleSection: React.FC<ExamScheduleSectionProps> = ({
   onRetry,
   onLogin,
   backLink,
+  headingAs = "h1",
 }) => {
+  const HeadingTag = headingAs;
   const availableSemesters = examData?.availableSemesters ?? [];
   const availableEvents = examData?.availableEvents ?? [];
   const activeSemesterId = selectedSemesterId || examData?.registrationid || "";
@@ -65,9 +68,9 @@ export const ExamScheduleSection: React.FC<ExamScheduleSectionProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           {backLink}
-          <h2 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
+          <HeadingTag className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
             Exam Schedule
-          </h2>
+          </HeadingTag>
         </div>
 
         {availableSemesters.length > 1 ? (
@@ -118,9 +121,9 @@ export const ExamScheduleSection: React.FC<ExamScheduleSectionProps> = ({
         <ExamSchedule schedule={examData} courseMap={courseMap} />
       ) : (
         <div className="rounded-3xl border border-dashed border-[var(--line-subtle)] bg-[var(--surface-card)] p-8 text-center sm:p-12">
-          <h3 className="text-base font-bold text-[var(--ink-strong)]">
+          <h2 className="text-base font-bold text-[var(--ink-strong)]">
             No Exam Data Found
-          </h3>
+          </h2>
           <p className="text-xs text-[var(--ink-muted)] mt-1">
             Could not retrieve exam schedule for the current session.
           </p>

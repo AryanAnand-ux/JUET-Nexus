@@ -37,7 +37,7 @@ const LoadingSkeleton: React.FC<{ label?: string }> = ({
   label = "Loading your dashboard…",
 }) => (
   <div className="space-y-6">
-    <div className="flex flex-col items-center justify-center gap-4 py-16 text-slate-400 dark:text-slate-500">
+    <div className="flex flex-col items-center justify-center gap-4 py-16 text-[var(--ink-muted)]">
       <Typing size="lg" duration={0.9} className="text-[var(--accent-text)]" />
       <p className="text-sm font-semibold font-nunito tracking-wide animate-pulse">
         {label}
@@ -56,7 +56,8 @@ const LoadingSkeleton: React.FC<{ label?: string }> = ({
 const ExamTabPanel: React.FC<{
   courseMap: Record<string, string>;
   onLogin: () => void;
-}> = ({ courseMap, onLogin }) => {
+  isActive?: boolean;
+}> = ({ courseMap, onLogin, isActive = false }) => {
   const {
     data: examData,
     isLoading,
@@ -82,6 +83,7 @@ const ExamTabPanel: React.FC<{
       onSelectEvent={selectEvent}
       onRetry={() => refresh()}
       onLogin={onLogin}
+      headingAs={isActive ? "h1" : "h2"}
     />
   );
 };
@@ -221,6 +223,7 @@ export default function DashboardPage() {
     >
       {/* Tab 1: Attendance (always mounted) */}
       <div hidden={activeTab !== "attendance"}>
+        {activeTab === "attendance" && <h1 className="sr-only">Attendance Overview</h1>}
         {error && <ErrorBanner error={error} onRetry={refresh} onLogin={() => logoutAndRedirect(router)} />}
 
         {isLoading && !data ? (
@@ -241,7 +244,7 @@ export default function DashboardPage() {
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
-                      <h3 className="text-base font-bold text-[var(--ink-strong)]">Overall Attendance</h3>
+                      <h2 className="text-base font-bold text-[var(--ink-strong)]">Overall Attendance</h2>
                       <span className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full uppercase tracking-[0.14em] ${
                         overallPct >= attendanceTarget
                           ? "bg-[var(--ink-strong)] text-[var(--surface-page)]"
@@ -271,9 +274,9 @@ export default function DashboardPage() {
           </div>
         ) : (
           <div className="rounded-2xl border border-[var(--line-subtle)] bg-[var(--surface-card)] p-8 text-center shadow-card">
-            <h3 className="text-lg font-bold text-[var(--ink-strong)]">
+            <h2 className="text-lg font-bold text-[var(--ink-strong)]">
               Your dashboard is temporarily unavailable
-            </h3>
+            </h2>
             <p className="mt-2 text-sm text-[var(--ink-muted)] max-w-md mx-auto">
               We could not reach the university portal. You can retry connecting or sign in again.
             </p>
@@ -301,9 +304,15 @@ export default function DashboardPage() {
       {visited.has("performance") && (
         <div hidden={activeTab !== "performance"}>
           <div className="mb-8">
-            <h2 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
-              Academic Performance
-            </h2>
+            {activeTab === "performance" ? (
+              <h1 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
+                Academic Performance
+              </h1>
+            ) : (
+              <h2 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
+                Academic Performance
+              </h2>
+            )}
           </div>
           {isLoading && !data ? (
             <LoadingSkeleton label="Loading performance data…" />
@@ -325,7 +334,11 @@ export default function DashboardPage() {
       {/* Tab 3: Exam Schedule (keep-alive once visited) */}
       {visited.has("exam") && (
         <div hidden={activeTab !== "exam"}>
-          <ExamTabPanel courseMap={courseMap} onLogin={() => logoutAndRedirect(router)} />
+          <ExamTabPanel
+            courseMap={courseMap}
+            onLogin={() => logoutAndRedirect(router)}
+            isActive={activeTab === "exam"}
+          />
         </div>
       )}
 
@@ -333,9 +346,15 @@ export default function DashboardPage() {
       {visited.has("settings") && (
         <div hidden={activeTab !== "settings"}>
           <div className="mx-auto w-full max-w-lg">
-            <h2 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)] mb-6">
-              Settings
-            </h2>
+            {activeTab === "settings" ? (
+              <h1 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)] mb-6">
+                Settings
+              </h1>
+            ) : (
+              <h2 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)] mb-6">
+                Settings
+              </h2>
+            )}
             <SettingsPanel
               studentName={data?.student.name}
               enrollment={data?.student.enrollment || activeEnrollment}

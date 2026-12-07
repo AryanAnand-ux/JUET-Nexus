@@ -46,7 +46,8 @@ export default function LoginPage() {
   return (
     <div
       id="main-content"
-      className="min-h-screen min-h-[100dvh] w-full bg-[#8ba5ec] flex flex-col items-center justify-center gap-6 p-4 sm:p-6 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))]"
+      tabIndex={-1}
+      className="min-h-screen min-h-[100dvh] w-full bg-[#8ba5ec] flex flex-col items-center justify-center gap-6 p-4 sm:p-6 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))] focus:outline-none"
     >
       <LoadingOverlay
         isVisible={isLoading}

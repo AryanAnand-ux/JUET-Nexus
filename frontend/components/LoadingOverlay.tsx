@@ -4,10 +4,11 @@
  * equipped with progressive loading feedback, timeout detection, and retry controls.
  */
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import clsx from "clsx";
 import { Typing } from "@/components/loading-ui/typing";
 import { AlertCircle, RotateCcw } from "lucide-react";
+import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
 
 export interface LoadingOverlayProps {
   isVisible: boolean;
@@ -26,6 +27,9 @@ export const LoadingOverlay: React.FC<LoadingOverlayProps> = ({
 }) => {
   const [elapsed, setElapsed] = useState(0);
   const [isTimedOut, setIsTimedOut] = useState(false);
+  const overlayRef = useRef<HTMLDivElement>(null);
+
+  useDialogFocusTrap(isVisible, overlayRef, onCancel);
 
   useEffect(() => {
     if (!isVisible) {
@@ -65,11 +69,13 @@ export const LoadingOverlay: React.FC<LoadingOverlayProps> = ({
 
   return (
     <div
+      ref={overlayRef}
       role="dialog"
       aria-modal="true"
       aria-label="Loading"
+      tabIndex={-1}
       className={clsx(
-        "fixed inset-0 bg-[var(--surface-page)]/95 backdrop-blur-sm",
+        "fixed inset-0 bg-[var(--surface-page)]/95 backdrop-blur-sm focus:outline-none",
         "flex items-center justify-center z-[9999] transition-all duration-300"
       )}
     >
@@ -86,7 +92,7 @@ export const LoadingOverlay: React.FC<LoadingOverlayProps> = ({
         ) : (
           <div className="rounded-2xl border border-amber-200 dark:border-amber-900/40 bg-amber-50/80 dark:bg-amber-950/20 p-6 shadow-sm w-full space-y-4">
             <div className="w-10 h-10 rounded-full bg-amber-100 dark:bg-amber-900/50 flex items-center justify-center mx-auto text-amber-600 dark:text-amber-400">
-              <AlertCircle className="w-5 h-5" />
+              <AlertCircle aria-hidden="true" className="w-5 h-5" />
             </div>
             <div>
               <h3 className="text-sm font-semibold text-amber-800 dark:text-amber-300">
@@ -107,15 +113,15 @@ export const LoadingOverlay: React.FC<LoadingOverlayProps> = ({
                   }}
                   className="px-4 py-2 rounded-xl bg-accent-primary text-white text-xs font-bold hover:bg-accent-primary/90 flex items-center gap-1.5 transition active:scale-95 shadow-sm"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
+                  <RotateCcw aria-hidden="true" className="w-3.5 h-3.5" />
                   Try again
                 </button>
               )}
-              {onCancel && (
+                {onCancel && (
                 <button
                   type="button"
                   onClick={onCancel}
-                  className="px-4 py-2 rounded-xl border border-[var(--line-subtle)] text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] transition active:scale-95"
+                  className="min-h-[44px] px-4 py-2 rounded-xl border border-[var(--line-subtle)] text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] transition active:scale-95"
                 >
                   Cancel
                 </button>

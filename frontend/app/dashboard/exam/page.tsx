@@ -104,12 +104,13 @@ export default function ExamPage() {
         onSelectEvent={selectEvent}
         onRetry={() => refresh()}
         onLogin={() => logoutAndRedirect(router)}
+        headingAs="h1"
         backLink={
           <Link
             href="/dashboard"
             className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink-strong)] transition-colors w-fit mb-2"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft aria-hidden="true" className="w-4 h-4" />
             <span>Back to Dashboard</span>
           </Link>
         }
