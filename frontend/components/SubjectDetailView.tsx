@@ -9,6 +9,7 @@ import { readCachedDashboard } from "@/hooks/useDashboard";
 import { calculateBunkStatus } from "@/utils/bunkHelpers";
 import { useAttendanceTarget } from "@/context/AttendanceTargetContext";
 import { logoutAndRedirect } from "@/utils/logout";
+import { hydrateFeatureCacheFromIdb } from "@/lib/featureCache";
 import { loadSession } from "@/lib/session";
 import { Typing } from "@/components/loading-ui/typing";
 import { AlertTriangle, Clock, Lock, RefreshCw, Calendar } from "lucide-react";
@@ -67,37 +68,63 @@ function SubjectDetailContent() {
   );
 
   useEffect(() => {
-    const stored = localStorage.getItem("enrollment");
+    const session = loadSession();
+    const stored = session?.enrollment || localStorage.getItem("enrollment");
     if (!stored) {
       router.push("/login");
       return;
     }
     setEnrollment(stored);
-    setStudentName(loadSession()?.name || localStorage.getItem("studentName") || stored);
+    setStudentName(session?.name || localStorage.getItem("studentName") || stored);
 
-    // If detailLink was not provided in the URL query string (direct visit or bookmark), recover from dashboard cache
-    if (!detailLink) {
+    // If detailLink was not provided in the URL query string (direct visit or bookmark),
+    // recover from dashboard cache (hydrating IndexedDB first if localStorage missed).
+    if (detailLink) return;
+
+    let cancelled = false;
+
+    const applyDashboardAttendance = (cached: ReturnType<typeof readCachedDashboard>) => {
+      if (cached?.data?.student?.name) {
+        setStudentName(cached.data.student.name);
+      }
+      const attendance = cached?.data?.attendance;
+      if (!Array.isArray(attendance)) return false;
+      const match = attendance.find(
+        (r: { subject?: string; detailLink?: string }) =>
+          r.subject &&
+          (r.subject.toLowerCase() === subjectName.toLowerCase() ||
+            r.subject.toLowerCase().includes(subjectName.toLowerCase()) ||
+            subjectName.toLowerCase().includes(r.subject.toLowerCase()))
+      );
+      if (match && match.detailLink) {
+        setRecoveredLink(match.detailLink);
+        if (match.percentage !== undefined) setRecoveredPct(match.percentage);
+        if (match.lecturePercent !== undefined) setRecoveredLp(match.lecturePercent);
+        if (match.tutorialPercent !== undefined) setRecoveredTp(match.tutorialPercent);
+        if (match.practicalPercent !== undefined) setRecoveredPp(match.practicalPercent);
+        return true;
+      }
+      return false;
+    };
+
+    try {
+      const syncCached = readCachedDashboard(stored);
+      if (syncCached && applyDashboardAttendance(syncCached)) {
+        return;
+      }
+    } catch {}
+
+    void (async () => {
+      await hydrateFeatureCacheFromIdb(stored);
+      if (cancelled) return;
       try {
-        const cached = readCachedDashboard(stored);
-        const attendance = cached?.data?.attendance;
-        if (Array.isArray(attendance)) {
-          const match = attendance.find(
-              (r: any) =>
-                r.subject &&
-                (r.subject.toLowerCase() === subjectName.toLowerCase() ||
-                 r.subject.toLowerCase().includes(subjectName.toLowerCase()) ||
-                 subjectName.toLowerCase().includes(r.subject.toLowerCase()))
-            );
-            if (match && match.detailLink) {
-              setRecoveredLink(match.detailLink);
-              if (match.percentage !== undefined) setRecoveredPct(match.percentage);
-              if (match.lecturePercent !== undefined) setRecoveredLp(match.lecturePercent);
-              if (match.tutorialPercent !== undefined) setRecoveredTp(match.tutorialPercent);
-              if (match.practicalPercent !== undefined) setRecoveredPp(match.practicalPercent);
-            }
-          }
+        applyDashboardAttendance(readCachedDashboard(stored));
       } catch {}
-    }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [router, detailLink, subjectName]);
 
   useEffect(() => {
@@ -326,7 +353,7 @@ function SubjectDetailContent() {
               </div>
             )}
 
-            {!hasDetailData && !isLoading && !detailLink && (
+            {!hasDetailData && !isLoading && !activeDetailLink && (
               <div className="mb-4 py-2 text-center">
                 <p className="text-xs font-medium text-gray-400 dark:text-slate-500 font-nunito">
                   Daily log unavailable — showing overall percentage only.
@@ -447,7 +474,7 @@ function SubjectDetailContent() {
           isLoading={isLoading}
           isRetrying={isRetrying}
           error={error}
-          detailLink={detailLink}
+          detailLink={activeDetailLink}
           onRetry={() => fetchDetails(true)}
           onLogin={() => router.push("/login")}
         />

@@ -1,7 +1,11 @@
-const CACHE_NAME = "nexus-cache-v4";
-const PAGE_CACHE_NAME = "nexus-pages-v4";
+const STATIC_CACHE_NAME = "nexus-static-v1";
+const CACHE_NAME = "nexus-cache-v5";
+const PAGE_CACHE_NAME = "nexus-pages-v5";
+const RSC_CACHE_NAME = "nexus-rsc-v5";
+const MAX_STATIC_ENTRIES = 150;
 
 const PRECACHE_ASSETS = [
+  "/",
   "/dashboard",
   "/dashboard/exam",
   "/dashboard/grades",
@@ -45,6 +49,20 @@ const OFFLINE_HTML = `<!doctype html>
 </body>
 </html>`;
 
+async function trimCache(cacheName: string, maxEntries: number) {
+  const cache = await caches.open(cacheName);
+  const keys = await cache.keys();
+  if (keys.length <= maxEntries) return;
+  const excess = keys.length - maxEntries;
+  await Promise.all(keys.slice(0, excess).map((k) => cache.delete(k)));
+}
+
+function rscCacheKey(url: URL): string {
+  const clean = new URL(url.toString());
+  clean.searchParams.delete("_rsc");
+  return clean.toString();
+}
+
 // Install Event — precache resiliently so one missing asset never aborts SW install
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -57,9 +75,9 @@ self.addEventListener("install", (event) => {
   );
 });
 
-// Activate Event — clean old caches and enable Navigation Preload
+// Activate Event — clean superseded caches (preserving immutable hashed static chunks) and enable Navigation Preload
 self.addEventListener("activate", (event) => {
-  const keep = new Set([CACHE_NAME, PAGE_CACHE_NAME]);
+  const keep = new Set([STATIC_CACHE_NAME, CACHE_NAME, PAGE_CACHE_NAME, RSC_CACHE_NAME]);
   event.waitUntil(
     Promise.all([
       caches.keys().then((cacheNames) =>
@@ -72,12 +90,6 @@ self.addEventListener("activate", (event) => {
         : Promise.resolve(),
     ]).then(() => self.clients.claim())
   );
-});
-
-self.addEventListener("message", (event) => {
-  if (event.data && event.data.type === "SKIP_WAITING") {
-    self.skipWaiting();
-  }
 });
 
 // Fetch Event Handler
@@ -98,9 +110,28 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Cache-First for immutable/hashed static assets
+  // Network-First for manifest.json so metadata updates propagate quickly
+  if (url.pathname === "/manifest.json") {
+    event.respondWith(
+      fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const copy = networkResponse.clone();
+            event.waitUntil(
+              caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy))
+            );
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(event.request, { cacheName: CACHE_NAME }))
+    );
+    return;
+  }
+
+  // Cache-First for immutable Next.js hashed chunks & static media/font files
+  const isHashedNextStatic = url.pathname.includes("/_next/static/");
   const isStaticAsset =
-    url.pathname.includes("/_next/static/") ||
+    isHashedNextStatic ||
     url.pathname.endsWith(".js") ||
     url.pathname.endsWith(".css") ||
     url.pathname.endsWith(".ico") ||
@@ -108,10 +139,10 @@ self.addEventListener("fetch", (event) => {
     url.pathname.endsWith(".jpg") ||
     url.pathname.endsWith(".jpeg") ||
     url.pathname.endsWith(".svg") ||
-    url.pathname.endsWith(".woff2") ||
-    url.pathname.includes("/manifest.json");
+    url.pathname.endsWith(".woff2");
 
   if (isStaticAsset) {
+    const targetCache = isHashedNextStatic ? STATIC_CACHE_NAME : CACHE_NAME;
     event.respondWith(
       caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
         if (cachedResponse) {
@@ -123,12 +154,13 @@ self.addEventListener("fetch", (event) => {
               return networkResponse;
             }
             const responseToCache = networkResponse.clone();
-            const cachePromise = caches.open(CACHE_NAME).then((cache) => {
-              return cache.put(event.request, responseToCache);
+            const cachePromise = caches.open(targetCache).then(async (cache) => {
+              await cache.put(event.request, responseToCache);
+              if (isHashedNextStatic) {
+                await trimCache(STATIC_CACHE_NAME, MAX_STATIC_ENTRIES);
+              }
             });
-            if (event.waitUntil) {
-              event.waitUntil(cachePromise);
-            }
+            event.waitUntil(cachePromise);
             return networkResponse;
           })
           .catch(() => {
@@ -139,8 +171,34 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Network-First for document navigations: always fetch fresh HTML when online
-  // (prevents stale chunk hashes), and fall back to cached shell + offline page when offline.
+  // Network-First for Next.js App Router client-side RSC transitions (?_rsc=...)
+  const isRscRequest =
+    url.searchParams.has("_rsc") || event.request.headers.get("rsc") === "1";
+
+  if (isRscRequest && event.request.mode !== "navigate") {
+    const key = rscCacheKey(url);
+    event.respondWith(
+      fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const copy = networkResponse.clone();
+            event.waitUntil(
+              caches.open(RSC_CACHE_NAME).then((cache) => cache.put(key, copy))
+            );
+          }
+          return networkResponse;
+        })
+        .catch(async () => {
+          const cachedRsc = await caches.match(key, { cacheName: RSC_CACHE_NAME });
+          if (cachedRsc) return cachedRsc;
+          return new Response("Offline", { status: 503, statusText: "Offline" });
+        })
+    );
+    return;
+  }
+
+  // Network-First for document navigations: prefer latest online HTML shell in PAGE_CACHE_NAME,
+  // then fall back to precached shells in CACHE_NAME, then bundled OFFLINE_HTML.
   if (event.request.mode === "navigate") {
     event.respondWith(
       Promise.resolve(event.preloadResponse)
@@ -148,24 +206,31 @@ self.addEventListener("fetch", (event) => {
         .then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200) {
             const copy = networkResponse.clone();
-            const cachePromise = caches
-              .open(PAGE_CACHE_NAME)
-              .then((cache) => cache.put(event.request, copy));
-            if (event.waitUntil) {
-              event.waitUntil(cachePromise);
-            }
+            event.waitUntil(
+              caches.open(PAGE_CACHE_NAME).then((cache) => cache.put(event.request, copy))
+            );
           }
           return networkResponse;
         })
         .catch(async () => {
           const isDashboardOrRoot =
             url.pathname === "/" || url.pathname.startsWith("/dashboard");
+          const pageCache = await caches.open(PAGE_CACHE_NAME);
+          const precache = await caches.open(CACHE_NAME);
+
           const cachedPage =
-            (await caches.match(event.request, { ignoreSearch: true })) ||
-            (isDashboardOrRoot ? await caches.match("/dashboard") : null) ||
-            (url.pathname.startsWith("/login") ? await caches.match("/login") : null) ||
-            (await caches.match("/dashboard")) ||
-            (await caches.match("/login"));
+            (await pageCache.match(event.request, { ignoreSearch: true })) ||
+            (await precache.match(event.request, { ignoreSearch: true })) ||
+            (isDashboardOrRoot
+              ? (await pageCache.match("/dashboard")) || (await precache.match("/dashboard"))
+              : null) ||
+            (url.pathname.startsWith("/login")
+              ? (await pageCache.match("/login")) || (await precache.match("/login"))
+              : null) ||
+            (await pageCache.match("/dashboard")) ||
+            (await precache.match("/dashboard")) ||
+            (await precache.match("/login"));
+
           if (cachedPage) return cachedPage;
           return new Response(OFFLINE_HTML, {
             status: 503,

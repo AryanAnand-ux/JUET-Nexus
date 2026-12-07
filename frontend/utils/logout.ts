@@ -3,23 +3,24 @@
  * Clears local session, encrypted credentials, and all feature caches.
  */
 
-import { clearSession, clearCredentials } from "@/lib/session";
+import { loadSession, clearSession, clearCredentials } from "@/lib/session";
 import { cancelRefresh } from "@/lib/portalClient";
 import { invalidateCacheGeneration } from "@/lib/featureCache";
+import { clearSessionCachesAsync } from "@/lib/cacheCleanup";
 import { clearAttendanceDetailCache } from "@/utils/attendanceCache";
 import { clearSharedDashboard } from "@/hooks/useDashboard";
 import { clearExamCache } from "@/hooks/useExamSchedule";
 import { clearPortalDashboardSessionState } from "@/lib/portalDashboard";
 
-export function clearStoredSession(): void {
-  if (typeof window === "undefined") return;
-  const currentEnrollment = localStorage.getItem("enrollment");
+export function clearStoredSession(): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(true);
+  const currentEnrollment = loadSession()?.enrollment || localStorage.getItem("enrollment");
   cancelRefresh();
   clearSession();
   clearCredentials();
   invalidateCacheGeneration(currentEnrollment);
-  clearExamCache();
-  clearPortalDashboardSessionState();
+  clearExamCache(currentEnrollment);
+  clearPortalDashboardSessionState(currentEnrollment ?? undefined);
   localStorage.removeItem("dob");
   localStorage.removeItem("studentName");
   if (currentEnrollment) {
@@ -31,9 +32,10 @@ export function clearStoredSession(): void {
     clearSharedDashboard();
   }
   clearAttendanceDetailCache(currentEnrollment);
+  return clearSessionCachesAsync();
 }
 
 export async function logoutAndRedirect(router: { replace: (href: string) => void }): Promise<void> {
-  clearStoredSession();
+  await clearStoredSession();
   router.replace("/login");
 }
