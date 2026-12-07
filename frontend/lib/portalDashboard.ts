@@ -52,13 +52,13 @@ import type {
   SemesterRecord,
   StudentInfo,
 } from "@/types";
-import { PortalError } from "./errors";
+import { PortalError, isAuthError } from "./errors.ts";
 import {
   fetchAttendanceSummary,
   fetchRegistrationsOrdered,
   parseDetailLink,
   type PortalRegistration,
-} from "./portalAttendance";
+} from "./portalAttendance.ts";
 
 // ---------------------------------------------------------------------------
 // Endpoints
@@ -140,6 +140,12 @@ function num(value: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+function optionalNum(value: unknown): number | undefined {
+  if (value === null || value === undefined || value === "") return undefined;
+  const n = typeof value === "number" ? value : parseFloat(String(value));
+  return Number.isFinite(n) ? n : undefined;
+}
+
 function firstNumber(...values: unknown[]): number {
   for (const value of values) {
     const n = num(value);
@@ -177,7 +183,7 @@ function extractDashboardResponse(
   const errors = envelope?.status?.errors;
   throw new PortalError(
     `The portal refused ${path}${errors ? `: ${String(errors)}` : "."}`,
-    502,
+    422,
     payload
   );
 }
@@ -341,14 +347,125 @@ function decodePdfHex(hex: string): string {
   const clean = hex.replace(/\s+/g, "");
   if (clean.length < 2 || clean.length % 2 !== 0) return "";
   const buf = hexToBytes(clean);
-  if (buf.length >= 2 && buf[0] === 0x00 && buf[1] >= 0x20) {
+  const hasBom = buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff;
+  const looksUtf16Be = buf.length >= 2 && buf[0] === 0x00 && buf[1] >= 0x20;
+  if (hasBom || looksUtf16Be) {
+    const start = hasBom ? 2 : 0;
     let out = "";
-    for (let i = 0; i < buf.length; i += 2) {
+    for (let i = start; i + 1 < buf.length; i += 2) {
       out += String.fromCharCode((buf[i] << 8) | buf[i + 1]);
     }
     return out;
   }
   return bytesToLatin1(buf);
+}
+
+/** Read a balanced PDF literal `( ... )` starting at `openIdx`, honoring backslash escapes. */
+function readPdfLiteral(src: string, openIdx: number): { value: string; nextIdx: number } {
+  let out = "";
+  let depth = 1;
+  let i = openIdx + 1;
+  while (i < src.length && depth > 0) {
+    const ch = src[i];
+    if (ch === "\\") {
+      const next = src[i + 1];
+      if (next !== undefined) {
+        if (next === "n") out += "\n";
+        else if (next === "r") out += "\r";
+        else if (next === "t") out += "\t";
+        else if (next === "(" || next === ")" || next === "\\") out += next;
+        else out += next;
+        i += 2;
+        continue;
+      }
+    }
+    if (ch === "(") {
+      depth++;
+      out += ch;
+    } else if (ch === ")") {
+      depth--;
+      if (depth > 0) out += ch;
+    } else {
+      out += ch;
+    }
+    i++;
+  }
+  return { value: out, nextIdx: i };
+}
+
+function extractLinesFromPdfStream(stream: string): string[] {
+  const lines: string[] = [];
+  let inArray = false;
+  let arrayLine = "";
+  let pendingToken = "";
+  let i = 0;
+
+  while (i < stream.length) {
+    const ch = stream[i];
+    if (ch === "(") {
+      const { value, nextIdx } = readPdfLiteral(stream, i);
+      if (inArray) {
+        arrayLine += value;
+      } else {
+        pendingToken = value;
+      }
+      i = nextIdx;
+      continue;
+    }
+    if (ch === "<" && stream[i + 1] !== "<") {
+      const close = stream.indexOf(">", i + 1);
+      if (close !== -1) {
+        const hexBody = stream.slice(i + 1, close);
+        const decoded = /^[0-9a-fA-F\s]+$/.test(hexBody) ? decodePdfHex(hexBody) : "";
+        if (inArray) {
+          arrayLine += decoded;
+        } else {
+          pendingToken = decoded;
+        }
+        i = close + 1;
+        continue;
+      }
+    }
+    if (ch === "[") {
+      inArray = true;
+      arrayLine = "";
+      i++;
+      continue;
+    }
+    if (ch === "]" && inArray) {
+      inArray = false;
+      let j = i + 1;
+      while (j < stream.length && /\s/.test(stream[j])) j++;
+      if (stream.startsWith("TJ", j)) {
+        if (arrayLine.trim()) lines.push(arrayLine.trim());
+        arrayLine = "";
+        i = j + 2;
+        continue;
+      }
+      arrayLine = "";
+      i++;
+      continue;
+    }
+    if (!inArray && pendingToken) {
+      if (stream.startsWith("Tj", i)) {
+        if (pendingToken.trim()) lines.push(pendingToken.trim());
+        pendingToken = "";
+        i += 2;
+        continue;
+      }
+      if (ch === "'" || ch === '"') {
+        if (pendingToken.trim()) lines.push(pendingToken.trim());
+        pendingToken = "";
+        i++;
+        continue;
+      }
+      if (!/\s/.test(ch)) {
+        pendingToken = "";
+      }
+    }
+    i++;
+  }
+  return lines;
 }
 
 export async function extractTextFromPdf(pdfBuffer: Uint8Array): Promise<string> {
@@ -399,45 +516,7 @@ export async function extractTextFromPdf(pdfBuffer: Uint8Array): Promise<string>
 
   const allText: string[] = [];
   for (const stream of contentStreams) {
-    // Array TJ: [(str1) 20 (str2)] TJ or [<0041> 20 <0042>] TJ
-    const tjRegex = /\[(.*?)\]\s*TJ/gs;
-    let match: RegExpExecArray | null;
-    while ((match = tjRegex.exec(stream)) !== null) {
-      const inside = match[1];
-      const partRegex = /\(([^)]*)\)|<([0-9a-fA-F]+)>/g;
-      let pMatch: RegExpExecArray | null;
-      let line = "";
-      while ((pMatch = partRegex.exec(inside)) !== null) {
-        if (pMatch[1] !== undefined) {
-          line += pMatch[1];
-        } else if (pMatch[2] !== undefined) {
-          line += decodePdfHex(pMatch[2]);
-        }
-      }
-      if (line.trim()) allText.push(line.trim());
-    }
-
-    // Single Tj: (str) Tj or <hex> Tj
-    const singleTjRegex = /(?:\(([^)]*)\)|<([0-9a-fA-F]+)>)\s*Tj/g;
-    while ((match = singleTjRegex.exec(stream)) !== null) {
-      if (match[1] !== undefined) {
-        if (match[1].trim()) allText.push(match[1].trim());
-      } else if (match[2] !== undefined) {
-        const decoded = decodePdfHex(match[2]);
-        if (decoded.trim()) allText.push(decoded.trim());
-      }
-    }
-
-    // Next line operators ' or "
-    const quoteRegex = /(?:\(([^)]*)\)|<([0-9a-fA-F]+)>)\s*['"]/g;
-    while ((match = quoteRegex.exec(stream)) !== null) {
-      if (match[1] !== undefined) {
-        if (match[1].trim()) allText.push(match[1].trim());
-      } else if (match[2] !== undefined) {
-        const decoded = decodePdfHex(match[2]);
-        if (decoded.trim()) allText.push(decoded.trim());
-      }
-    }
+    allText.push(...extractLinesFromPdfStream(stream));
   }
   return allText.join("\n");
 }
@@ -449,7 +528,11 @@ export function parsePdfMarks(rawText: string): PortalMarkRow[] {
     .map((l) => l.replace(/\\([()])/g, "$1").trim())
     .filter((l) => l.length > 0 && l !== "\u00a0");
 
-  const isScoreCell = (line: string) => /^-?\d+(?:\.\d+)?\s*\/\s*-?\d+(?:\.\d+)?$/.test(line) || line === "-" || line === "--";
+  const isScoreCell = (line: string) =>
+    /^-?\d+(?:\.\d+)?\s*\/\s*-?\d+(?:\.\d+)?$/.test(line) ||
+    line === "-" ||
+    line === "--" ||
+    /^(?:ab|absent|na|n\/a)$/i.test(line);
   const isMarker = (line: string) => /om\s*\/\s*fm/i.test(line) || /ow\s*\/\s*wt/i.test(line) || /^obtained/i.test(line) || /^max/i.test(line) || /^weight/i.test(line);
   const isFooter = (line: string) => /^legend$/i.test(line) || /^description/i.test(line) || /^note[:\s]/i.test(line) || /^page\s+\d+/i.test(line);
 
@@ -575,8 +658,12 @@ export function parsePdfMarks(rawText: string): PortalMarkRow[] {
       const wtParts = owWt && owWt !== "-" && owWt !== "--" && owWt.includes("/")
         ? owWt.split("/").map((p) => parseFloat(p.trim()))
         : [];
-      const obtainedWeightage = Number.isFinite(wtParts?.[0]) ? wtParts[0] : obtained;
-      const weightage = Number.isFinite(wtParts?.[1]) ? wtParts[1] : max;
+      const hasWt =
+        wtParts.length >= 2 &&
+        Number.isFinite(wtParts[0]) &&
+        Number.isFinite(wtParts[1]);
+      const obtainedWeightage = hasWt ? wtParts[0] : undefined;
+      const weightage = hasWt ? wtParts[1] : undefined;
 
       rows.push({
         subjectcode: subjectcode || subjectdesc,
@@ -868,14 +955,15 @@ export function mapDetailedMarks(rows: PortalMarkRow[]): DetailedCourseMarks[] {
     const row = rawRow as Record<string, unknown>;
     const rawCode = text(getMarkField(row, "subjectcode", "subjectCode", "code"));
     const rawSubject = text(getMarkField(row, "subjectdesc", "subjectDesc", "subjectname", "subjectName", "subject"));
-    const key = rawCode || rawSubject;
-    if (!key) continue;
+    const displayKey = rawCode || rawSubject;
+    if (!displayKey) continue;
+    const key = displayKey.toUpperCase();
 
     let entry = bySubject.get(key);
     if (!entry) {
       const newEntry: DetailedCourseMarks = {
         subject: rawSubject || rawCode,
-        code: rawCode || key,
+        code: rawCode || displayKey,
         components: [],
         total: 0,
       };
@@ -903,8 +991,18 @@ export function mapDetailedMarks(rows: PortalMarkRow[]): DetailedCourseMarks[] {
       )
     ) || "Marks";
 
-    const obtained = num(getMarkField(row, "obtainedmarks", "obtainedMarks", "marks", "obtained"));
-    const max = num(getMarkField(row, "fullmarks", "fullMarks", "maxmarks", "maxMarks", "weightage"));
+    const rawObtained = optionalNum(
+      getMarkField(row, "obtainedmarks", "obtainedMarks", "marks", "obtained")
+    );
+    const rawMax = optionalNum(
+      getMarkField(row, "fullmarks", "fullMarks", "maxmarks", "maxMarks")
+    );
+    const wtObtained = optionalNum(getMarkField(row, "obtainedWeightage"));
+    const wtMax = optionalNum(getMarkField(row, "weightage"));
+
+    const obtained = rawObtained ?? wtObtained;
+    if (obtained === undefined) continue;
+    const max = rawMax ?? wtMax ?? 0;
 
     entry.components.push({
       name: eventName,
@@ -924,7 +1022,15 @@ export function mapRecentMarks(rows: PortalMarkRow[]): Array<{
   event?: string;
   max?: number;
 }> {
-  return rows.map((rawRow) => {
+  const mapped: Array<{
+    subject: string;
+    marks: number;
+    code?: string;
+    event?: string;
+    max?: number;
+  }> = [];
+
+  for (const rawRow of rows) {
     const row = rawRow as Record<string, unknown>;
     const subject =
       text(getMarkField(row, "subjectdesc", "subjectDesc", "subjectname", "subjectName", "subject")) ||
@@ -949,16 +1055,29 @@ export function mapRecentMarks(rows: PortalMarkRow[]): Array<{
         "assessment"
       )
     );
-    const marks = num(getMarkField(row, "obtainedmarks", "obtainedMarks", "marks", "obtained"));
-    const max = num(getMarkField(row, "fullmarks", "fullMarks", "maxmarks", "maxMarks", "weightage"));
-    return {
+    const rawObtained = optionalNum(
+      getMarkField(row, "obtainedmarks", "obtainedMarks", "marks", "obtained")
+    );
+    const rawMax = optionalNum(
+      getMarkField(row, "fullmarks", "fullMarks", "maxmarks", "maxMarks")
+    );
+    const wtObtained = optionalNum(getMarkField(row, "obtainedWeightage"));
+    const wtMax = optionalNum(getMarkField(row, "weightage"));
+
+    const marks = rawObtained ?? wtObtained;
+    if (marks === undefined) continue;
+    const max = rawMax ?? wtMax ?? 0;
+
+    mapped.push({
       subject,
       marks,
       code: code || undefined,
       event: event || undefined,
       max: max || undefined,
-    };
-  });
+    });
+  }
+
+  return mapped;
 }
 
 // ---------------------------------------------------------------------------
@@ -1064,7 +1183,10 @@ async function fetchMarkRowsWithFallback(
         }
         return rows;
       }
-    } catch {
+    } catch (err) {
+      if (isAuthError(err)) {
+        throw err;
+      }
       // Try next registration
     }
   }

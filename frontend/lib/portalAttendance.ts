@@ -16,7 +16,7 @@ import type {
   AttendanceDetailItem,
   AttendanceDetailsResponse,
 } from "@/types";
-import { PortalError } from "./errors.ts";
+import { PortalError, NetworkError, RequestTimeoutError } from "./errors.ts";
 
 // ---------------------------------------------------------------------------
 // Portal shapes (live-verified)
@@ -124,6 +124,16 @@ function safeFloat(value: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+function isTransientNetworkError(err: unknown): boolean {
+  if (err instanceof RequestTimeoutError) return false;
+  if (err instanceof NetworkError) return true;
+  if (err instanceof PortalError && err.code === "NETWORK_ERROR") return true;
+  const msg =
+    err instanceof Error
+      ? err.message
+      : String((err as { message?: unknown })?.message ?? "");
+  return /network|offline|unreachable|ECONN|reset/i.test(msg);
+}
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
@@ -247,7 +257,11 @@ export function mapAttendanceSummary(
   for (const row of rows) {
     const subject = displaySubjectName(String(row.subjectcode ?? ""));
     if (!subject) continue;
-    const normKey = subject.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const codePart = String(row.individualsubjectcode ?? row.subjectid ?? "")
+      .trim()
+      .toUpperCase();
+    const namePart = subject.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const normKey = codePart ? `${codePart}:${namePart}` : namePart;
     if (seen.has(normKey)) continue;
     seen.add(normKey);
 
@@ -457,11 +471,11 @@ export async function fetchAttendanceSummary(
   } catch (err: any) {
     // Retry once on transient socket/network resets, but NOT on timeouts
     // (retrying a 15s timeout doubles the wait to 30s).
-    if (/network|ECONN|reset/i.test(err?.message || "")) {
+    if (isTransientNetworkError(err)) {
       try {
         payload = await makeCall();
-      } catch {
-        throw err;
+      } catch (retryErr: unknown) {
+        throw retryErr;
       }
     } else {
       throw err;
@@ -520,14 +534,14 @@ export async function fetchAttendanceDetail(
       if (err instanceof PortalError && err.httpStatus === 404) {
         return [];
       }
-      if (/network|ECONN|reset/i.test(err?.message || "")) {
+      if (isTransientNetworkError(err)) {
         try {
           payload = await makeRequest();
         } catch (retryErr: any) {
           if (retryErr instanceof PortalError && retryErr.httpStatus === 404) {
             return [];
           }
-          throw err;
+          throw retryErr;
         }
       } else {
         throw err;
@@ -592,12 +606,15 @@ export async function fetchAttendanceDetail(
 
   const classesHeld = countedLogs.length;
   const classesAttended = countedLogs.filter((l) => l.status === "Present").length;
-  const percentage =
-    subject.officialPercentage !== undefined && subject.officialPercentage > 0
-      ? subject.officialPercentage
-      : classesHeld > 0
-        ? round1((classesAttended / classesHeld) * 100)
-        : 0;
+  const hasOfficial =
+    typeof subject.officialPercentage === "number" &&
+    Number.isFinite(subject.officialPercentage) &&
+    subject.officialPercentage >= 0;
+  const percentage = hasOfficial
+    ? subject.officialPercentage!
+    : classesHeld > 0
+      ? round1((classesAttended / classesHeld) * 100)
+      : 0;
 
   return {
     subject: subject.subject,
