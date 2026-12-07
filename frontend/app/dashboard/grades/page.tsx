@@ -3,23 +3,15 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { ErrorBanner } from "@/components/ErrorBanner";
 import { useHydrated } from "@/hooks/useHydrated";
 import { useGrades } from "@/hooks/useGrades";
 import { loadSession } from "@/lib/session";
 import { GradeCard } from "@/components/GradeCard";
 import { logoutAndRedirect } from "@/utils/logout";
-import { ArrowLeft, RefreshCw, Award } from "lucide-react";
+import { ArrowLeft, Award } from "lucide-react";
 import Link from "next/link";
 import { Typing } from "@/components/loading-ui/typing";
-
-const ErrorBanner: React.FC<{ error: { message: string } }> = ({ error }) => (
-  <div className="mb-6 border border-red-200 dark:border-red-900/50 rounded-2xl bg-red-50 dark:bg-red-950/30 p-4 flex items-start gap-3 shadow-sm">
-    <span className="text-red-500 mt-0.5">⚠</span>
-    <p className="text-sm font-medium text-red-700 dark:text-red-300">
-      {error.message}
-    </p>
-  </div>
-);
 
 const LoadingSkeleton: React.FC = () => (
   <div className="space-y-6">
@@ -56,13 +48,13 @@ export default function GradesPage() {
     }
   }, [router, isHydrated]);
 
-  const { data: gradesData, isLoading, error, refresh } = useGrades(Boolean(activeEnrollment));
+  const { data: gradesData, isLoading, isRefreshing, cachedAt, error, refresh } = useGrades(
+    Boolean(activeEnrollment)
+  );
 
   const studentName = isHydrated && typeof window !== "undefined"
     ? localStorage.getItem("studentName") || "Student"
     : "Student";
-
-  const handleLogout = () => logoutAndRedirect(router);
 
   if (!activeEnrollment) return null;
 
@@ -70,40 +62,34 @@ export default function GradesPage() {
     <DashboardLayout
       studentName={studentName}
       enrollment={activeEnrollment}
-      onLogout={handleLogout}
       onRefresh={refresh}
-      isRefreshing={isLoading}
+      isRefreshing={isLoading || isRefreshing}
+      lastSyncedAt={cachedAt}
     >
       <div className="space-y-6">
-        {/* Top Action Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <Link
-              href="/dashboard"
-              className="inline-flex items-center gap-2 text-xs font-semibold text-brand-600 dark:text-brand-100 hover:text-brand-700 transition-colors w-fit mb-2"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Back to Dashboard</span>
-            </Link>
-            <h2 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)] flex items-center gap-2.5">
-              Gradebook
-              <Award className="w-5 h-5 text-brand-600" />
-            </h2>
-          </div>
-
-          <button
-            onClick={() => refresh()}
-            disabled={isLoading}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-card)] text-[var(--ink-strong)] text-xs font-semibold shadow-card hover:bg-[var(--surface-subtle)] transition-colors self-start sm:self-auto disabled:opacity-50"
+        <div>
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-brand-600 dark:text-brand-100 hover:text-brand-700 transition-colors w-fit mb-2"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
-            <span>Refresh Grades</span>
-          </button>
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to Dashboard</span>
+          </Link>
+          <h2 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)] flex items-center gap-2.5">
+            Gradebook
+            <Award className="w-5 h-5 text-brand-600" />
+          </h2>
         </div>
 
-        {error && <ErrorBanner error={error} />}
+        {error && (
+          <ErrorBanner
+            error={error}
+            onRetry={() => refresh()}
+            onLogin={() => logoutAndRedirect(router)}
+          />
+        )}
 
-        {isLoading ? (
+        {isLoading && !gradesData ? (
           <LoadingSkeleton />
         ) : gradesData ? (
           <GradeCard grades={gradesData} />

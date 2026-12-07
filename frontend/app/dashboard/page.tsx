@@ -13,9 +13,9 @@ import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import type { DashboardTabId } from "@/components/MobileBottomNav";
 import { AttendanceTracker } from "@/components/AttendanceTracker";
-import { ExamFilterChips } from "@/components/ExamFilterChips";
+import { ErrorBanner } from "@/components/ErrorBanner";
+import { ExamScheduleSection } from "@/components/ExamScheduleSection";
 import { PerformanceHub } from "@/components/PerformanceHub";
-import { ExamSchedule } from "@/components/ExamSchedule";
 import { useDashboard } from "@/hooks/useDashboard";
 import { useExamSchedule } from "@/hooks/useExamSchedule";
 import { useHydrated } from "@/hooks/useHydrated";
@@ -23,7 +23,6 @@ import { logoutAndRedirect } from "@/utils/logout";
 import { loadSession } from "@/lib/session";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import { useAttendanceTarget } from "@/context/AttendanceTargetContext";
-import { AlertTriangle } from "lucide-react";
 import { Typing } from "@/components/loading-ui/typing";
 
 const VALID_TABS: DashboardTabId[] = ["attendance", "performance", "exam", "settings"];
@@ -33,54 +32,6 @@ function tabFromHash(): DashboardTabId {
   const h = window.location.hash.slice(1) as DashboardTabId;
   return VALID_TABS.includes(h) ? h : "attendance";
 }
-
-const ErrorBanner: React.FC<{
-  error: { message: string; code?: string };
-  onRetry?: () => void;
-  onLogin?: () => void;
-}> = ({ error, onRetry, onLogin }) => {
-  const isAuthError =
-    error.code === "SESSION_EXPIRED" ||
-    error.code === "NO_SESSION" ||
-    error.code === "UNAUTHORIZED" ||
-    error.code === "INVALID_SESSION" ||
-    error.message?.toLowerCase().includes("authenticated");
-
-  const displayMessage = isAuthError
-    ? "Your session has expired. You can reconnect below or sign in again."
-    : error.message;
-
-  return (
-    <div className="mb-6 border border-red-200 dark:border-red-900/50 rounded-2xl bg-red-50 dark:bg-red-950/30 p-4 flex items-start gap-3 shadow-sm animate-shake">
-      <AlertTriangle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
-      <div className="flex-1">
-        <p className="text-sm font-medium text-red-700 dark:text-red-300 font-nunito">
-          {displayMessage}
-        </p>
-        <div className="mt-2 flex items-center gap-4">
-          {onRetry && (
-            <button
-              type="button"
-              onClick={onRetry}
-              className="text-sm font-bold text-red-700 dark:text-red-300 underline underline-offset-2 hover:text-red-900 dark:hover:text-red-200 cursor-pointer"
-            >
-              Try again
-            </button>
-          )}
-          {onLogin && (
-            <button
-              type="button"
-              onClick={onLogin}
-              className="text-sm font-bold text-brand-700 dark:text-brand-300 underline underline-offset-2 hover:text-brand-900 dark:hover:text-brand-200 cursor-pointer"
-            >
-              Sign in again
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-};
 
 const LoadingSkeleton: React.FC<{ label?: string }> = ({
   label = "Loading your dashboard…",
@@ -104,53 +55,34 @@ const LoadingSkeleton: React.FC<{ label?: string }> = ({
 /** Lazy-mounted Exam tab panel (only fetches when Exam tab is first visited). */
 const ExamTabPanel: React.FC<{
   courseMap: Record<string, string>;
-}> = ({ courseMap }) => {
+  onLogin: () => void;
+}> = ({ courseMap, onLogin }) => {
   const {
     data: examData,
     isLoading,
+    isRefreshing,
     error,
     refresh,
+    selectedSemesterId,
     selectedEventId,
+    selectSemester,
     selectEvent,
   } = useExamSchedule();
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h2 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
-          Exam Schedule
-        </h2>
-      </div>
-
-      {error && <ErrorBanner error={error} onRetry={() => refresh()} />}
-
-      {examData && (examData.availableEvents?.length ?? 0) > 0 && (
-        <ExamFilterChips
-          events={examData.availableEvents ?? []}
-          selectedEventId={selectedEventId}
-          isLoading={isLoading}
-          onSelect={selectEvent}
-        />
-      )}
-
-      {isLoading && !examData ? (
-        <LoadingSkeleton label="Loading exam schedule…" />
-      ) : examData ? (
-        <ExamSchedule
-          schedule={examData}
-          courseMap={courseMap}
-        />
-      ) : (
-        <div className="rounded-3xl border border-dashed border-[var(--line-subtle)] bg-[var(--surface-card)] p-12 text-center">
-          <h3 className="text-base font-bold text-[var(--ink-strong)]">
-            No Exam Data Found
-          </h3>
-          <p className="text-xs text-[var(--ink-muted)] mt-1">
-            Could not retrieve exam schedule for the current session.
-          </p>
-        </div>
-      )}
-    </div>
+    <ExamScheduleSection
+      examData={examData}
+      isLoading={isLoading}
+      isRefreshing={isRefreshing}
+      error={error}
+      courseMap={courseMap}
+      selectedSemesterId={selectedSemesterId}
+      selectedEventId={selectedEventId}
+      onSelectSemester={selectSemester}
+      onSelectEvent={selectEvent}
+      onRetry={() => refresh()}
+      onLogin={onLogin}
+    />
   );
 };
 
@@ -281,7 +213,6 @@ export default function DashboardPage() {
       studentName={data?.student.name || "Student"}
       enrollment={data?.student.enrollment || activeEnrollment}
       attendanceRecords={data?.attendance}
-      onLogout={handleLogout}
       onRefresh={handleRefresh}
       isRefreshing={isRefreshingData || isLoading || isRefreshing}
       activeTab={activeTab}
@@ -394,7 +325,7 @@ export default function DashboardPage() {
       {/* Tab 3: Exam Schedule (keep-alive once visited) */}
       {visited.has("exam") && (
         <div hidden={activeTab !== "exam"}>
-          <ExamTabPanel courseMap={courseMap} />
+          <ExamTabPanel courseMap={courseMap} onLogin={() => logoutAndRedirect(router)} />
         </div>
       )}
 

@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { SettingsPanel } from "@/components/SettingsPanel";
+import { Typing } from "@/components/loading-ui/typing";
 import { useDashboard } from "@/hooks/useDashboard";
 import { useHydrated } from "@/hooks/useHydrated";
 import { loadSession } from "@/lib/session";
@@ -18,6 +19,7 @@ export default function SettingsPage() {
   const router = useRouter();
   const isHydrated = useHydrated();
   const [enrollment, setEnrollment] = useState<string | null>(null);
+  const [isRefreshingData, setIsRefreshingData] = useState(false);
 
   const session = useMemo(() => (isHydrated ? loadSession() : null), [isHydrated]);
   const activeEnrollment = isHydrated
@@ -34,16 +36,24 @@ export default function SettingsPage() {
     setEnrollment(stored.enrollment);
   }, [router, isHydrated]);
 
-  const { data, cachedAt } = useDashboard(activeEnrollment);
+  const { data, cachedAt, isLoading, isRefreshing, invalidateCache } =
+    useDashboard(activeEnrollment);
 
   const handleLogout = () => logoutAndRedirect(router);
+
+  const handleRefresh = async () => {
+    if (isRefreshingData || isRefreshing || isLoading) return;
+    setIsRefreshingData(true);
+    await invalidateCache();
+    setIsRefreshingData(false);
+  };
 
   if (!activeEnrollment) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[var(--surface-page)] font-nunito">
-        <div className="text-center">
-          <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-accent-primary border-t-transparent" />
-          <p className="text-sm font-bold text-[var(--ink-muted)]">Checking session...</p>
+        <div className="flex flex-col items-center gap-3 text-center">
+          <Typing size="lg" duration={0.85} className="text-accent-primary" />
+          <p className="text-sm font-semibold text-[var(--ink-muted)]">Checking session...</p>
         </div>
       </div>
     );
@@ -53,7 +63,10 @@ export default function SettingsPage() {
     <DashboardLayout
       studentName={data?.student.name || session?.name || "Student"}
       enrollment={data?.student.enrollment || activeEnrollment}
-      onLogout={handleLogout}
+      attendanceRecords={data?.attendance}
+      onRefresh={handleRefresh}
+      isRefreshing={isRefreshingData || isLoading || isRefreshing}
+      lastSyncedAt={cachedAt}
     >
       <div className="mx-auto w-full max-w-lg">
         <h2 className="mb-6 text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">

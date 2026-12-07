@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useMemo, Suspense } from "react";
+import Link from "next/link";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { FigmaCard } from "@/components/base";
@@ -35,6 +36,7 @@ function SubjectDetailContent() {
     undefined;
   const subjectName = safeDecodeSubject(rawId);
   const detailLink = searchParams.get("link");
+  const hasSubjectTarget = Boolean(rawId || detailLink);
 
   // URL-passed percentages (available immediately; preserve explicit 0%)
   const parseOptionalPct = (raw: string | null): number | null => {
@@ -67,24 +69,24 @@ function SubjectDetailContent() {
   const [extraBunks, setExtraBunks] = useState(0);
   const [retroFixes, setRetroFixes] = useState(0);
 
-  const { data, isLoading, isRetrying, error, fetchDetails } = useAttendanceDetails(
+  const { data, isLoading, isRetrying, cachedAt, error, fetchDetails } = useAttendanceDetails(
     subjectName,
     activeDetailLink
   );
 
   useEffect(() => {
     const session = loadSession();
-    const stored = session?.enrollment || localStorage.getItem("enrollment");
-    if (!stored) {
-      router.push("/login");
+    if (!session?.token || !session?.enrollment) {
+      router.replace("/login");
       return;
     }
+    const stored = session.enrollment;
     setEnrollment(stored);
-    setStudentName(session?.name || localStorage.getItem("studentName") || stored);
+    setStudentName(session.name || localStorage.getItem("studentName") || stored);
 
     // If detailLink was not provided in the URL query string (direct visit or bookmark),
     // recover from dashboard cache (hydrating IndexedDB first if localStorage missed).
-    if (detailLink) return;
+    if (detailLink || !rawId) return;
 
     let cancelled = false;
 
@@ -130,7 +132,7 @@ function SubjectDetailContent() {
     return () => {
       cancelled = true;
     };
-  }, [router, detailLink, subjectName]);
+  }, [router, detailLink, rawId, subjectName]);
 
   useEffect(() => {
     if (enrollment && activeDetailLink) fetchDetails();
@@ -185,9 +187,31 @@ function SubjectDetailContent() {
   // 1e-9 guards float error from the fractional baseAttended; fine for class counts.
   const retroNeeded = Math.max(0, Math.ceil((targetPercentage * baseHeld) / 100 - baseAttended - 1e-9));
 
-  const handleLogout = () => logoutAndRedirect(router);
-
   if (!enrollment) return null;
+
+  if (!hasSubjectTarget) {
+    return (
+      <DashboardLayout studentName={studentName} enrollment={enrollment}>
+        <div className="rounded-3xl border border-dashed border-[var(--line-subtle)] bg-[var(--surface-card)] p-8 sm:p-12 text-center space-y-3">
+          <Calendar className="w-10 h-10 text-[var(--ink-muted)] mx-auto" />
+          <h2 className="text-lg font-bold text-[var(--ink-strong)]">
+            No subject selected
+          </h2>
+          <p className="text-xs text-[var(--ink-muted)] max-w-sm mx-auto">
+            Select a course from your Attendance dashboard to view its daily log and attendance calculator.
+          </p>
+          <div className="pt-2">
+            <Link
+              href="/dashboard"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ink-strong)] px-4 py-2 text-xs font-bold text-[var(--surface-page)] hover:opacity-90 transition-opacity"
+            >
+              Back to Attendance
+            </Link>
+          </div>
+        </div>
+      </DashboardLayout>
+    );
+  }
 
   const handleAttend = () => {
     setExtraAttends((prev) => prev + 1);
@@ -208,6 +232,7 @@ function SubjectDetailContent() {
   const resetSimulation = () => {
     setExtraAttends(0);
     setExtraBunks(0);
+    setRetroFixes(0);
   };
 
   const displayPercent = totalCount > 0 ? (attendedCount / totalCount) * 100 : officialPct;
@@ -249,7 +274,9 @@ function SubjectDetailContent() {
     <DashboardLayout
       studentName={studentName}
       enrollment={enrollment}
-      onLogout={handleLogout}
+      onRefresh={activeDetailLink ? () => fetchDetails(true) : undefined}
+      isRefreshing={isLoading || isRetrying}
+      lastSyncedAt={cachedAt}
     >
       {/* Header */}
       <div className="mb-6">
@@ -426,10 +453,10 @@ function SubjectDetailContent() {
                   </div>
                 </div>
 
-                {data && (extraAttends > 0 || extraBunks > 0) && (
+                {data && (extraAttends > 0 || extraBunks > 0 || fixes > 0) && (
                   <button
                     onClick={resetSimulation}
-                    className="w-full mt-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)] hover:text-[var(--ink-strong)] transition-colors"
+                    className="w-full mt-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)] hover:text-[var(--ink-strong)] transition-colors cursor-pointer"
                   >
                     ↻ Reset to Actual
                   </button>
