@@ -330,12 +330,21 @@ async function authenticateWebToken(
     typeof regdata.token !== "string" ||
     !regdata.token
   ) {
-    throw new PortalError(
-      parsed?.status?.errors
-        ? String(parsed.status.errors)
-        : "Authentication failed.",
-      { code: "INVALID_PASSWORD", httpStatus: 401 }
-    );
+    const rawErrors = parsed?.status?.errors;
+    const errorMsg = Array.isArray(rawErrors)
+      ? rawErrors.filter(Boolean).join(", ")
+      : rawErrors
+        ? String(rawErrors)
+        : "";
+    const isInvalidCreds =
+      !errorMsg ||
+      /invalid.*(password|credential|user|login)|wrong.*password|incorrect.*password|password.*incorrect|mismatch/i.test(
+        errorMsg
+      );
+    throw new PortalError(errorMsg || "Authentication failed.", {
+      code: isInvalidCreds ? "INVALID_PASSWORD" : "PORTAL_ERROR",
+      httpStatus: 401,
+    });
   }
 
   const instituteList = Array.isArray(regdata.institutelist)
@@ -465,7 +474,7 @@ export async function refreshPortalToken(signal?: AbortSignal): Promise<{
     );
 
     const text = await res.text();
-    if (!text.trim()) return { ok: false };
+    if (!res.ok || !text.trim()) return { ok: false };
 
     const parsed = parseJsonText(text) as {
       response?: Record<string, unknown>;
@@ -477,18 +486,24 @@ export async function refreshPortalToken(signal?: AbortSignal): Promise<{
       .map((k) => r[k])
       .find((v): v is string => typeof v === "string" && v.length > 0);
 
-    if (rotatedToken) {
-      const latest = loadSession();
-      if (!latest || latest.enrollment !== session.enrollment) {
-        return { ok: false };
-      }
-      saveSession({
-        ...latest,
-        token: rotatedToken,
-        tokenExpiry: jwtExpiry(rotatedToken),
-        issuedAt: Date.now(),
-      });
+    if (!rotatedToken) {
+      return { ok: false };
     }
+
+    const latest = loadSession();
+    if (!latest || latest.enrollment !== session.enrollment) {
+      return { ok: false };
+    }
+    saveSession({
+      ...latest,
+      token: rotatedToken,
+      tokenExpiry: jwtExpiry(rotatedToken),
+      tokendate:
+        typeof r.tokendate === "string" && r.tokendate
+          ? r.tokendate
+          : latest.tokendate,
+      issuedAt: Date.now(),
+    });
     lastRefreshAt = Date.now();
     return { ok: true };
   } catch (err) {
@@ -523,6 +538,9 @@ async function silentReLogin(signal?: AbortSignal): Promise<{
 
       const solved = await solveCampusLynxCaptcha(captcha.image);
       if (!solved || solved.length !== 5) {
+        if (attempt < MAX_CAPTCHA_ATTEMPTS) {
+          await new Promise((r) => setTimeout(r, 200));
+        }
         continue;
       }
 
@@ -568,7 +586,7 @@ async function silentReLogin(signal?: AbortSignal): Promise<{
       }
 
       // Wrong captcha guess (`INVALID_CAPTCHA`) or transient upstream glitch — retry with fresh captcha
-      if (!(err instanceof PortalError && err.code === "INVALID_CAPTCHA") && attempt < MAX_CAPTCHA_ATTEMPTS) {
+      if (attempt < MAX_CAPTCHA_ATTEMPTS) {
         await new Promise((r) => setTimeout(r, 200));
       }
     }
@@ -639,8 +657,8 @@ export function recoverPortalSession(
       return true;
     }
     if (tier1.networkError) {
-      setSessionStatus("authenticated");
-      return true;
+      setSessionStatus("expired");
+      return false;
     }
 
     // Check if a sibling tab/login installed a fresh token meanwhile
@@ -660,8 +678,8 @@ export function recoverPortalSession(
       return true;
     }
     if (tier2.networkError) {
-      setSessionStatus("authenticated");
-      return true;
+      setSessionStatus("expired");
+      return false;
     }
 
     const after = loadSession();
@@ -748,16 +766,30 @@ async function executeAuthenticated<T>(
       const recoveredToken = await tryRecover(true);
       if (recoveredToken) {
         res = await run(recoveredToken);
+        if (res.status === 401) {
+          cleanupResponse(res);
+          throw new SessionExpiredError();
+        }
+        if (!res.ok) {
+          cleanupResponse(res);
+          throw toPortalError(null, res.status);
+        }
         buf = await res.arrayBuffer();
+      }
+      if (buf.byteLength === 0) {
+        throw new SessionExpiredError();
       }
     }
     return new Uint8Array(buf) as unknown as T;
   }
 
   let text = await res.text();
+  if (res.status >= 500 && !text.trim()) {
+    assertUpstreamAvailable(res);
+  }
 
   // CampusLynx returns 200 with empty body when token expired
-  if (!text || !text.trim()) {
+  if (res.ok && (!text || !text.trim())) {
     const recoveredToken = await tryRecover(true);
     if (recoveredToken) {
       res = await run(recoveredToken);
@@ -780,6 +812,7 @@ async function executeAuthenticated<T>(
         if (recoveredToken) {
           return executeAuthenticated<T>(run, { ...opts, skipRefresh: true });
         }
+        throw err;
       }
     }
   }

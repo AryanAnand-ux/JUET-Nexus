@@ -47,6 +47,7 @@ const ErrorBanner: React.FC<{
   onLogin?: () => void;
 }> = ({ error, onRetry, onLogin }) => {
   const isAuthError =
+    error.code === "SESSION_EXPIRED" ||
     error.code === "NO_SESSION" ||
     error.code === "UNAUTHORIZED" ||
     error.code === "INVALID_SESSION" ||
@@ -296,7 +297,7 @@ export default function DashboardPage() {
     >
       {/* Tab 1: Attendance (always mounted) */}
       <div hidden={activeTab !== "attendance"}>
-        {error && <ErrorBanner error={error} onRetry={refresh} onLogin={() => router.push("/login")} />}
+        {error && <ErrorBanner error={error} onRetry={refresh} onLogin={() => logoutAndRedirect(router)} />}
 
         {isLoading && !data ? (
           <LoadingSkeleton />

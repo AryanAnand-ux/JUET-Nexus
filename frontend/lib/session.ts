@@ -211,7 +211,8 @@ export async function saveCredentials(
       false,
       ["encrypt", "decrypt"]
     );
-    const { key } = await getOrCreateCryptoKey(candidate);
+    const { key, persistent } = await getOrCreateCryptoKey(candidate);
+    if (!persistent) return;
     const iv = window.crypto.getRandomValues(new Uint8Array(12));
     const enc = enrollment.toUpperCase();
     const ad = additionalData(enc);
@@ -259,11 +260,32 @@ export async function loadCredentials(
   }
 }
 
-/** Remove stored credentials (called on logout). */
+async function clearCryptoKey(): Promise<void> {
+  try {
+    const db = await openCredDb();
+    await new Promise<void>((resolve) => {
+      try {
+        const tx = db.transaction("keys", "readwrite");
+        tx.objectStore("keys").delete("password");
+        tx.oncomplete = () => resolve();
+        tx.onabort = tx.onerror = () => resolve();
+      } catch {
+        resolve();
+      }
+    }).finally(() => db.close());
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Remove stored credentials and device key (called on logout). */
 export function clearCredentials(): void {
   try {
     safeStorage()?.removeItem(CRED_KEY);
   } catch {
     /* ignore */
+  }
+  if (typeof window !== "undefined" && typeof indexedDB !== "undefined") {
+    void clearCryptoKey();
   }
 }

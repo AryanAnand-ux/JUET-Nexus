@@ -449,7 +449,7 @@ function SubjectDetailContent() {
           error={error}
           detailLink={detailLink}
           onRetry={() => fetchDetails(true)}
-          onLogin={() => router.push("/login")}
+          onLogin={() => logoutAndRedirect(router)}
         />
       </div>
     </DashboardLayout>

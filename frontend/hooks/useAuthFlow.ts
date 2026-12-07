@@ -182,7 +182,9 @@ export function useAuthFlow(): UseAuthFlowReturn {
         await fetchCaptcha({ keepError: true });
         return false;
       } finally {
-        setIsLoading(false);
+        if (authAbortRef.current === controller) {
+          setIsLoading(false);
+        }
       }
     },
     [captcha, fetchCaptcha, completeLogin]
