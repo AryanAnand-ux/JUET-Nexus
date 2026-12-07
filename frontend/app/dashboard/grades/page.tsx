@@ -56,7 +56,7 @@ export default function GradesPage() {
     }
   }, [router, isHydrated]);
 
-  const { data: gradesData, isLoading, error, refresh } = useGrades();
+  const { data: gradesData, isLoading, error, refresh } = useGrades(Boolean(activeEnrollment));
 
   const studentName = isHydrated && typeof window !== "undefined"
     ? localStorage.getItem("studentName") || "Student"

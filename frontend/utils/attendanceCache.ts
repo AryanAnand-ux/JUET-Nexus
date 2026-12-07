@@ -53,6 +53,10 @@ registerIdbHydrationHandler((record) => {
 
 // Global in-flight requests map to prevent duplicate network calls across hooks/prefetchers
 export const inFlightDetailsRequests = new Map<string, Promise<AttendanceDetailsResponse>>();
+const inFlightAbortState = new Map<
+  Promise<AttendanceDetailsResponse>,
+  { controller: AbortController; activeWaiters: number }
+>();
 
 export const CLIENT_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days (persist historical logs across sessions)
 export const CLIENT_STALE_THRESHOLD_MS = 15 * 60 * 1000; // Fallback threshold (used only when portal-day check can't apply)
@@ -221,6 +225,10 @@ export function setStoredAttendanceDetail(
  */
 export function clearAttendanceDetailCache(enrollment?: string | null): void {
   detailsMemoryCache.clear();
+  for (const state of inFlightAbortState.values()) {
+    state.controller.abort();
+  }
+  inFlightAbortState.clear();
   inFlightDetailsRequests.clear();
 
   if (typeof window === "undefined") return;
@@ -273,8 +281,13 @@ export async function fetchAttendanceDetailDirect(
   isRefresh = false,
   signal?: AbortSignal,
   checksum?: string,
-  timeoutMs?: number
+  timeoutMs?: number,
+  skipInFlightDedupe = false
 ): Promise<AttendanceDetailsResponse> {
+  if (signal?.aborted) {
+    throw signal.reason ?? new DOMException("Aborted", "AbortError");
+  }
+
   const cacheKey = getMemoryCacheKey(subject, link, enrollment);
 
   // If not explicitly refreshing, return cached data when checksum matches or entry is fresh
@@ -285,13 +298,51 @@ export async function fetchAttendanceDetailDirect(
     }
   }
 
+  const awaitSharedPromise = (sharedPromise: Promise<AttendanceDetailsResponse>) => {
+    const abortEntry = inFlightAbortState.get(sharedPromise);
+    if (!abortEntry) {
+      return raceWithAbort(sharedPromise, signal);
+    }
+
+    abortEntry.activeWaiters += 1;
+    let released = false;
+    const onCallerAbort = () => {
+      if (released) return;
+      released = true;
+      abortEntry.activeWaiters -= 1;
+      if (abortEntry.activeWaiters <= 0) {
+        abortEntry.controller.abort();
+      }
+    };
+
+    if (signal) {
+      signal.addEventListener("abort", onCallerAbort, { once: true });
+    }
+
+    return raceWithAbort(sharedPromise, signal).finally(() => {
+      if (signal) {
+        signal.removeEventListener("abort", onCallerAbort);
+      }
+      if (!released) {
+        released = true;
+        abortEntry.activeWaiters -= 1;
+      }
+    });
+  };
+
   // Deduplicate against an already running in-flight request
   const existingPromise = inFlightDetailsRequests.get(cacheKey);
-  if (existingPromise && !isRefresh) {
-    return raceWithAbort(existingPromise, signal);
+  if (existingPromise && !skipInFlightDedupe) {
+    return awaitSharedPromise(existingPromise);
   }
 
-  const fetchPromise = (async () => {
+  if (existingPromise && skipInFlightDedupe) {
+    inFlightAbortState.get(existingPromise)?.controller.abort();
+  }
+
+  const internalController = new AbortController();
+  let fetchPromise!: Promise<AttendanceDetailsResponse>;
+  fetchPromise = (async () => {
     try {
       const ref = parseDetailLink(link);
       if (!ref) {
@@ -300,7 +351,10 @@ export async function fetchAttendanceDetailDirect(
       const responseData = await fetchAttendanceDetail(
         {
           postEncrypted: (path, payload, options) =>
-            postEncrypted(path, payload, { timeout: timeoutMs ?? options?.timeout }),
+            postEncrypted(path, payload, {
+              timeout: timeoutMs ?? options?.timeout,
+              signal: options?.signal ?? internalController.signal,
+            }),
         },
         ref,
         {
@@ -309,15 +363,23 @@ export async function fetchAttendanceDetailDirect(
           individualsubjectcode: ref.individualsubjectcode,
           components: ref.components,
           officialPercentage: ref.officialPercentage,
-        }
+        },
+        { signal: internalController.signal }
       );
       setStoredAttendanceDetail(subject, link, responseData, enrollment, checksum);
       return responseData;
     } finally {
-      inFlightDetailsRequests.delete(cacheKey);
+      inFlightAbortState.delete(fetchPromise);
+      if (inFlightDetailsRequests.get(cacheKey) === fetchPromise) {
+        inFlightDetailsRequests.delete(cacheKey);
+      }
     }
   })();
 
+  inFlightAbortState.set(fetchPromise, {
+    controller: internalController,
+    activeWaiters: 0,
+  });
   inFlightDetailsRequests.set(cacheKey, fetchPromise);
-  return raceWithAbort(fetchPromise, signal);
+  return awaitSharedPromise(fetchPromise);
 }

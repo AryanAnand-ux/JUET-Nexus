@@ -17,7 +17,7 @@ export interface AttendancePrefetchStatus {
   failed: number;
 }
 
-const MAX_CONCURRENT_PREFETCH = 5; // Stay within browser per-origin socket limits
+const MAX_CONCURRENT_PREFETCH = 2; // Stay well below browser per-origin socket limit so UI routes remain uncontested
 const INITIAL_PREFETCH_DELAY_MS = 500; // Let Phase 2 dashboard extras start uncontested
 const TASK_STAGGER_MS = 0;
 
@@ -25,6 +25,11 @@ const TASK_STAGGER_MS = 0;
 // only fresh app open, login, or an explicit dashboard refresh (`juet:dashboard-updated`)
 // resets this.
 let completedPrefetchEnrollment: string | null = null;
+
+export function clearPrefetchState(): void {
+  completedPrefetchEnrollment = null;
+  publishPendingSubjects(new Set());
+}
 
 // Live set of subjects currently queued/fetching in background prefetch
 let currentPendingSubjects = new Set<string>();
@@ -252,6 +257,10 @@ export function useAttendancePrefetch(
       clearTimeout(timer);
       controller.abort();
       publishPendingSubjects(new Set());
+      setStatus((prev) => ({
+        ...prev,
+        isPrefetching: false,
+      }));
       isRunningRef.current = false;
     };
   }, [attendanceRecords, enrollment, refreshTrigger, enabled]);

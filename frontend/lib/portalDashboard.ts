@@ -52,13 +52,13 @@ import type {
   SemesterRecord,
   StudentInfo,
 } from "@/types";
-import { PortalError } from "./errors";
+import { PortalError } from "./errors.ts";
 import {
   fetchAttendanceSummary,
   fetchRegistrationsOrdered,
   parseDetailLink,
   type PortalRegistration,
-} from "./portalAttendance";
+} from "./portalAttendance.ts";
 
 // ---------------------------------------------------------------------------
 // Endpoints
@@ -767,16 +767,23 @@ export async function fetchMarkRows(
     }
   }
 
-  // 3b: Collect distinct exameventid values from any fetched rows so far
+  // 3b: Track events already returned in baseJson so Step 3c avoids duplicate EXAM_MARKS_PATH calls
+  const alreadyQueriedEventIds = new Set<string>();
   for (const row of jsonRows) {
-    addEventId((row as any).exameventid ?? (row as any).examEventId ?? (row as any).eventid);
+    const id = String(
+      (row as any).exameventid ?? (row as any).examEventId ?? (row as any).eventid ?? ""
+    ).trim();
+    if (id) {
+      alreadyQueriedEventIds.add(id);
+      addEventId(id);
+    }
   }
 
-  // 3c: For each known event ID (from getstudentexamevents / baseJson), query marks
+  // 3c: For each remaining event ID not yet covered by baseJson, query marks
   // Cap to at most 8 events to prevent request storms against CampusLynx.
-  if (knownEventIds.size > 0) {
-    const ids = [...knownEventIds].slice(0, 8);
-    const perEventPromises = ids.map(async (exameventid) => {
+  const pendingEventIds = [...knownEventIds].filter((id) => !alreadyQueriedEventIds.has(id)).slice(0, 8);
+  if (pendingEventIds.length > 0) {
+    const perEventPromises = pendingEventIds.map(async (exameventid) => {
       try {
         const rawRes = await transport.postEncrypted(EXAM_MARKS_PATH, {
           instituteid: args.instituteid,

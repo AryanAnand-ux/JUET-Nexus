@@ -160,7 +160,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 }) => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const pathname = usePathname();
-  // Background prefetch runs 1 subject at a time (after initial paint) so it
+  // Background prefetch runs 2 subjects at a time (after initial paint) so it
   // populates localStorage/memory cache without saturating CampusLynx.
   const enablePrefetch = true;
   const sidebarRef = React.useRef<HTMLDivElement>(null);

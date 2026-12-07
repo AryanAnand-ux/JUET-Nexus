@@ -123,7 +123,10 @@ export function useAttendanceDetails(
           link,
           enrollment,
           isRetry,
-          controller.signal
+          controller.signal,
+          undefined,
+          undefined,
+          isRetry
         );
 
         setState({
@@ -195,7 +198,9 @@ export function useAttendanceDetails(
           isRetrying: false,
         }));
       } finally {
-        inFlightRef.current = false;
+        if (abortControllerRef.current === controller) {
+          inFlightRef.current = false;
+        }
       }
     },
     [subject, link]

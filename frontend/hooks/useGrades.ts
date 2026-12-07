@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { postEncrypted } from "@/lib/portalClient";
 import { fetchGradeCard } from "@/lib/portalGrades";
 import { loadSession } from "@/lib/session";
@@ -22,7 +22,16 @@ export interface GradesState {
 const GRADES_CACHE_TTL_MS = 10 * 60 * 1000;
 const inFlightGradesByEnrollment = new Map<string, Promise<GradeCardResponse[]>>();
 
-export function useGrades() {
+export function clearGradesCache(enrollment?: string | null): void {
+  if (enrollment) {
+    inFlightGradesByEnrollment.delete(enrollment.trim().toUpperCase());
+    return;
+  }
+  inFlightGradesByEnrollment.clear();
+}
+
+export function useGrades(enabled = true) {
+  const isMountedRef = useRef(true);
   const [state, setState] = useState<GradesState>(() => {
     const session = loadSession();
     if (session?.enrollment) {
@@ -45,8 +54,10 @@ export function useGrades() {
   });
 
   const fetchGrades = useCallback(async (force = false) => {
+    if (!enabled) return;
     const session = loadSession();
     if (!session?.token || !session?.instituteid) {
+      if (!isMountedRef.current) return;
       setState((prev) => ({
         ...prev,
         error: {
@@ -98,19 +109,22 @@ export function useGrades() {
       }));
 
       const enrollmentKey = session.enrollment.trim().toUpperCase();
-      let promise = inFlightGradesByEnrollment.get(enrollmentKey);
+      let promise = !force ? inFlightGradesByEnrollment.get(enrollmentKey) : undefined;
       if (!promise) {
-        promise = fetchGradeCard(
+        const nextPromise = fetchGradeCard(
           { postEncrypted: (path, payload) => postEncrypted(path, payload) },
           session
         ).finally(() => {
-          inFlightGradesByEnrollment.delete(enrollmentKey);
+          if (inFlightGradesByEnrollment.get(enrollmentKey) === nextPromise) {
+            inFlightGradesByEnrollment.delete(enrollmentKey);
+          }
         });
-        inFlightGradesByEnrollment.set(enrollmentKey, promise);
+        promise = nextPromise;
+        inFlightGradesByEnrollment.set(enrollmentKey, nextPromise);
       }
       const responseData = await promise;
 
-      if (loadSession()?.enrollment?.trim().toUpperCase() !== enrollmentKey) {
+      if (!isMountedRef.current || loadSession()?.enrollment?.trim().toUpperCase() !== enrollmentKey) {
         return;
       }
 
@@ -122,6 +136,7 @@ export function useGrades() {
         error: null,
       });
     } catch (error: unknown) {
+      if (!isMountedRef.current) return;
       const isOffline =
         typeof navigator !== "undefined" && navigator.onLine === false;
       if ((!force || isOffline) && entry?.data) {
@@ -155,10 +170,14 @@ export function useGrades() {
         isLoading: false,
       }));
     }
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
+    isMountedRef.current = true;
     fetchGrades();
+    return () => {
+      isMountedRef.current = false;
+    };
   }, [fetchGrades]);
 
   useEffect(() => {

@@ -22,7 +22,7 @@
  */
 
 import type { GradeCardResponse, GradeSubject } from "@/types";
-import { PortalError } from "./errors.ts";
+import { isAuthError } from "./errors.ts";
 import type { JuetSession } from "./session";
 
 type PortalIdentity = JuetSession;
@@ -78,6 +78,31 @@ function extractGradeRawData(gradeRes: any): unknown {
     gradeRes?.response?.semesterdata ||
     gradeRes?.response
   );
+}
+
+function semesterSortRank(semesterLabel: string): number {
+  const s = String(semesterLabel ?? "").trim().toUpperCase();
+  // Pure numeric / "SEMESTER 8" / "S8"
+  const semNumMatch = s.match(/^(?:SEM(?:ESTER)?\s*)?(\d{1,2})$/);
+  if (semNumMatch) {
+    return parseInt(semNumMatch[1], 10);
+  }
+  // CampusLynx registration labels such as "EVEN 2026" / "ODD 2025" / "2025-26 EVEN"
+  const yearMatch = s.match(/(20\d{2})/);
+  if (yearMatch) {
+    const year = parseInt(yearMatch[1], 10);
+    const termWeight = s.includes("EVEN") || s.includes("SUMMER") ? 2 : s.includes("ODD") ? 1 : 0;
+    return year * 10 + termWeight;
+  }
+  return 0;
+}
+
+function sortGradeCardsDescending(cards: GradeCardResponse[]): GradeCardResponse[] {
+  return [...cards].sort((a, b) => {
+    const rankDiff = semesterSortRank(b.semester) - semesterSortRank(a.semester);
+    if (rankDiff !== 0) return rankDiff;
+    return 0;
+  });
 }
 
 function parseGradeCardPayload(
@@ -197,10 +222,7 @@ export async function fetchGradeCard(
       branchid = text(info.branchid || info.branch_id || "");
       programid = text(info.programid || info.program_id || "");
     }
-  } else if (
-    infoResult.reason instanceof PortalError &&
-    infoResult.reason.httpStatus === 401
-  ) {
+  } else if (isAuthError(infoResult.reason)) {
     throw infoResult.reason;
   }
 
@@ -209,32 +231,45 @@ export async function fetchGradeCard(
     if (Array.isArray(regRes?.response?.registrations)) {
       registrations = regRes.response.registrations as Array<Record<string, unknown>>;
     }
-  } else if (
-    regResult.reason instanceof PortalError &&
-    regResult.reason.httpStatus === 401
-  ) {
+  } else if (isAuthError(regResult.reason)) {
     throw regResult.reason;
   }
 
-  // Step 2: official bundle flow — showstudentgradecard per registration
+  // Step 2: official bundle flow — showstudentgradecard per registration (capped at 3 concurrent)
   if (branchid && programid && registrations.length > 0) {
     try {
-      const cardResults = await Promise.allSettled(
-        registrations
-          .filter((r) => text(r?.registrationid))
-          .map(async (reg) => {
-            const registrationid = text(reg.registrationid);
-            const fallbackSem = text(
-              reg.registrationdesc || reg.registrationcode || "Semester"
-            );
-            const cardRes = (await transport.postEncrypted(SHOW_GRADECARD_PATH, {
-              instituteid: identity.instituteid,
-              registrationid,
-              branchid,
-              programid,
-            })) as any;
-            return parseGradeCardPayload(extractGradeRawData(cardRes), fallbackSem);
-          })
+      const eligibleRegs = registrations.filter((r) => text(r?.registrationid));
+      const cardResults: Array<PromiseSettledResult<GradeCardResponse[]>> = new Array(
+        eligibleRegs.length
+      );
+      let cursor = 0;
+      const workerCount = Math.min(3, eligibleRegs.length);
+
+      await Promise.all(
+        Array.from({ length: workerCount }, async () => {
+          while (cursor < eligibleRegs.length) {
+            const idx = cursor++;
+            const reg = eligibleRegs[idx];
+            try {
+              const registrationid = text(reg.registrationid);
+              const fallbackSem = text(
+                reg.registrationdesc || reg.registrationcode || "Semester"
+              );
+              const cardRes = (await transport.postEncrypted(SHOW_GRADECARD_PATH, {
+                instituteid: identity.instituteid,
+                registrationid,
+                branchid,
+                programid,
+              })) as any;
+              cardResults[idx] = {
+                status: "fulfilled",
+                value: parseGradeCardPayload(extractGradeRawData(cardRes), fallbackSem),
+              };
+            } catch (reason) {
+              cardResults[idx] = { status: "rejected", reason };
+            }
+          }
+        })
       );
 
       const combined: GradeCardResponse[] = [];
@@ -243,17 +278,16 @@ export async function fetchGradeCard(
           combined.push(...res.value);
         } else if (
           res.status === "rejected" &&
-          res.reason instanceof PortalError &&
-          res.reason.httpStatus === 401
+          isAuthError(res.reason)
         ) {
           throw res.reason;
         }
       }
       if (combined.length > 0) {
-        return combined;
+        return sortGradeCardsDescending(combined);
       }
     } catch (err) {
-      if (err instanceof PortalError && err.httpStatus === 401) {
+      if (isAuthError(err)) {
         throw err;
       }
       // Fall through to legacy getstudentgradecard fallback
@@ -273,7 +307,7 @@ export async function fetchGradeCard(
         if (!studentid) studentid = text(loadRow.studentid);
       }
     } catch (err) {
-      if (err instanceof PortalError && err.httpStatus === 401) {
+      if (isAuthError(err)) {
         throw err;
       }
       // Keep best-effort studentid / stynumber
@@ -291,5 +325,7 @@ export async function fetchGradeCard(
     studentid,
   })) as any;
 
-  return parseGradeCardPayload(extractGradeRawData(gradeRes));
+  return sortGradeCardsDescending(
+    parseGradeCardPayload(extractGradeRawData(gradeRes))
+  );
 }

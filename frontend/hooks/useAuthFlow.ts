@@ -64,6 +64,7 @@ export function useAuthFlow(): UseAuthFlowReturn {
   const [error, setError] = useState<AuthError | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const authAbortRef = useRef<AbortController | null>(null);
+  const captchaAbortRef = useRef<AbortController | null>(null);
 
   const completeLogin = useCallback(
     async (enrollment: string, password: string) => {
@@ -80,6 +81,10 @@ export function useAuthFlow(): UseAuthFlowReturn {
   );
 
   const fetchCaptcha = useCallback(async (options?: { keepError?: boolean }) => {
+    captchaAbortRef.current?.abort();
+    const controller = new AbortController();
+    captchaAbortRef.current = controller;
+
     setIsFetchingCaptcha(true);
     if (!options?.keepError) {
       setError(null);
@@ -87,8 +92,10 @@ export function useAuthFlow(): UseAuthFlowReturn {
 
     let lastError: unknown = null;
     for (let attempt = 1; attempt <= 2; attempt++) {
+      if (controller.signal.aborted) return;
       try {
-        const raw = await getCaptcha();
+        const raw = await getCaptcha(controller.signal);
+        if (controller.signal.aborted) return;
         setCaptcha({
           image: toDataUri(raw.image),
           sessionToken: raw.hidden,
@@ -98,6 +105,7 @@ export function useAuthFlow(): UseAuthFlowReturn {
         setIsFetchingCaptcha(false);
         return;
       } catch (err) {
+        if (controller.signal.aborted) return;
         lastError = err;
         if (attempt < 2) {
           await new Promise((r) => setTimeout(r, 800));
@@ -105,6 +113,7 @@ export function useAuthFlow(): UseAuthFlowReturn {
       }
     }
 
+    if (controller.signal.aborted) return;
     const message =
       lastError instanceof PortalError
         ? lastError.message
@@ -201,6 +210,10 @@ export function useAuthFlow(): UseAuthFlowReturn {
 
   useEffect(() => {
     fetchCaptcha();
+    return () => {
+      captchaAbortRef.current?.abort();
+      authAbortRef.current?.abort();
+    };
   }, [fetchCaptcha]);
 
   return {
