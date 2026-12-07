@@ -21,6 +21,7 @@ import {
 import { loadSession } from "@/lib/session";
 import {
   getCached,
+  hydrateCacheKeyFromIdb,
   hydrateFeatureCacheFromIdb,
   sessionCacheKey,
   setCached,
@@ -343,7 +344,8 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
         ttl: ttl || 0,
         cachedAt: fetchedAt,
         isLoading: false,
-        isRefreshing: Boolean(enrollment && inFlightExtrasEnrollment === enrollment.toUpperCase()),
+        // Attendance overview is complete; keep Phase 2 extras quiet without keeping attendance cards spinning.
+        isRefreshing: false,
         error: null,
       }));
 
@@ -499,41 +501,52 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
       return;
     }
 
-    // Hydrate from IndexedDB before attempting any network request.
+    const isOnline = typeof navigator === "undefined" || navigator.onLine !== false;
+    if (isOnline) {
+      // Start fresh network fetch immediately without waiting on IndexedDB open/scan.
+      lastAutoRefreshAt = Date.now();
+      void fetchDashboard(false, true);
+    }
+
+    // Concurrently perform an O(1) lookup for the dashboard snapshot in IndexedDB so
+    // cached data renders immediately if it arrives before the network response, then warm remaining keys.
     void (async () => {
-      await hydrateFeatureCacheFromIdb(key);
+      const idbDash = await hydrateCacheKeyFromIdb<DashboardResponse>(
+        sessionCacheKey("dashboard", key),
+        key
+      );
       if (cancelled) return;
 
-      const restored = readCachedDashboard(enrollment);
-      if (restored) {
-        setState((prev) => ({
-          ...prev,
-          data: restored.data,
-          cached: true,
-          cachedAt: restored.fetchedAt,
-          isLoading: false,
-          error: null,
-        }));
-
-        if (typeof navigator === "undefined" || navigator.onLine !== false) {
-          lastAutoRefreshAt = Date.now();
-          fetchDashboard(false, true);
+      if (idbDash?.data) {
+        if (loadSession()?.enrollment?.trim().toUpperCase() !== key) return;
+        const fetchedAt = new Date(idbDash.ts);
+        if (
+          !sharedData ||
+          sharedData.enrollment !== key ||
+          idbDash.ts > sharedData.fetchedAt.getTime()
+        ) {
+          sharedData = { enrollment: key, data: idbDash.data, fetchedAt };
         }
-        return;
-      }
-
-      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        setState((prev) => {
+          if (prev.data && !prev.cached) return prev;
+          return {
+            ...prev,
+            data: prev.data ?? idbDash.data,
+            cached: true,
+            cachedAt: prev.cachedAt ?? fetchedAt,
+            isLoading: false,
+            error: null,
+          };
+        });
+      } else if (!isOnline) {
         setState((prev) => ({
           ...prev,
           isLoading: false,
           isRefreshing: false,
         }));
-        return;
       }
 
-      // No cached data (new login or cleared storage) — fetch immediately
-      lastAutoRefreshAt = Date.now();
-      fetchDashboard();
+      void hydrateFeatureCacheFromIdb(key);
     })();
 
     return () => {

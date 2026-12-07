@@ -18,8 +18,8 @@ export interface AttendancePrefetchStatus {
   failed: number;
 }
 
-const MAX_CONCURRENT_PREFETCH = 5; // Multiplexed over proxy HTTP/2 & keep-alive pool (maxSockets: 20)
-const INITIAL_PREFETCH_DELAY_MS = 250; // Brief head-start so Phase 2 extras dispatch uncontested
+const MAX_CONCURRENT_PREFETCH = 3; // Stay safely within browser socket pools when subjects have L/T/P components
+const INITIAL_PREFETCH_DELAY_MS = 500; // Let Phase 2 marks/CGPA extras start uncontested
 const TASK_STAGGER_MS = 0;
 
 // Module-level guard so navigating between routes does NOT re-trigger prefetch;

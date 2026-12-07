@@ -241,3 +241,110 @@ test("exam schedule: distinguishes no exam types from an empty timetable", async
   assert.deepEqual(withTypesButNoSchedule.items, []);
   assert.equal(withTypesButNoSchedule.availableEvents?.length, 1);
 });
+
+test("exam schedule: fetches semesters, events, and timetable concurrently when IDs are known, falling back if IDs moved", async () => {
+  let active = 0;
+  let maxConcurrent = 0;
+  const calledPaths: string[] = [];
+
+  const transport = {
+    async postEncrypted(path: string, payload: Record<string, unknown>) {
+      active += 1;
+      maxConcurrent = Math.max(maxConcurrent, active);
+      calledPaths.push(path.split("/").pop() ?? path);
+      await new Promise((r) => setTimeout(r, 15));
+      active -= 1;
+
+      if (path.includes("getsemestercode")) {
+        return {
+          response: {
+            semesterCodeinfo: {
+              semestercode: [
+                { registrationid: "reg-8", registrationdesc: "Semester 8" },
+              ],
+            },
+          },
+        };
+      }
+      if (path.includes("getstudentexamevents")) {
+        return {
+          response: {
+            eventcode: {
+              examevent: [{ exameventid: "evt-end", exameventdesc: "End Term" }],
+            },
+          },
+        };
+      }
+      const eventId = String(payload.exameventid ?? "");
+      return {
+        response: {
+          subjectinfo: eventId === "evt-end"
+            ? [{ subjectname: "Networks", examdate: "18/12/2026", examtime: "09:30 AM" }]
+            : [],
+        },
+      };
+    },
+  };
+
+  const parallelResult = await fetchExamSchedule(transport, identity, {
+    registrationid: "reg-8",
+    exameventid: "evt-end",
+    force: true,
+  });
+  assert.equal(maxConcurrent, 3, "expected semesters, events, and schedule to run concurrently");
+  assert.equal(parallelResult.items[0].subject, "Networks");
+  assert.equal(calledPaths.length, 3);
+
+  // If stale event ID no longer exists in ERP, falls back seamlessly to latest ERP event
+  calledPaths.length = 0;
+  const fallbackResult = await fetchExamSchedule(transport, identity, {
+    registrationid: "reg-8",
+    exameventid: "evt-stale-missing",
+    force: true,
+  });
+  assert.equal(fallbackResult.exameventid, "evt-end");
+  assert.equal(fallbackResult.items[0].subject, "Networks");
+
+  // Speculative error on an actually stale registration/event ID does not block fallback
+  const errorTransport = {
+    async postEncrypted(path: string, payload: Record<string, unknown>) {
+      if (path.includes("getsemestercode")) {
+        return {
+          response: {
+            semesterCodeinfo: {
+              semestercode: [{ registrationid: "reg-8", registrationdesc: "Semester 8" }],
+            },
+          },
+        };
+      }
+      if (path.includes("getstudentexamevents")) {
+        if (payload.registationid === "reg-stale") {
+          throw new Error("stale registration");
+        }
+        return {
+          response: {
+            eventcode: {
+              examevent: [{ exameventid: "evt-end", exameventdesc: "End Term" }],
+            },
+          },
+        };
+      }
+      if (payload.exameventid === "evt-stale") {
+        throw new Error("stale event");
+      }
+      return {
+        response: {
+          subjectinfo: [{ subjectname: "Networks", examdate: "18/12/2026", examtime: "09:30 AM" }],
+        },
+      };
+    },
+  };
+  const recovered = await fetchExamSchedule(errorTransport, identity, {
+    registrationid: "reg-stale",
+    exameventid: "evt-stale",
+    force: true,
+  });
+  assert.equal(recovered.registrationid, "reg-8");
+  assert.equal(recovered.exameventid, "evt-end");
+  assert.equal(recovered.items[0].subject, "Networks");
+});

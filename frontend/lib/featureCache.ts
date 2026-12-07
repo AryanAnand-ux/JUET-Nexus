@@ -13,6 +13,7 @@
 
 import {
   idbDeleteForEnrollment,
+  idbGet,
   idbGetAllForEnrollment,
   idbSet,
   type OfflineCacheRecord,
@@ -210,6 +211,31 @@ export async function hydrateFeatureCacheFromIdb(enrollment: string): Promise<bo
 
   hydratingByEnrollment.set(key, promise);
   return promise;
+}
+
+/**
+ * Targeted O(1) IndexedDB read for a single cache key when `localStorage` misses.
+ * Avoids scanning every stored record (e.g. all attendance logs) on sub-page/dashboard loads.
+ */
+export async function hydrateCacheKeyFromIdb<T>(
+  key: string,
+  expectedEnrollment?: string
+): Promise<CacheEntry<T> | null> {
+  const existing = getCached<T>(key);
+  if (existing) return existing;
+
+  const gen = cacheGeneration;
+  const expected = expectedEnrollment?.trim().toUpperCase();
+  const record = await idbGet<T>(canonicalIdbKey(key));
+  if (!record || gen !== cacheGeneration) return null;
+  if (expected && record.enrollment !== expected) return null;
+
+  const entry: CacheEntry<T> = { data: record.data, ts: record.ts };
+  const current = memCache.get(key);
+  if (!current || entry.ts > current.ts) {
+    memCache.set(key, entry);
+  }
+  return entry;
 }
 
 /**

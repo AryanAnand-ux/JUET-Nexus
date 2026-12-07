@@ -5,6 +5,7 @@ import {
   getCached,
   setCached,
   sessionCacheKey,
+  hydrateCacheKeyFromIdb,
   hydrateFeatureCacheFromIdb,
   invalidateCacheGeneration,
   registerIdbHydrationHandler,
@@ -393,4 +394,28 @@ test("cacheCleanup: awaits delayed CacheStorage deletion and retries/blocks on d
   assert.equal(recoveredGuard, true);
   assert.equal(activeCaches.has("nexus-pages-v5"), false);
   assert.equal(activeCaches.has("nexus-rsc-v5"), false);
+});
+
+test("offlineCache: hydrateCacheKeyFromIdb restores single key cleanly and enforces student isolation", async () => {
+  installMockIndexedDb();
+  const { idbSet } = await import("../lib/offlineDb.ts");
+
+  await idbSet("231B001.exam.default.default", "231B001", { semester: "ODD" }, Date.now());
+  await idbSet("231B002.exam.default.default", "231B002", { semester: "EVEN" }, Date.now());
+
+  const wrongStudent = await hydrateCacheKeyFromIdb<{ semester: string }>(
+    sessionCacheKey("exam", "231B002", "default", "default"),
+    "231B001"
+  );
+  assert.equal(wrongStudent, null);
+
+  const restoredA = await hydrateCacheKeyFromIdb<{ semester: string }>(
+    sessionCacheKey("exam", "231B001", "default", "default"),
+    "231B001"
+  );
+  assert.equal(restoredA?.data.semester, "ODD");
+  assert.equal(
+    getCached<{ semester: string }>(sessionCacheKey("exam", "231B001", "default", "default"))?.data.semester,
+    "ODD"
+  );
 });

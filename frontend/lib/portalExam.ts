@@ -35,7 +35,11 @@ import type { JuetSession } from "./session";
 type PortalIdentity = JuetSession;
 
 export interface ExamTransport {
-  postEncrypted(path: string, payload: Record<string, unknown>): Promise<unknown>;
+  postEncrypted(
+    path: string,
+    payload: Record<string, unknown>,
+    options?: { signal?: AbortSignal }
+  ): Promise<unknown>;
 }
 
 const GET_SEMESTERS_PATH =
@@ -433,16 +437,123 @@ export async function fetchExamSchedule(
   options?: ExamOptions
 ): Promise<ExamScheduleResponse> {
   const force = options?.force === true;
+  const requestedRegistrationId = asText(options?.registrationid);
+  const requestedEventId = asText(options?.exameventid);
 
-  // Step 1: semesters that actually have exam events in CampusLynx.
   let semesters = force ? [] : options?.cachedSemesters ?? [];
-  if (semesters.length === 0) {
+  const needSemesters = semesters.length === 0;
+
+  const fetchSemesters = async (): Promise<ExamSemester[]> => {
     const semRes = await transport.postEncrypted(GET_SEMESTERS_PATH, {
       clientid: identity.clientid,
       instituteid: identity.instituteid,
     });
-    semesters = normalizeExamSemesters(semRes);
-    options?.onSemestersResolved?.(semesters);
+    const list = normalizeExamSemesters(semRes);
+    options?.onSemestersResolved?.(list);
+    return list;
+  };
+
+  const fetchEventsFor = async (
+    registrationid: string,
+    semesterDesc: string
+  ): Promise<ExamEvent[]> => {
+    const eventRes = await transport.postEncrypted(GET_EVENTS_PATH, {
+      instituteid: identity.instituteid,
+      // The upstream API really does spell this key "registationid".
+      registationid: registrationid,
+    });
+    const list = normalizeExamEvents(eventRes);
+    options?.onMetadataResolved?.({
+      registrationid,
+      semester: semesterDesc,
+      availableEvents: list,
+    });
+    return list;
+  };
+
+  const fetchTimetableFor = async (
+    registrationid: string,
+    exameventid: string
+  ): Promise<ExamScheduleItem[]> => {
+    const scheduleRes = (await transport.postEncrypted(GET_SCHEDULE_PATH, {
+      instituteid: identity.instituteid,
+      registrationid,
+      exameventid,
+    })) as Record<string, any> | null | undefined;
+    return mapScheduleItems(
+      scheduleRes?.response?.subjectinfo ?? scheduleRes?.subjectinfo,
+      options?.codeToNameMap
+    );
+  };
+
+  const cachedMetaUsable = (registrationid: string): ExamEvent[] | null => {
+    if (
+      !force &&
+      options?.cachedMetadata?.registrationid === registrationid &&
+      options.cachedMetadata.availableEvents.length > 0
+    ) {
+      return options.cachedMetadata.availableEvents;
+    }
+    return null;
+  };
+
+  // Fast parallel path: when both registrationid and exameventid are already known
+  // (e.g., stale cache refresh, force refresh, or post-reload selection), fetch
+  // missing semesters/events concurrently alongside the timetable in 1 RTT.
+  // Speculative event/schedule errors are deferred until we confirm the resolved
+  // registrationid/exameventid didn't rotate on the ERP side.
+  let prefetchedEvents: ExamEvent[] | null = null;
+  let prefetchedEventsRegId = "";
+  let fetchedEventsForRegId = "";
+  let prefetchedItems: ExamScheduleItem[] | null = null;
+  let speculativeEventsError: unknown = null;
+  let speculativeScheduleError: unknown = null;
+
+  if (requestedRegistrationId && requestedEventId) {
+    const usableEvents = cachedMetaUsable(requestedRegistrationId);
+    const needEvents = !usableEvents;
+    const [resolvedSemesters, resolvedEvents, resolvedItems] = await Promise.all([
+      needSemesters ? fetchSemesters() : Promise.resolve(semesters),
+      usableEvents
+        ? Promise.resolve(usableEvents)
+        : fetchEventsFor(requestedRegistrationId, requestedRegistrationId).catch((err) => {
+            speculativeEventsError = err;
+            return null;
+          }),
+      fetchTimetableFor(requestedRegistrationId, requestedEventId).catch((err) => {
+        speculativeScheduleError = err;
+        return null;
+      }),
+    ]);
+    semesters = resolvedSemesters;
+    prefetchedEvents = resolvedEvents;
+    prefetchedEventsRegId = requestedRegistrationId;
+    if (needEvents && resolvedEvents !== null) {
+      fetchedEventsForRegId = requestedRegistrationId;
+    }
+    prefetchedItems = resolvedItems;
+  } else if (requestedRegistrationId) {
+    // Switching semester or cold refresh for a known semester: fetch semesters and
+    // that semester's events in parallel instead of sequentially.
+    const usableEvents = cachedMetaUsable(requestedRegistrationId);
+    const needEvents = !usableEvents;
+    const [resolvedSemesters, resolvedEvents] = await Promise.all([
+      needSemesters ? fetchSemesters() : Promise.resolve(semesters),
+      usableEvents
+        ? Promise.resolve(usableEvents)
+        : fetchEventsFor(requestedRegistrationId, requestedRegistrationId).catch((err) => {
+            speculativeEventsError = err;
+            return null;
+          }),
+    ]);
+    semesters = resolvedSemesters;
+    prefetchedEvents = resolvedEvents;
+    prefetchedEventsRegId = requestedRegistrationId;
+    if (needEvents && resolvedEvents !== null) {
+      fetchedEventsForRegId = requestedRegistrationId;
+    }
+  } else if (needSemesters) {
+    semesters = await fetchSemesters();
   }
 
   if (semesters.length === 0) {
@@ -455,7 +566,6 @@ export async function fetchExamSchedule(
     };
   }
 
-  const requestedRegistrationId = asText(options?.registrationid);
   const selectedSemester =
     (requestedRegistrationId &&
       semesters.find((semester) => semester.registrationid === requestedRegistrationId)) ||
@@ -464,22 +574,21 @@ export async function fetchExamSchedule(
   const semesterDesc = selectedSemester.registrationdesc;
 
   // Step 2: exam events for the selected semester. Every option comes from ERP.
-  const metadataUsable =
-    !force &&
-    options?.cachedMetadata?.registrationid === registrationid &&
-    options.cachedMetadata.availableEvents.length > 0;
+  if (prefetchedEventsRegId === registrationid && speculativeEventsError) {
+    throw speculativeEventsError;
+  }
 
-  let availableEvents = metadataUsable
-    ? options!.cachedMetadata!.availableEvents
-    : [];
+  let availableEvents =
+    prefetchedEvents && prefetchedEventsRegId === registrationid
+      ? prefetchedEvents
+      : cachedMetaUsable(registrationid) ?? [];
 
-  if (availableEvents.length === 0) {
-    const eventRes = await transport.postEncrypted(GET_EVENTS_PATH, {
-      instituteid: identity.instituteid,
-      // The upstream API really does spell this key "registationid".
-      registationid: registrationid,
-    });
-    availableEvents = normalizeExamEvents(eventRes);
+  if (availableEvents.length === 0 && fetchedEventsForRegId !== registrationid) {
+    availableEvents = await fetchEventsFor(registrationid, semesterDesc);
+  } else if (
+    fetchedEventsForRegId === registrationid &&
+    semesterDesc !== registrationid
+  ) {
     options?.onMetadataResolved?.({
       registrationid,
       semester: semesterDesc,
@@ -487,7 +596,6 @@ export async function fetchExamSchedule(
     });
   }
 
-  const requestedEventId = asText(options?.exameventid);
   const targetEvent =
     (requestedEventId &&
       availableEvents.find((event) => event.exameventid === requestedEventId)) ||
@@ -507,17 +615,18 @@ export async function fetchExamSchedule(
     };
   }
 
-  // Step 3: timetable for the selected semester + exam event.
-  const scheduleRes = (await transport.postEncrypted(GET_SCHEDULE_PATH, {
-    instituteid: identity.instituteid,
-    registrationid,
-    exameventid,
-  })) as Record<string, any> | null | undefined;
+  // Step 3: use the already-fetched timetable if our resolved IDs matched, otherwise fetch now.
+  const reusedPrefetchedTimetable =
+    registrationid === requestedRegistrationId &&
+    exameventid === requestedEventId;
+  if (reusedPrefetchedTimetable && speculativeScheduleError) {
+    throw speculativeScheduleError;
+  }
 
-  const items = mapScheduleItems(
-    scheduleRes?.response?.subjectinfo ?? scheduleRes?.subjectinfo,
-    options?.codeToNameMap
-  );
+  const items =
+    reusedPrefetchedTimetable && prefetchedItems !== null
+      ? prefetchedItems
+      : await fetchTimetableFor(registrationid, exameventid);
 
   return {
     semester: semesterDesc,
