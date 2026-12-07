@@ -326,7 +326,9 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
       if (typeof window !== "undefined" && enrollment && data) {
         writeCachedDashboard(enrollment, data, fetchedAt);
         try {
-          window.dispatchEvent(new CustomEvent("juet:dashboard-updated", { detail: data }));
+          window.dispatchEvent(
+            new CustomEvent("juet:dashboard-updated", { detail: { data, force: forceFresh } })
+          );
         } catch {}
       }
 

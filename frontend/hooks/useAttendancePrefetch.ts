@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AttendanceRecord } from "@/types";
 import { PortalError, SessionExpiredError } from "@/lib/errors";
+import { hydrateFeatureCacheFromIdb } from "@/lib/featureCache";
 import {
   computeAttendanceChecksum,
   fetchAttendanceDetailDirect,
@@ -17,17 +18,19 @@ export interface AttendancePrefetchStatus {
   failed: number;
 }
 
-const MAX_CONCURRENT_PREFETCH = 2; // Stay well below browser per-origin socket limit so UI routes remain uncontested
-const INITIAL_PREFETCH_DELAY_MS = 500; // Let Phase 2 dashboard extras start uncontested
+const MAX_CONCURRENT_PREFETCH = 5; // Multiplexed over proxy HTTP/2 & keep-alive pool (maxSockets: 20)
+const INITIAL_PREFETCH_DELAY_MS = 250; // Brief head-start so Phase 2 extras dispatch uncontested
 const TASK_STAGGER_MS = 0;
 
 // Module-level guard so navigating between routes does NOT re-trigger prefetch;
 // only fresh app open, login, or an explicit dashboard refresh (`juet:dashboard-updated`)
 // resets this.
 let completedPrefetchEnrollment: string | null = null;
+let completedPrefetchSignature: string | null = null;
 
 export function clearPrefetchState(): void {
   completedPrefetchEnrollment = null;
+  completedPrefetchSignature = null;
   publishPendingSubjects(new Set());
 }
 
@@ -79,14 +82,50 @@ export function useAttendancePrefetch(
   const abortControllerRef = useRef<AbortController | null>(null);
   const activeEnrollmentRef = useRef<string | null>(null);
   const isRunningRef = useRef<boolean>(false);
+  const latestEligibleRef = useRef<AttendanceRecord[]>([]);
 
-  // Only re-scan subjects when dashboard data is refreshed (login, app reopen, or Refresh button)
+  const normalizedEnrollment = enrollment ? enrollment.trim().toUpperCase() : null;
+
+  // Resolve eligible records from prop or local dashboard cache, keyed by a
+  // deterministic content signature so background refreshes with identical
+  // percentages do not abort and restart an active prefetch run.
+  const { eligibleRecords, recordsSignature } = useMemo(() => {
+    if (!normalizedEnrollment) {
+      return { eligibleRecords: [] as AttendanceRecord[], recordsSignature: "" };
+    }
+    let records = attendanceRecords;
+    if (!records || records.length === 0) {
+      const cached = readCachedDashboard(normalizedEnrollment, { updateShared: false });
+      if (Array.isArray(cached?.data?.attendance) && cached.data.attendance.length > 0) {
+        records = cached.data.attendance;
+      }
+    }
+    if (!records || records.length === 0) {
+      return { eligibleRecords: [] as AttendanceRecord[], recordsSignature: "" };
+    }
+    const eligible = records.filter(
+      (r) => typeof r.detailLink === "string" && r.detailLink.trim().length > 0
+    );
+    const sig = eligible
+      .map((r) => `${r.subject}|${r.detailLink}|${computeAttendanceChecksum(r)}`)
+      .join("||");
+    return { eligibleRecords: eligible, recordsSignature: sig };
+  }, [attendanceRecords, normalizedEnrollment]);
+
+  latestEligibleRef.current = eligibleRecords;
+
+  // Only force re-scan when the user triggers an explicit refresh; content
+  // changes already update `recordsSignature` automatically.
   useEffect(() => {
     if (!enabled) return;
 
-    const handleDashboardUpdated = () => {
-      completedPrefetchEnrollment = null;
-      setRefreshTrigger((prev) => prev + 1);
+    const handleDashboardUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<{ force?: boolean } | undefined>).detail;
+      if (detail?.force) {
+        completedPrefetchEnrollment = null;
+        completedPrefetchSignature = null;
+        setRefreshTrigger((prev) => prev + 1);
+      }
     };
 
     window.addEventListener("juet:dashboard-updated", handleDashboardUpdated);
@@ -97,36 +136,16 @@ export function useAttendancePrefetch(
   }, [enabled]);
 
   useEffect(() => {
-    if (!enabled || !enrollment || isSlowOrSaveDataConnection()) return;
+    if (!enabled || !normalizedEnrollment || !recordsSignature || isSlowOrSaveDataConnection()) return;
 
-    const normalizedEnrollment = enrollment.trim().toUpperCase();
+    const currentEligible = latestEligibleRef.current;
+    if (currentEligible.length === 0) return;
 
-    // 1. Resolve records: use passed records, or recover from local dashboard cache if available
-    let records = attendanceRecords;
-    if (!records || records.length === 0) {
-      const cached = readCachedDashboard(normalizedEnrollment);
-      if (Array.isArray(cached?.data?.attendance) && cached.data.attendance.length > 0) {
-        records = cached.data.attendance;
-      }
-    }
-
-    if (!records || records.length === 0) return;
-
-    // Filter to subjects that have an ERP detail link
-    const eligibleRecords = records.filter(
-      (r) => typeof r.detailLink === "string" && r.detailLink.trim().length > 0
-    );
-
-    if (eligibleRecords.length === 0) return;
-
-    // If prefetch already completed in this app session (e.g. user is just navigating
-    // between routes), do not re-trigger it.
-    if (completedPrefetchEnrollment === normalizedEnrollment && refreshTrigger === 0) {
-      return;
-    }
-
-    // If already running for this exact enrollment without new refresh trigger, let it continue
-    if (isRunningRef.current && activeEnrollmentRef.current === normalizedEnrollment && refreshTrigger === 0) {
+    if (
+      completedPrefetchEnrollment === normalizedEnrollment &&
+      completedPrefetchSignature === recordsSignature &&
+      refreshTrigger === 0
+    ) {
       return;
     }
 
@@ -143,11 +162,15 @@ export function useAttendancePrefetch(
     const timer = setTimeout(async () => {
       if (controller.signal.aborted) return;
 
+      // Ensure IndexedDB attendance logs are hydrated before checking cache misses
+      await hydrateFeatureCacheFromIdb(normalizedEnrollment);
+      if (controller.signal.aborted) return;
+
       // Classify records by cache status
       const missingCache: AttendanceRecord[] = [];
       const staleCache: AttendanceRecord[] = [];
 
-      eligibleRecords.forEach((record) => {
+      currentEligible.forEach((record) => {
         const cached = getStoredAttendanceDetail(
           record.subject,
           record.detailLink!,
@@ -167,11 +190,12 @@ export function useAttendancePrefetch(
 
       if (queue.length === 0) {
         completedPrefetchEnrollment = normalizedEnrollment;
+        completedPrefetchSignature = recordsSignature;
         publishPendingSubjects(new Set());
         setStatus({
           isPrefetching: false,
-          total: eligibleRecords.length,
-          completed: eligibleRecords.length,
+          total: currentEligible.length,
+          completed: currentEligible.length,
           failed: 0,
         });
         isRunningRef.current = false;
@@ -201,13 +225,18 @@ export function useAttendancePrefetch(
           if (!item || !item.detailLink) continue;
 
           try {
+            // Pass abortUnderlyingOnCancel = false so navigating to a subject
+            // detail page lets the in-flight request complete & deduplicate
             await fetchAttendanceDetailDirect(
               item.subject,
               item.detailLink,
               normalizedEnrollment,
               true,
               controller.signal,
-              computeAttendanceChecksum(item)
+              computeAttendanceChecksum(item),
+              undefined,
+              false,
+              false
             );
             completedCount++;
           } catch (err: unknown) {
@@ -244,6 +273,7 @@ export function useAttendancePrefetch(
 
       if (!controller.signal.aborted) {
         completedPrefetchEnrollment = normalizedEnrollment;
+        completedPrefetchSignature = recordsSignature;
         publishPendingSubjects(new Set());
         setStatus((prev) => ({
           ...prev,
@@ -263,7 +293,7 @@ export function useAttendancePrefetch(
       }));
       isRunningRef.current = false;
     };
-  }, [attendanceRecords, enrollment, refreshTrigger, enabled]);
+  }, [recordsSignature, normalizedEnrollment, refreshTrigger, enabled]);
 
   return status;
 }

@@ -55,8 +55,9 @@ registerIdbHydrationHandler((record) => {
 export const inFlightDetailsRequests = new Map<string, Promise<AttendanceDetailsResponse>>();
 const inFlightAbortState = new Map<
   Promise<AttendanceDetailsResponse>,
-  { controller: AbortController; activeWaiters: number }
+  { controller: AbortController; totalWaiters: number }
 >();
+let attendanceCacheGeneration = 0;
 
 export const CLIENT_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days (persist historical logs across sessions)
 export const CLIENT_STALE_THRESHOLD_MS = 15 * 60 * 1000; // Fallback threshold (used only when portal-day check can't apply)
@@ -224,6 +225,7 @@ export function setStoredAttendanceDetail(
  * Clear cached attendance details (called on logout)
  */
 export function clearAttendanceDetailCache(enrollment?: string | null): void {
+  attendanceCacheGeneration += 1;
   detailsMemoryCache.clear();
   for (const state of inFlightAbortState.values()) {
     state.controller.abort();
@@ -282,7 +284,8 @@ export async function fetchAttendanceDetailDirect(
   signal?: AbortSignal,
   checksum?: string,
   timeoutMs?: number,
-  skipInFlightDedupe = false
+  skipInFlightDedupe = false,
+  abortUnderlyingOnCancel = true
 ): Promise<AttendanceDetailsResponse> {
   if (signal?.aborted) {
     throw signal.reason ?? new DOMException("Aborted", "AbortError");
@@ -304,13 +307,13 @@ export async function fetchAttendanceDetailDirect(
       return raceWithAbort(sharedPromise, signal);
     }
 
-    abortEntry.activeWaiters += 1;
+    abortEntry.totalWaiters += 1;
     let released = false;
     const onCallerAbort = () => {
       if (released) return;
       released = true;
-      abortEntry.activeWaiters -= 1;
-      if (abortEntry.activeWaiters <= 0) {
+      abortEntry.totalWaiters -= 1;
+      if (abortUnderlyingOnCancel && abortEntry.totalWaiters <= 0) {
         abortEntry.controller.abort();
       }
     };
@@ -325,7 +328,7 @@ export async function fetchAttendanceDetailDirect(
       }
       if (!released) {
         released = true;
-        abortEntry.activeWaiters -= 1;
+        abortEntry.totalWaiters -= 1;
       }
     });
   };
@@ -340,6 +343,7 @@ export async function fetchAttendanceDetailDirect(
     inFlightAbortState.get(existingPromise)?.controller.abort();
   }
 
+  const requestGen = attendanceCacheGeneration;
   const internalController = new AbortController();
   let fetchPromise!: Promise<AttendanceDetailsResponse>;
   fetchPromise = (async () => {
@@ -366,7 +370,9 @@ export async function fetchAttendanceDetailDirect(
         },
         { signal: internalController.signal }
       );
-      setStoredAttendanceDetail(subject, link, responseData, enrollment, checksum);
+      if (requestGen === attendanceCacheGeneration && !internalController.signal.aborted) {
+        setStoredAttendanceDetail(subject, link, responseData, enrollment, checksum);
+      }
       return responseData;
     } finally {
       inFlightAbortState.delete(fetchPromise);
@@ -378,7 +384,7 @@ export async function fetchAttendanceDetailDirect(
 
   inFlightAbortState.set(fetchPromise, {
     controller: internalController,
-    activeWaiters: 0,
+    totalWaiters: 0,
   });
   inFlightDetailsRequests.set(cacheKey, fetchPromise);
   return awaitSharedPromise(fetchPromise);
