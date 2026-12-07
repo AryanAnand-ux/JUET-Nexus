@@ -9,12 +9,13 @@
  */
 
 import React, { useEffect, useState, useCallback, useMemo } from "react";
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import type { DashboardTabId } from "@/components/MobileBottomNav";
 import { AttendanceTracker } from "@/components/AttendanceTracker";
 import { ExamFilterChips } from "@/components/ExamFilterChips";
+import { PerformanceHub } from "@/components/PerformanceHub";
+import { ExamSchedule } from "@/components/ExamSchedule";
 import { useDashboard } from "@/hooks/useDashboard";
 import { useExamSchedule } from "@/hooks/useExamSchedule";
 import { useHydrated } from "@/hooks/useHydrated";
@@ -25,14 +26,6 @@ import { useAttendanceTarget } from "@/context/AttendanceTargetContext";
 import { AlertTriangle } from "lucide-react";
 import { Typing } from "@/components/loading-ui/typing";
 
-const PerformanceHub = dynamic(
-  () => import("@/components/PerformanceHub").then((m) => m.PerformanceHub),
-  { ssr: false }
-);
-const ExamSchedule = dynamic(
-  () => import("@/components/ExamSchedule").then((m) => m.ExamSchedule),
-  { ssr: false }
-);
 const VALID_TABS: DashboardTabId[] = ["attendance", "performance", "exam", "settings"];
 
 function tabFromHash(): DashboardTabId {

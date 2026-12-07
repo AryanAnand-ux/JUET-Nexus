@@ -7,8 +7,9 @@
 
 import { postEncrypted } from "@/lib/portalClient";
 import { parseDetailLink, fetchAttendanceDetail } from "@/lib/portalAttendance";
-import { idbSet } from "@/lib/offlineDb";
+import { idbDeleteForEnrollment, idbSet } from "@/lib/offlineDb";
 import { registerIdbHydrationHandler } from "@/lib/featureCache";
+import { loadSession } from "@/lib/session";
 import type { AttendanceDetailsResponse, AttendanceRecord } from "@/types";
 
 export interface CacheItem {
@@ -102,6 +103,7 @@ export function isCachedOnCurrentPortalDay(timestamp: number): boolean {
 function resolveUserScope(enrollment?: string | null): string {
   return (
     enrollment ||
+    loadSession()?.enrollment ||
     (typeof window !== "undefined" ? localStorage.getItem("enrollment") : null) ||
     "default"
   )
@@ -220,12 +222,29 @@ export function setStoredAttendanceDetail(
  * Clear cached attendance details (called on logout)
  */
 export function clearAttendanceDetailCache(enrollment?: string | null): void {
-  detailsMemoryCache.clear();
-  inFlightDetailsRequests.clear();
+  const target = enrollment?.trim().toUpperCase();
+  if (target) {
+    const memPrefix = `${target}:`;
+    for (const k of detailsMemoryCache.keys()) {
+      if (k.startsWith(memPrefix)) {
+        detailsMemoryCache.delete(k);
+      }
+    }
+    for (const k of inFlightDetailsRequests.keys()) {
+      if (k.startsWith(memPrefix)) {
+        inFlightDetailsRequests.delete(k);
+      }
+    }
+    void idbDeleteForEnrollment(target);
+  } else {
+    detailsMemoryCache.clear();
+    inFlightDetailsRequests.clear();
+    void idbDeleteForEnrollment();
+  }
 
   if (typeof window === "undefined") return;
   try {
-    const prefix = enrollment ? `juet_att_detail_${enrollment.trim().toUpperCase()}_` : "juet_att_detail_";
+    const prefix = target ? `juet_att_detail_${target}_` : "juet_att_detail_";
     const keysToRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
