@@ -36,14 +36,33 @@ interface Selection {
 const EXAM_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours (timetables rarely change)
 const EXAM_METADATA_TTL_MS = 6 * 60 * 60 * 1000;
 
-let cachedSemesters: ExamSemester[] | null = null;
-let cachedSemestersAt = 0;
+const cachedSemestersByEnrollment = new Map<
+  string,
+  { semesters: ExamSemester[]; ts: number }
+>();
 const metadataByRegistration = new Map<string, ExamMetadataCache>();
 const inFlightExamPromises = new Map<string, Promise<ExamScheduleResponse>>();
 
-export function clearExamCache(): void {
-  cachedSemesters = null;
-  cachedSemestersAt = 0;
+export function clearExamCache(enrollment?: string | null): void {
+  const target = enrollment?.trim().toUpperCase();
+  if (target) {
+    cachedSemestersByEnrollment.delete(target);
+    const metaPrefix = `${target}:`;
+    for (const k of metadataByRegistration.keys()) {
+      if (k.startsWith(metaPrefix)) {
+        metadataByRegistration.delete(k);
+      }
+    }
+    const flightPrefix = `${target}.`;
+    for (const k of inFlightExamPromises.keys()) {
+      if (k.startsWith(flightPrefix)) {
+        inFlightExamPromises.delete(k);
+      }
+    }
+    return;
+  }
+
+  cachedSemestersByEnrollment.clear();
   metadataByRegistration.clear();
   inFlightExamPromises.clear();
 }
@@ -185,15 +204,14 @@ export function useExamSchedule(enabled = true) {
 
         let promise = !force ? inFlightExamPromises.get(flightKey) : undefined;
         if (!promise) {
-          const metadata = registrationId
-            ? metadataByRegistration.get(registrationId)
-            : undefined;
+          const enrollmentKey = session.enrollment.trim().toUpperCase();
+          const metaKey = registrationId ? `${enrollmentKey}:${registrationId}` : null;
+          const metadata = metaKey ? metadataByRegistration.get(metaKey) : undefined;
           const freshMetadata =
             metadata && isFresh(metadata.ts ?? 0) ? metadata : undefined;
+          const semEntry = cachedSemestersByEnrollment.get(enrollmentKey);
           const freshSemesters =
-            cachedSemesters && isFresh(cachedSemestersAt)
-              ? cachedSemesters
-              : undefined;
+            semEntry && isFresh(semEntry.ts) ? semEntry.semesters : undefined;
 
           let nextPromise!: Promise<ExamScheduleResponse>;
           const evictOnAbort = () => {
@@ -213,11 +231,13 @@ export function useExamSchedule(enabled = true) {
               cachedMetadata: freshMetadata,
               force,
               onSemestersResolved: (semesters) => {
-                cachedSemesters = semesters;
-                cachedSemestersAt = Date.now();
+                cachedSemestersByEnrollment.set(enrollmentKey, {
+                  semesters,
+                  ts: Date.now(),
+                });
               },
               onMetadataResolved: (meta) => {
-                metadataByRegistration.set(meta.registrationid, {
+                metadataByRegistration.set(`${enrollmentKey}:${meta.registrationid}`, {
                   ...meta,
                   ts: Date.now(),
                 });

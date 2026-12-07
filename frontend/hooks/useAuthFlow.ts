@@ -20,6 +20,7 @@ import {
   type PortalCaptcha,
 } from "@/lib/portalClient";
 import { saveCredentials } from "@/lib/session";
+import { ensureSessionCachesCleaned } from "@/lib/cacheCleanup";
 import { PortalError } from "@/lib/errors";
 
 interface CaptchaState {
@@ -143,6 +144,15 @@ export function useAuthFlow(): UseAuthFlowReturn {
       const enrollment = credentials.enrollment.trim().toUpperCase();
 
       try {
+        const cachesClean = await ensureSessionCachesCleaned();
+        if (controller.signal.aborted) return false;
+        if (!cachesClean) {
+          setError({
+            message: "Unable to clear previous session cache. Please retry.",
+          });
+          return false;
+        }
+
         const pre = await preTokenCheck(
           {
             username: enrollment,
@@ -191,7 +201,9 @@ export function useAuthFlow(): UseAuthFlowReturn {
         await fetchCaptcha({ keepError: true });
         return false;
       } finally {
-        setIsLoading(false);
+        if (authAbortRef.current === controller) {
+          setIsLoading(false);
+        }
       }
     },
     [captcha, fetchCaptcha, completeLogin]

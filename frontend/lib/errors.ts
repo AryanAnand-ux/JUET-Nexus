@@ -56,15 +56,24 @@ export function toPortalError(
   body: Record<string, unknown> | null,
   httpStatus: number
 ): PortalError {
+  const rawStatus = body?.status as Record<string, unknown> | undefined;
+  const statusErrors = Array.isArray(rawStatus?.errors)
+    ? rawStatus.errors.filter(Boolean).join(", ")
+    : typeof rawStatus?.errors === "string"
+      ? rawStatus.errors
+      : "";
+
   const msg =
-    (body?.message as string) ||
-    (body?.error as string) ||
-    (body?.status as Record<string, string>)?.message ||
+    (typeof body?.message === "string" && body.message) ||
+    (typeof body?.error === "string" && body.error) ||
+    (typeof rawStatus?.message === "string" && rawStatus.message) ||
+    statusErrors ||
     `Portal error (HTTP ${httpStatus})`;
 
   const rawCode =
-    (body?.code as string) ||
-    (body?.status as Record<string, string>)?.responseStatus;
+    (typeof body?.code === "string" && body.code) ||
+    (typeof rawStatus?.responseStatus === "string" && rawStatus.responseStatus) ||
+    undefined;
 
   if (
     rawCode === "SESSION_EXPIRED" ||

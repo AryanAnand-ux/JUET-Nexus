@@ -9,12 +9,13 @@
  */
 
 import React, { useEffect, useState, useCallback, useMemo } from "react";
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import type { DashboardTabId } from "@/components/MobileBottomNav";
 import { AttendanceTracker } from "@/components/AttendanceTracker";
 import { ExamFilterChips } from "@/components/ExamFilterChips";
+import { PerformanceHub } from "@/components/PerformanceHub";
+import { ExamSchedule } from "@/components/ExamSchedule";
 import { useDashboard } from "@/hooks/useDashboard";
 import { useExamSchedule } from "@/hooks/useExamSchedule";
 import { useHydrated } from "@/hooks/useHydrated";
@@ -25,14 +26,6 @@ import { useAttendanceTarget } from "@/context/AttendanceTargetContext";
 import { AlertTriangle } from "lucide-react";
 import { Typing } from "@/components/loading-ui/typing";
 
-const PerformanceHub = dynamic(
-  () => import("@/components/PerformanceHub").then((m) => m.PerformanceHub),
-  { ssr: false }
-);
-const ExamSchedule = dynamic(
-  () => import("@/components/ExamSchedule").then((m) => m.ExamSchedule),
-  { ssr: false }
-);
 const VALID_TABS: DashboardTabId[] = ["attendance", "performance", "exam", "settings"];
 
 function tabFromHash(): DashboardTabId {
@@ -47,6 +40,7 @@ const ErrorBanner: React.FC<{
   onLogin?: () => void;
 }> = ({ error, onRetry, onLogin }) => {
   const isAuthError =
+    error.code === "SESSION_EXPIRED" ||
     error.code === "NO_SESSION" ||
     error.code === "UNAUTHORIZED" ||
     error.code === "INVALID_SESSION" ||
@@ -296,7 +290,7 @@ export default function DashboardPage() {
     >
       {/* Tab 1: Attendance (always mounted) */}
       <div hidden={activeTab !== "attendance"}>
-        {error && <ErrorBanner error={error} onRetry={refresh} onLogin={() => router.push("/login")} />}
+        {error && <ErrorBanner error={error} onRetry={refresh} onLogin={() => logoutAndRedirect(router)} />}
 
         {isLoading && !data ? (
           <LoadingSkeleton />

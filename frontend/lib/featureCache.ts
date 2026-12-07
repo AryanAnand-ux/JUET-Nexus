@@ -41,12 +41,18 @@ let cacheGeneration = 0;
 let storageListenerBound = false;
 const hydratingByEnrollment = new Map<string, Promise<boolean>>();
 const hydratedEnrollments = new Set<string>();
+const pendingAttRecordsByEnrollment = new Map<string, OfflineCacheRecord[]>();
 const idbRecordHandlers = new Set<(record: OfflineCacheRecord) => void>();
 
 export function registerIdbHydrationHandler(
   handler: (record: OfflineCacheRecord) => void
 ): () => void {
   idbRecordHandlers.add(handler);
+  for (const records of pendingAttRecordsByEnrollment.values()) {
+    for (const record of records) {
+      handler(record);
+    }
+  }
   return () => {
     idbRecordHandlers.delete(handler);
   };
@@ -84,7 +90,23 @@ function ensureStorageListener(): void {
     if (!e.key) {
       memCache.clear();
     } else if (e.key === "juet.session" && !e.newValue) {
-      invalidateCacheGeneration();
+      let oldEnrollment: string | null = null;
+      if (e.oldValue) {
+        try {
+          const parsed = JSON.parse(e.oldValue) as { enrollment?: string };
+          if (typeof parsed?.enrollment === "string" && parsed.enrollment.trim()) {
+            oldEnrollment = parsed.enrollment.trim().toUpperCase();
+          }
+        } catch {
+          /* ignore malformed old session */
+        }
+      }
+      if (oldEnrollment) {
+        invalidateCacheGeneration(oldEnrollment);
+      } else {
+        memCache.clear();
+        hydratedEnrollments.clear();
+      }
     } else if (e.key.startsWith(STORAGE_PREFIX)) {
       memCache.delete(e.key.slice(STORAGE_PREFIX.length));
     }
@@ -156,8 +178,10 @@ export async function hydrateFeatureCacheFromIdb(enrollment: string): Promise<bo
     .then((records) => {
       if (gen !== cacheGeneration) return false;
       let restored = false;
+      const attRecords: OfflineCacheRecord[] = [];
       for (const record of records) {
         if (record.key.startsWith("att_detail:")) {
+          attRecords.push(record);
           for (const handler of idbRecordHandlers) {
             handler(record);
           }
@@ -170,6 +194,9 @@ export async function hydrateFeatureCacheFromIdb(enrollment: string): Promise<bo
           memCache.set(memKey, { data: record.data, ts: record.ts });
           restored = true;
         }
+      }
+      if (attRecords.length > 0) {
+        pendingAttRecordsByEnrollment.set(key, attRecords);
       }
       hydratedEnrollments.add(key);
       return restored;
@@ -236,9 +263,53 @@ export function sessionCacheKey(
  * in-memory cache. Called on logout.
  */
 export function invalidateCacheGeneration(enrollment?: string | null): void {
+  const target = enrollment?.trim().toUpperCase();
+
+  if (target) {
+    const memPrefix = `${target}.`;
+    const storagePrefix = `${STORAGE_PREFIX}${target}.`;
+
+    hydratedEnrollments.delete(target);
+    hydratingByEnrollment.delete(target);
+    pendingAttRecordsByEnrollment.delete(target);
+
+    for (const [k, req] of inFlight.entries()) {
+      if (k.startsWith(memPrefix)) {
+        req.controller.abort();
+        inFlight.delete(k);
+      }
+    }
+    for (const k of memCache.keys()) {
+      if (k.startsWith(memPrefix)) {
+        memCache.delete(k);
+      }
+    }
+
+    const storage = safeStorage();
+    if (storage) {
+      try {
+        const toRemove: string[] = [];
+        for (let i = 0; i < storage.length; i++) {
+          const k = storage.key(i);
+          if (k && k.startsWith(storagePrefix)) {
+            toRemove.push(k);
+          }
+        }
+        for (const k of toRemove) {
+          storage.removeItem(k);
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    void idbDeleteForEnrollment(target);
+    return;
+  }
+
   cacheGeneration++;
   hydratedEnrollments.clear();
   hydratingByEnrollment.clear();
+  pendingAttRecordsByEnrollment.clear();
   for (const req of inFlight.values()) {
     req.controller.abort();
   }
@@ -261,7 +332,7 @@ export function invalidateCacheGeneration(enrollment?: string | null): void {
       /* ignore */
     }
   }
-  void idbDeleteForEnrollment(enrollment);
+  void idbDeleteForEnrollment();
 }
 
 /** True if the cache entry is fresh (within staleMs). */

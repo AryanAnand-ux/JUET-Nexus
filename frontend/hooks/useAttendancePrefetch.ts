@@ -162,10 +162,14 @@ export function useAttendancePrefetch(
     const timer = setTimeout(async () => {
       if (controller.signal.aborted) return;
 
-      // Ensure IndexedDB attendance logs are hydrated before checking cache misses
+      // Hydrate IndexedDB attendance details before classifying cache hits vs misses
       await hydrateFeatureCacheFromIdb(normalizedEnrollment);
       if (controller.signal.aborted) return;
 
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        isRunningRef.current = false;
+        return;
+      }
       // Classify records by cache status
       const missingCache: AttendanceRecord[] = [];
       const staleCache: AttendanceRecord[] = [];
