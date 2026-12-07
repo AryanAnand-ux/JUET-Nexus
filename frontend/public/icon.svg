@@ -4,7 +4,6 @@
       <stop offset="0%" stop-color="#5B43D6" />
       <stop offset="100%" stop-color="#762C72" />
     </linearGradient>
-    </linearGradient>
   </defs>
   <!-- Background Circle -->
   <circle cx="256" cy="256" r="240" fill="url(#grad1)" />
