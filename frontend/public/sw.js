@@ -2,9 +2,9 @@ const STATIC_CACHE_NAME = "nexus-static-v1";
 const CACHE_NAME = "nexus-cache-v5";
 const PAGE_CACHE_NAME = "nexus-pages-v5";
 const RSC_CACHE_NAME = "nexus-rsc-v5";
-const MAX_STATIC_ENTRIES = 150;
+const MAX_STATIC_ENTRIES = 200;
 
-const PRECACHE_ASSETS = [
+const HTML_ROUTES = [
   "/",
   "/dashboard",
   "/dashboard/exam",
@@ -13,6 +13,12 @@ const PRECACHE_ASSETS = [
   "/dashboard/settings",
   "/dashboard/subject",
   "/login",
+];
+
+const HTML_ROUTE_SET = new Set(HTML_ROUTES);
+
+const PRECACHE_ASSETS = [
+  ...HTML_ROUTES,
   "/favicon.ico",
   "/manifest.json",
   "/icon.svg",
@@ -63,15 +69,75 @@ function rscCacheKey(url) {
   return clean.toString();
 }
 
-// Install Event — precache resiliently so one missing asset never aborts SW install
+function isCacheableResponse(res) {
+  return Boolean(res && res.status === 200 && !res.redirected && res.type !== "opaqueredirect");
+}
+
+function extractNextStaticUrls(html) {
+  const urls = new Set();
+  const matches = html.match(/\/_next\/static\/[A-Za-z0-9_.\-/~%]+?\.(?:js|css|woff2|woff|svg|png|jpg|jpeg|webp)/g);
+  if (!matches) return urls;
+  for (const m of matches) {
+    urls.add(m);
+  }
+  return urls;
+}
+
+async function precacheAppShellAndAssets() {
+  const pagePrecache = await caches.open(CACHE_NAME);
+  const staticAssets = new Set();
+
+  await Promise.allSettled(
+    PRECACHE_ASSETS.map(async (asset) => {
+      const targetUrl = new URL(asset, self.location.origin).toString();
+      const response = await fetch(new Request(targetUrl, { cache: "reload" }));
+      if (!isCacheableResponse(response)) return;
+
+      if (HTML_ROUTE_SET.has(asset)) {
+        const htmlCopy = response.clone();
+        await pagePrecache.put(targetUrl, response);
+        const html = await htmlCopy.text();
+        for (const chunkUrl of extractNextStaticUrls(html)) {
+          staticAssets.add(chunkUrl);
+        }
+      } else {
+        await pagePrecache.put(targetUrl, response);
+      }
+    })
+  );
+
+  if (staticAssets.size > 0) {
+    const staticCache = await caches.open(STATIC_CACHE_NAME);
+    const list = Array.from(staticAssets);
+    const CONCURRENCY = 6;
+    let idx = 0;
+    const worker = async () => {
+      while (idx < list.length) {
+        const assetPath = list[idx++];
+        try {
+          const assetUrl = new URL(assetPath, self.location.origin).toString();
+          const alreadyCached = await staticCache.match(assetUrl, { ignoreSearch: true });
+          if (alreadyCached) continue;
+          const res = await fetch(assetUrl);
+          if (isCacheableResponse(res)) {
+            await staticCache.put(assetUrl, res);
+          }
+        } catch {
+          // Non-fatal: partial asset failure must never block SW install
+        }
+      }
+    };
+    await Promise.allSettled(
+      Array.from({ length: Math.min(CONCURRENCY, list.length) }, () => worker())
+    );
+    await trimCache(STATIC_CACHE_NAME, MAX_STATIC_ENTRIES);
+  }
+}
+
+// Install Event — precache HTML shells, static assets, and Next.js JS/CSS chunks resiliently
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) =>
-        Promise.allSettled(PRECACHE_ASSETS.map((asset) => cache.add(asset)))
-      )
-      .then(() => self.skipWaiting())
+    precacheAppShellAndAssets().then(() => self.skipWaiting())
   );
 });
 
@@ -105,8 +171,12 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // CRITICAL: Do not intercept or cache backend API calls (security & privacy boundary)
-  if (url.pathname.startsWith("/api/") || url.pathname === "/api") {
+  // Never intercept SW script or backend API calls (security & privacy boundary)
+  if (
+    url.pathname === "/sw.js" ||
+    url.pathname.startsWith("/api/") ||
+    url.pathname === "/api"
+  ) {
     return;
   }
 
@@ -115,7 +185,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(event.request)
         .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
+          if (isCacheableResponse(networkResponse)) {
             const copy = networkResponse.clone();
             event.waitUntil(
               caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy))
@@ -123,7 +193,15 @@ self.addEventListener("fetch", (event) => {
           }
           return networkResponse;
         })
-        .catch(() => caches.match(event.request, { cacheName: CACHE_NAME }))
+        .catch(async () => {
+          const cached = await caches.match(event.request, { cacheName: CACHE_NAME });
+          if (cached) return cached;
+          return new Response("{}", {
+            status: 503,
+            statusText: "Offline",
+            headers: { "Content-Type": "application/manifest+json" },
+          });
+        })
     );
     return;
   }
@@ -144,29 +222,30 @@ self.addEventListener("fetch", (event) => {
   if (isStaticAsset) {
     const targetCache = isHashedNextStatic ? STATIC_CACHE_NAME : CACHE_NAME;
     event.respondWith(
-      caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
-        if (cachedResponse) {
-          return cachedResponse;
-        }
-        return fetch(event.request)
-          .then((networkResponse) => {
-            if (!networkResponse || networkResponse.status !== 200) {
-              return networkResponse;
-            }
-            const responseToCache = networkResponse.clone();
-            const cachePromise = caches.open(targetCache).then(async (cache) => {
-              await cache.put(event.request, responseToCache);
-              if (isHashedNextStatic) {
-                await trimCache(STATIC_CACHE_NAME, MAX_STATIC_ENTRIES);
+      caches
+        .match(event.request, { ignoreSearch: true })
+        .then((cachedResponse) => {
+          if (cachedResponse) {
+            return cachedResponse;
+          }
+          return fetch(event.request)
+            .then((networkResponse) => {
+              if (!isCacheableResponse(networkResponse)) {
+                return networkResponse;
               }
-            });
-            event.waitUntil(cachePromise);
-            return networkResponse;
-          })
-          .catch(() => {
-            return new Response("Offline", { status: 503, statusText: "Offline" });
-          });
-      })
+              const responseToCache = networkResponse.clone();
+              const cachePromise = caches.open(targetCache).then(async (cache) => {
+                await cache.put(event.request, responseToCache);
+                if (isHashedNextStatic) {
+                  await trimCache(STATIC_CACHE_NAME, MAX_STATIC_ENTRIES);
+                }
+              });
+              event.waitUntil(cachePromise);
+              return networkResponse;
+            })
+            .catch(() => new Response("Offline", { status: 503, statusText: "Offline" }));
+        })
+        .catch(() => new Response("Offline", { status: 503, statusText: "Offline" }))
     );
     return;
   }
@@ -180,7 +259,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(event.request)
         .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
+          if (isCacheableResponse(networkResponse)) {
             const copy = networkResponse.clone();
             event.waitUntil(
               caches.open(RSC_CACHE_NAME).then((cache) => cache.put(key, copy))
@@ -189,8 +268,12 @@ self.addEventListener("fetch", (event) => {
           return networkResponse;
         })
         .catch(async () => {
-          const cachedRsc = await caches.match(key, { cacheName: RSC_CACHE_NAME });
-          if (cachedRsc) return cachedRsc;
+          try {
+            const cachedRsc = await caches.match(key, { cacheName: RSC_CACHE_NAME });
+            if (cachedRsc) return cachedRsc;
+          } catch {
+            /* ignore cache lookup error */
+          }
           return new Response("Offline", { status: 503, statusText: "Offline" });
         })
     );
@@ -204,7 +287,7 @@ self.addEventListener("fetch", (event) => {
       Promise.resolve(event.preloadResponse)
         .then((preloaded) => preloaded || fetch(event.request))
         .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
+          if (isCacheableResponse(networkResponse)) {
             const copy = networkResponse.clone();
             event.waitUntil(
               caches.open(PAGE_CACHE_NAME).then((cache) => cache.put(event.request, copy))
@@ -213,25 +296,42 @@ self.addEventListener("fetch", (event) => {
           return networkResponse;
         })
         .catch(async () => {
-          const isDashboardOrRoot =
-            url.pathname === "/" || url.pathname.startsWith("/dashboard");
-          const pageCache = await caches.open(PAGE_CACHE_NAME);
-          const precache = await caches.open(CACHE_NAME);
+          try {
+            const normalizedPath =
+              url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
+            const isDashboardOrRoot =
+              normalizedPath === "/" || normalizedPath.startsWith("/dashboard");
+            const pageCache = await caches.open(PAGE_CACHE_NAME);
+            const precache = await caches.open(CACHE_NAME);
 
-          const cachedPage =
-            (await pageCache.match(event.request, { ignoreSearch: true })) ||
-            (await precache.match(event.request, { ignoreSearch: true })) ||
-            (isDashboardOrRoot
-              ? (await pageCache.match("/dashboard")) || (await precache.match("/dashboard"))
-              : null) ||
-            (url.pathname.startsWith("/login")
-              ? (await pageCache.match("/login")) || (await precache.match("/login"))
-              : null) ||
-            (await pageCache.match("/dashboard")) ||
-            (await precache.match("/dashboard")) ||
-            (await precache.match("/login"));
+            const cachedPage =
+              (await pageCache.match(event.request, { ignoreSearch: true })) ||
+              (await precache.match(event.request, { ignoreSearch: true })) ||
+              (normalizedPath !== url.pathname
+                ? (await pageCache.match(normalizedPath)) ||
+                  (await precache.match(normalizedPath))
+                : null) ||
+              (isDashboardOrRoot
+                ? (await pageCache.match("/dashboard")) || (await precache.match("/dashboard"))
+                : null) ||
+              (normalizedPath.startsWith("/login")
+                ? (await pageCache.match("/login")) || (await precache.match("/login"))
+                : null) ||
+              (await pageCache.match("/dashboard")) ||
+              (await precache.match("/dashboard")) ||
+              (await precache.match("/login"));
 
-          if (cachedPage) return cachedPage;
+            if (cachedPage && !cachedPage.redirected) return cachedPage;
+            if (cachedPage) {
+              return new Response(cachedPage.body, {
+                status: cachedPage.status,
+                statusText: cachedPage.statusText,
+                headers: cachedPage.headers,
+              });
+            }
+          } catch {
+            /* fall back to OFFLINE_HTML */
+          }
           return new Response(OFFLINE_HTML, {
             status: 503,
             statusText: "Offline",
