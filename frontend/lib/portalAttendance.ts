@@ -504,11 +504,20 @@ export async function fetchAttendanceSummary(
  * Practical-only subjects count their practicals. The full merged `logs` array
  * still carries every component for the day-by-day view.
  */
+export interface ComponentLogCache {
+  get(componentKey: string): AttendanceDetailItem[] | undefined;
+  set(componentKey: string, logs: AttendanceDetailItem[]): void;
+}
+
 export async function fetchAttendanceDetail(
   transport: AttendanceTransport,
   ctx: AttendanceContext,
   subject: SubjectRef & { officialPercentage?: number },
-  options?: { signal?: AbortSignal }
+  options?: {
+    signal?: AbortSignal;
+    componentCache?: ComponentLogCache;
+    bypassComponentCache?: boolean;
+  }
 ): Promise<AttendanceDetailsResponse> {
   const logs: AttendanceDetailItem[] = [];
 
@@ -518,6 +527,14 @@ export async function fetchAttendanceDetail(
 
   const componentPromises = activeComponents.map(async ({ key, label }) => {
     const componentid = subject.components[key]!;
+    const compKey = `${ctx.registrationid}:${subject.subjectid}:${key}:${componentid}`;
+    if (!options?.bypassComponentCache) {
+      const cachedLogs = options?.componentCache?.get(compKey);
+      if (cachedLogs) {
+        return cachedLogs;
+      }
+    }
+
     const makeRequest = () =>
       transport.postEncrypted(
         CLASS_LOG_PATH,
@@ -540,6 +557,7 @@ export async function fetchAttendanceDetail(
         throw err;
       }
       if (err instanceof PortalError && err.httpStatus === 404) {
+        options?.componentCache?.set(compKey, []);
         return [];
       }
       if (isTransientNetworkError(err)) {
@@ -550,6 +568,7 @@ export async function fetchAttendanceDetail(
             throw retryErr;
           }
           if (retryErr instanceof PortalError && retryErr.httpStatus === 404) {
+            options?.componentCache?.set(compKey, []);
             return [];
           }
           throw retryErr;
@@ -569,6 +588,7 @@ export async function fetchAttendanceDetail(
       const mapped = mapAttendanceLog(row, label);
       if (mapped) compLogs.push(mapped);
     }
+    options?.componentCache?.set(compKey, compLogs);
     return compLogs;
   });
 
