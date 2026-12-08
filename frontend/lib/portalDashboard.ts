@@ -46,6 +46,7 @@ import type {
   AttendanceRecord,
   DashboardResponse,
   DetailedCourseMarks,
+  ExamEvent,
   NoticeRecord,
   PerformanceData,
   RegisteredCourse,
@@ -59,6 +60,7 @@ import {
   parseDetailLink,
   type PortalRegistration,
 } from "./portalAttendance.ts";
+import { normalizeExamEvents } from "./portalExam.ts";
 
 // ---------------------------------------------------------------------------
 // Endpoints
@@ -740,6 +742,7 @@ export async function fetchMarkRows(
     companyid: string;
     registrationcode?: string;
     enrollment?: string;
+    onEventsDiscovered?: (events: ExamEvent[]) => void;
   }
 ): Promise<PortalMarkRow[]> {
   const pdfRows: PortalMarkRow[] = [];
@@ -820,6 +823,11 @@ export async function fetchMarkRows(
   };
 
   const consumeEventResponse = (eventRes: any) => {
+    const normalizedEvents = normalizeExamEvents(eventRes);
+    if (normalizedEvents.length > 0) {
+      args.onEventsDiscovered?.(normalizedEvents);
+    }
+
     const rawEvents =
       eventRes?.response?.eventcode?.examevent ||
       eventRes?.response?.eventcode ||
@@ -1170,6 +1178,9 @@ async function fetchMarkRowsWithFallback(
     instituteid: string;
     companyid: string;
     enrollment?: string;
+    onEventsDiscovered?: (
+      entry: { registrationid: string; semester: string; availableEvents: ExamEvent[] }
+    ) => void;
   },
   registrations: PortalRegistration[]
 ): Promise<PortalMarkRow[]> {
@@ -1183,6 +1194,15 @@ async function fetchMarkRowsWithFallback(
         companyid: args.companyid,
         registrationcode: reg.registrationcode,
         enrollment: args.enrollment,
+        onEventsDiscovered: (availableEvents) => {
+          if (reg.registrationid && availableEvents.length > 0) {
+            args.onEventsDiscovered?.({
+              registrationid: reg.registrationid,
+              semester: reg.registrationdesc || reg.registrationcode || reg.registrationid,
+              availableEvents,
+            });
+          }
+        },
       });
       if (rows.length > 0) {
         if (key && reg.registrationid) {
@@ -1200,7 +1220,7 @@ async function fetchMarkRowsWithFallback(
   return [];
 }
 
-async function fetchAttendanceWithFallback(
+export async function fetchAttendanceWithFallback(
   transport: DashboardTransport,
   instituteid: string,
   stynumber: string,
@@ -1209,6 +1229,43 @@ async function fetchAttendanceWithFallback(
 ): Promise<AttendanceRecord[]> {
   const candidates = orderCandidates(registrations, enrollment);
   const key = enrollment?.trim().toUpperCase();
+  const hasPreferred = Boolean(key && preferredRegistrationByEnrollment.get(key));
+
+  // When a preferred registration is already cached, probe sequentially so it finishes in 1 RTT.
+  // On a cold session with multiple candidates (e.g. inactive future semester sorted first),
+  // probe candidates concurrently so empty registrations never add sequential blocking delay.
+  if (!hasPreferred && candidates.length > 1) {
+    const settled = await Promise.allSettled(
+      candidates.map((reg) =>
+        fetchAttendanceSummary(transport, {
+          instituteid,
+          stynumber,
+          registrationid: reg.registrationid!,
+          registrationcode: reg.registrationcode ?? "",
+        })
+      )
+    );
+    let lastError: unknown;
+    for (let i = 0; i < settled.length; i++) {
+      const result = settled[i];
+      if (result.status === "fulfilled" && result.value.length > 0) {
+        const reg = candidates[i];
+        if (key && reg.registrationid) {
+          preferredRegistrationByEnrollment.set(key, reg.registrationid);
+        }
+        return result.value;
+      }
+      if (result.status === "rejected") {
+        if (isAuthError(result.reason)) {
+          throw result.reason;
+        }
+        lastError = result.reason;
+      }
+    }
+    if (lastError) throw lastError;
+    return [];
+  }
+
   let lastError: unknown;
   for (const reg of candidates) {
     try {
@@ -1316,7 +1373,17 @@ export async function fetchPerformanceExtras(
 ): Promise<{
   performance: PerformanceData;
   detailedMarks: DetailedCourseMarks[];
+  examEvents: Array<{
+    registrationid: string;
+    semester: string;
+    availableEvents: ExamEvent[];
+  }>;
 }> {
+  const discoveredExamEvents = new Map<
+    string,
+    { registrationid: string; semester: string; availableEvents: ExamEvent[] }
+  >();
+
   const semesterPromise = Promise.race([
     fetchSemesters(transport, {
       instituteid: args.instituteid,
@@ -1334,6 +1401,9 @@ export async function fetchPerformanceExtras(
         instituteid: args.instituteid,
         companyid: args.companyid,
         enrollment: profile.enrollment || args.username,
+        onEventsDiscovered: (entry) => {
+          discoveredExamEvents.set(entry.registrationid, entry);
+        },
       },
       registrations
     ),
@@ -1357,5 +1427,6 @@ export async function fetchPerformanceExtras(
       recentMarks: mapRecentMarks(markRows),
     },
     detailedMarks: mapDetailedMarks(markRows),
+    examEvents: Array.from(discoveredExamEvents.values()),
   };
 }

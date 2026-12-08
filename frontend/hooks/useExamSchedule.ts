@@ -135,6 +135,38 @@ function persistExamMeta(enrollmentKey: string): void {
   });
 }
 
+export function seedExamEventsCache(
+  enrollment: string,
+  entries: Array<{
+    registrationid: string;
+    semester: string;
+    availableEvents: ExamEvent[];
+  }>
+): void {
+  const enrollmentKey = enrollment.trim().toUpperCase();
+  if (!enrollmentKey || !Array.isArray(entries) || entries.length === 0) return;
+
+  const now = Date.now();
+  let updated = false;
+  for (const entry of entries) {
+    if (!entry.registrationid || entry.availableEvents.length === 0) continue;
+    const metaKey = `${enrollmentKey}:${entry.registrationid}`;
+    const existing = metadataByRegistration.get(metaKey);
+    if (!existing || !isFresh(existing.ts ?? 0)) {
+      metadataByRegistration.set(metaKey, {
+        registrationid: entry.registrationid,
+        semester: entry.semester,
+        availableEvents: entry.availableEvents,
+        ts: now,
+      });
+      updated = true;
+    }
+  }
+  if (updated) {
+    persistExamMeta(enrollmentKey);
+  }
+}
+
 export function clearExamCache(enrollment?: string | null): void {
   examCacheGeneration += 1;
   const target = enrollment?.trim().toUpperCase();

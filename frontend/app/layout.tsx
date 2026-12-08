@@ -6,8 +6,7 @@ import { Plus_Jakarta_Sans, Playfair_Display } from "next/font/google";
 import { ThemeEnforcer } from "../components/ThemeEnforcer";
 import { AttendanceTargetProvider } from "../context/AttendanceTargetContext";
 import { ToastProvider } from "../context/ToastContext";
-import { Analytics } from "@vercel/analytics/next";
-import { SpeedInsights } from "@vercel/speed-insights/next";
+import { TelemetryProviders } from "../components/TelemetryProviders";
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -179,8 +178,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             {children}
           </ToastProvider>
         </AttendanceTargetProvider>
-        <Analytics />
-        <SpeedInsights />
+        <TelemetryProviders />
         <Script id="register-sw" strategy="afterInteractive">
           {`
             if ('serviceWorker' in navigator) {

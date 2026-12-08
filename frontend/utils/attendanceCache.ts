@@ -10,10 +10,20 @@ import { parseDetailLink, fetchAttendanceDetail } from "@/lib/portalAttendance";
 import { idbDeleteForEnrollment, idbGet, idbSet } from "@/lib/offlineDb";
 import { registerIdbHydrationHandler } from "@/lib/featureCache";
 import { loadSession } from "@/lib/session";
-import type { AttendanceDetailsResponse, AttendanceRecord } from "@/types";
+import type {
+  AttendanceDetailItem,
+  AttendanceDetailsResponse,
+  AttendanceRecord,
+} from "@/types";
 
 export interface CacheItem {
   data: AttendanceDetailsResponse;
+  timestamp: number;
+  checksum?: string;
+}
+
+export interface ComponentCacheItem {
+  logs: AttendanceDetailItem[];
   timestamp: number;
   checksum?: string;
 }
@@ -32,6 +42,9 @@ export function computeAttendanceChecksum(record: Pick<
 
 // In-memory module-level cache: key is `${user}:${subject}:${link}`
 export const detailsMemoryCache = new Map<string, CacheItem>();
+
+// Per-component memoization across retries (key: `${user}:${registrationid}:${subjectid}:${key}:${componentid}`)
+export const componentMemoryCache = new Map<string, ComponentCacheItem>();
 
 registerIdbHydrationHandler((record) => {
   if (!record.key.startsWith("att_detail:")) return;
@@ -287,6 +300,11 @@ export function clearAttendanceDetailCache(enrollment?: string | null): void {
         detailsMemoryCache.delete(k);
       }
     }
+    for (const k of componentMemoryCache.keys()) {
+      if (k.startsWith(memPrefix)) {
+        componentMemoryCache.delete(k);
+      }
+    }
     for (const [k, promise] of inFlightDetailsRequests.entries()) {
       if (k.startsWith(memPrefix)) {
         inFlightAbortState.get(promise)?.controller.abort();
@@ -297,6 +315,7 @@ export function clearAttendanceDetailCache(enrollment?: string | null): void {
     void idbDeleteForEnrollment(target);
   } else {
     detailsMemoryCache.clear();
+    componentMemoryCache.clear();
     for (const state of inFlightAbortState.values()) {
       state.controller.abort();
     }
@@ -415,6 +434,7 @@ export async function fetchAttendanceDetailDirect(
     inFlightAbortState.get(existingPromise)?.controller.abort();
   }
 
+  const user = resolveUserScope(enrollment);
   const requestGen = attendanceCacheGeneration;
   const internalController = new AbortController();
   let fetchPromise!: Promise<AttendanceDetailsResponse>;
@@ -440,7 +460,34 @@ export async function fetchAttendanceDetailDirect(
           components: ref.components,
           officialPercentage: ref.officialPercentage,
         },
-        { signal: internalController.signal }
+        {
+          signal: internalController.signal,
+          bypassComponentCache: skipInFlightDedupe,
+          componentCache: {
+            get(compKey) {
+              const entry = componentMemoryCache.get(`${user}:${compKey}`);
+              if (!entry) return undefined;
+              const fresh =
+                isCachedOnCurrentPortalDay(entry.timestamp) ||
+                Date.now() - entry.timestamp <= CLIENT_STALE_THRESHOLD_MS;
+              if (!fresh) return undefined;
+              if (checksum && entry.checksum && entry.checksum !== checksum) {
+                return undefined;
+              }
+              return entry.logs;
+            },
+            set(compKey, logs) {
+              if (requestGen !== attendanceCacheGeneration || internalController.signal.aborted) {
+                return;
+              }
+              componentMemoryCache.set(`${user}:${compKey}`, {
+                logs,
+                timestamp: Date.now(),
+                checksum,
+              });
+            },
+          },
+        }
       );
       if (requestGen === attendanceCacheGeneration && !internalController.signal.aborted) {
         setStoredAttendanceDetail(subject, link, responseData, enrollment, checksum);

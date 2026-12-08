@@ -20,6 +20,9 @@ export interface AttendancePrefetchStatus {
 
 const MAX_CONCURRENT_PREFETCH = 3; // Stay safely within browser socket pools when subjects have L/T/P components
 const INITIAL_PREFETCH_DELAY_MS = 500; // Let Phase 2 marks/CGPA extras start uncontested
+const PHASE2_WAIT_FALLBACK_MS = 1500; // Max extra wait if Phase 2 marks/events is still in flight
+const PREFETCH_FAILURE_COOLDOWN_MS = 120_000; // Cooldown before auto-retrying a timed-out/failed subject
+const MAX_PREFETCH_ATTEMPTS_PER_SESSION = 2;
 const TASK_STAGGER_MS = 0;
 
 // Module-level guard so navigating between routes does NOT re-trigger prefetch;
@@ -27,11 +30,68 @@ const TASK_STAGGER_MS = 0;
 // resets this.
 let completedPrefetchEnrollment: string | null = null;
 let completedPrefetchSignature: string | null = null;
+const activeExtrasEnrollments = new Set<string>();
+const failedPrefetchBySubject = new Map<string, { count: number; lastFailedAt: number }>();
+
+if (typeof window !== "undefined") {
+  window.addEventListener("juet:dashboard-extras-start", (event: Event) => {
+    const enr = (event as CustomEvent<{ enrollment?: string } | undefined>).detail?.enrollment?.trim().toUpperCase();
+    if (enr) activeExtrasEnrollments.add(enr);
+  });
+  window.addEventListener("juet:dashboard-extras-done", (event: Event) => {
+    const enr = (event as CustomEvent<{ enrollment?: string } | undefined>).detail?.enrollment?.trim().toUpperCase();
+    if (enr) activeExtrasEnrollments.delete(enr);
+  });
+}
 
 export function clearPrefetchState(): void {
   completedPrefetchEnrollment = null;
   completedPrefetchSignature = null;
+  activeExtrasEnrollments.clear();
+  failedPrefetchBySubject.clear();
   publishPendingSubjects(new Set());
+}
+
+export function shouldPrefetchAttendanceRecord(record: AttendanceRecord): boolean {
+  if (typeof record.detailLink !== "string" || record.detailLink.trim().length === 0) {
+    return false;
+  }
+  return (
+    record.percentage > 0 ||
+    (record.lecturePercent ?? 0) > 0 ||
+    (record.tutorialPercent ?? 0) > 0 ||
+    (record.practicalPercent ?? 0) > 0
+  );
+}
+
+function waitForPhase2IfActive(
+  enrollmentKey: string,
+  signal: AbortSignal
+): Promise<void> {
+  if (typeof window === "undefined" || !activeExtrasEnrollments.has(enrollmentKey)) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    if (signal.aborted || !activeExtrasEnrollments.has(enrollmentKey)) {
+      resolve();
+      return;
+    }
+    const finish = () => {
+      clearTimeout(fallbackTimer);
+      window.removeEventListener("juet:dashboard-extras-done", onDone);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const onDone = (event: Event) => {
+      const enr = (event as CustomEvent<{ enrollment?: string } | undefined>).detail?.enrollment?.trim().toUpperCase();
+      if (!enr || enr === enrollmentKey) {
+        finish();
+      }
+    };
+    const fallbackTimer = setTimeout(finish, PHASE2_WAIT_FALLBACK_MS);
+    window.addEventListener("juet:dashboard-extras-done", onDone);
+    signal.addEventListener("abort", finish, { once: true });
+  });
 }
 
 // Live set of subjects currently queued/fetching in background prefetch
@@ -103,9 +163,7 @@ export function useAttendancePrefetch(
     if (!records || records.length === 0) {
       return { eligibleRecords: [] as AttendanceRecord[], recordsSignature: "" };
     }
-    const eligible = records.filter(
-      (r) => typeof r.detailLink === "string" && r.detailLink.trim().length > 0
-    );
+    const eligible = records.filter(shouldPrefetchAttendanceRecord);
     const sig = eligible
       .map((r) => `${r.subject}|${r.detailLink}|${computeAttendanceChecksum(r)}`)
       .join("||");
@@ -124,6 +182,7 @@ export function useAttendancePrefetch(
       if (detail?.force) {
         completedPrefetchEnrollment = null;
         completedPrefetchSignature = null;
+        failedPrefetchBySubject.clear();
         setRefreshTrigger((prev) => prev + 1);
       }
     };
@@ -162,6 +221,9 @@ export function useAttendancePrefetch(
     const timer = setTimeout(async () => {
       if (controller.signal.aborted) return;
 
+      await waitForPhase2IfActive(normalizedEnrollment, controller.signal);
+      if (controller.signal.aborted) return;
+
       // Hydrate IndexedDB attendance details before classifying cache hits vs misses
       await hydrateFeatureCacheFromIdb(normalizedEnrollment);
       if (controller.signal.aborted) return;
@@ -170,11 +232,23 @@ export function useAttendancePrefetch(
         isRunningRef.current = false;
         return;
       }
-      // Classify records by cache status
+      // Classify records by cache status (respecting per-session failure cooldowns)
       const missingCache: AttendanceRecord[] = [];
       const staleCache: AttendanceRecord[] = [];
+      const now = Date.now();
+      let skippedByCooldown = false;
 
       currentEligible.forEach((record) => {
+        const failKey = `${normalizedEnrollment}:${record.detailLink}`;
+        const failEntry = failedPrefetchBySubject.get(failKey);
+        if (
+          failEntry &&
+          (failEntry.count >= MAX_PREFETCH_ATTEMPTS_PER_SESSION ||
+            now - failEntry.lastFailedAt < PREFETCH_FAILURE_COOLDOWN_MS)
+        ) {
+          skippedByCooldown = true;
+          return;
+        }
         const cached = getStoredAttendanceDetail(
           record.subject,
           record.detailLink!,
@@ -193,8 +267,10 @@ export function useAttendancePrefetch(
       const queue = [...missingCache, ...staleCache];
 
       if (queue.length === 0) {
-        completedPrefetchEnrollment = normalizedEnrollment;
-        completedPrefetchSignature = recordsSignature;
+        if (!skippedByCooldown) {
+          completedPrefetchEnrollment = normalizedEnrollment;
+          completedPrefetchSignature = recordsSignature;
+        }
         publishPendingSubjects(new Set());
         setStatus({
           isPrefetching: false,
@@ -228,6 +304,7 @@ export function useAttendancePrefetch(
           const item = queue[currentIndex];
           if (!item || !item.detailLink) continue;
 
+          const failKey = `${normalizedEnrollment}:${item.detailLink}`;
           try {
             // Pass abortUnderlyingOnCancel = false so navigating to a subject
             // detail page lets the in-flight request complete & deduplicate
@@ -242,8 +319,16 @@ export function useAttendancePrefetch(
               false,
               false
             );
+            failedPrefetchBySubject.delete(failKey);
             completedCount++;
           } catch (err: unknown) {
+            if (!(err instanceof Error && err.name === "AbortError")) {
+              const prev = failedPrefetchBySubject.get(failKey);
+              failedPrefetchBySubject.set(failKey, {
+                count: (prev?.count ?? 0) + 1,
+                lastFailedAt: Date.now(),
+              });
+            }
             failedCount++;
             if (
               err instanceof SessionExpiredError ||
@@ -276,8 +361,10 @@ export function useAttendancePrefetch(
       await Promise.allSettled(workers);
 
       if (!controller.signal.aborted) {
-        completedPrefetchEnrollment = normalizedEnrollment;
-        completedPrefetchSignature = recordsSignature;
+        if (!skippedByCooldown && failedCount === 0) {
+          completedPrefetchEnrollment = normalizedEnrollment;
+          completedPrefetchSignature = recordsSignature;
+        }
         publishPendingSubjects(new Set());
         setStatus((prev) => ({
           ...prev,

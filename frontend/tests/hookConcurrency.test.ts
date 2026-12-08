@@ -1,9 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchMarkRows, type DashboardTransport } from "../lib/portalDashboard.ts";
+import {
+  clearPortalDashboardSessionState,
+  fetchAttendanceWithFallback,
+  fetchMarkRows,
+  type DashboardTransport,
+} from "../lib/portalDashboard.ts";
 import { fetchGradeCard } from "../lib/portalGrades.ts";
-import { fetchAttendanceDetail } from "../lib/portalAttendance.ts";
+import {
+  fetchAttendanceDetail,
+  type ComponentLogCache,
+} from "../lib/portalAttendance.ts";
 import type { JuetSession } from "../lib/session.ts";
+import type { AttendanceDetailItem } from "../../shared/types/index.ts";
 
 test("fetchMarkRows skips duplicate per-event EXAM_MARKS_PATH calls already returned in base JSON", async () => {
   const calledEventIds: Array<string | undefined> = [];
@@ -209,4 +218,112 @@ test("fetchAttendanceDetail forwards AbortSignal and skips network retry once ab
   );
 
   assert.equal(requestAttempts, 1);
+});
+
+test("fetchAttendanceWithFallback probes cold registration candidates concurrently and remembers active registration", async () => {
+  clearPortalDashboardSessionState("231B999");
+  let active = 0;
+  let maxConcurrent = 0;
+  const calledRegs: string[] = [];
+
+  const mockTransport: DashboardTransport = {
+    async getEncrypted() {
+      return {};
+    },
+    async postEncrypted(_path: string, payload: Record<string, unknown>) {
+      const regId = String(payload.registrationid ?? "");
+      calledRegs.push(regId);
+      active += 1;
+      maxConcurrent = Math.max(maxConcurrent, active);
+      await new Promise((r) => setTimeout(r, 15));
+      active -= 1;
+
+      if (regId === "REG_FUTURE_EMPTY") {
+        return { status: { responseStatus: "Success" }, response: { studentattendancelist: [] } };
+      }
+      return {
+        status: { responseStatus: "Success" },
+        response: {
+          studentattendancelist: [
+            { subjectcode: "CS101 - Algorithms", subjectid: "S1", individualsubjectcode: "CS101", LTpercantage: 85 },
+          ],
+        },
+      };
+    },
+  };
+
+  const regs = [
+    { registrationid: "REG_FUTURE_EMPTY", registrationcode: "2027EVE" },
+    { registrationid: "REG_ACTIVE", registrationcode: "2026ODD" },
+  ];
+
+  const rows = await fetchAttendanceWithFallback(mockTransport, "INST1", "5", regs, "231B999");
+  assert.equal(maxConcurrent, 2, "expected cold candidates to run concurrently");
+  assert.equal(rows.length, 1);
+  assert.deepEqual(calledRegs.sort(), ["REG_ACTIVE", "REG_FUTURE_EMPTY"]);
+
+  // Warm call uses cached preferred registration in 1 RTT
+  calledRegs.length = 0;
+  const warmRows = await fetchAttendanceWithFallback(mockTransport, "INST1", "5", regs, "231B999");
+  assert.equal(warmRows.length, 1);
+  assert.deepEqual(calledRegs, ["REG_ACTIVE"]);
+  clearPortalDashboardSessionState("231B999");
+});
+
+test("fetchAttendanceDetail caches succeeded components across partial timeout retries", async () => {
+  const store = new Map<string, AttendanceDetailItem[]>();
+  const componentCache: ComponentLogCache = {
+    get: (k) => store.get(k),
+    set: (k, v) => store.set(k, v),
+  };
+
+  let failLecture = true;
+  const calledComponents: string[] = [];
+
+  const mockTransport = {
+    async postEncrypted(_path: string, payload: Record<string, unknown>) {
+      const compId = String((payload.cmpidkey as Array<{ subjectcomponentid: string }>)[0].subjectcomponentid);
+      calledComponents.push(compId);
+      if (compId === "CMP_L" && failLecture) {
+        const err = new Error("Request timeout");
+        err.name = "RequestTimeoutError";
+        throw err;
+      }
+      return {
+        status: { responseStatus: "Success" },
+        response: {
+          studentAttdsummarylist: [
+            { datetime: "01/12/2026 (10:00 AM)", present: "Present" },
+          ],
+        },
+      };
+    },
+  };
+
+  const ctx = {
+    instituteid: "INST1",
+    registrationid: "REG1",
+    registrationcode: "2026ODD",
+    stynumber: "5",
+  };
+  const subject = {
+    subject: "Mathematics",
+    subjectid: "SUB1",
+    individualsubjectcode: "MA106",
+    components: { L: "CMP_L", T: "CMP_T" },
+  };
+
+  // Attempt 1: Lecture fails, Tutorial succeeds and is memoized, overall throws
+  await assert.rejects(() =>
+    fetchAttendanceDetail(mockTransport, ctx, subject, { componentCache })
+  );
+  assert.deepEqual(calledComponents.sort(), ["CMP_L", "CMP_T"]);
+  assert.equal(store.size, 1);
+
+  // Attempt 2: Lecture recovers, Tutorial is reused without hitting ERP again
+  calledComponents.length = 0;
+  failLecture = false;
+  const result = await fetchAttendanceDetail(mockTransport, ctx, subject, { componentCache });
+  assert.deepEqual(calledComponents, ["CMP_L"]);
+  assert.equal(result.logs.length, 2);
 });

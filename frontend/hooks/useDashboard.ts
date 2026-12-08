@@ -12,6 +12,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { markSessionFresh } from "@/hooks/useSessionKeepAlive";
+import { seedExamEventsCache } from "@/hooks/useExamSchedule";
 import { postEncrypted, getEncrypted, getBuffer } from "@/lib/portalClient";
 import {
   clearPortalDashboardSessionState,
@@ -262,6 +263,11 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
           // Phase 2 (Deferred): fetch marks & semester SGPA in background without blocking Attendance
           if (inFlightExtrasEnrollment !== key) {
             inFlightExtrasEnrollment = key;
+            try {
+              window.dispatchEvent(
+                new CustomEvent("juet:dashboard-extras-start", { detail: { enrollment: key } })
+              );
+            } catch {}
             void fetchPerformanceExtras(
               transport,
               args,
@@ -271,6 +277,9 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
               .then((extras) => {
                 if (loadSession()?.enrollment?.trim().toUpperCase() !== key) {
                   return;
+                }
+                if (extras.examEvents?.length) {
+                  seedExamEventsCache(key, extras.examEvents);
                 }
                 const merged: DashboardResponse = {
                   ...overview.dashboard,
