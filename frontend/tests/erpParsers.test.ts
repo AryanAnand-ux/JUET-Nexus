@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { deflateSync } from "node:zlib";
 import { normalizeDateString, parseExamDateTime } from "../lib/portalExam.ts";
 import {
   extractTextFromPdf,
@@ -296,4 +297,43 @@ test("attendance counts use registered components even when lecture logs are emp
     subjectcode: "Lab", Psubjectcomponentid: "P", Ppercentage: 0, LTpercantage: 60,
   }], ctx);
   assert.equal(summary.percentage, 0);
+});
+
+test("portalDashboard PDF: extracts compressed and plain text streams with UTF-16BE hex strings", async () => {
+  const plain = "BT\n<FEFF005300750062006A006500630074> Tj\nET";
+  const raw = "BT\n[(Data) 10 ( Structures)] TJ\nET";
+  const pdf = Buffer.concat([
+    Buffer.from("%PDF-1.4\nstream\r\n"), deflateSync(plain), Buffer.from("\r\nendstream\n"),
+    Buffer.from("stream\n"), Buffer.from(raw), Buffer.from("\nendstream\n"),
+  ]);
+  assert.equal(await extractTextFromPdf(pdf), "Subject\nData Structures");
+});
+
+test("portalDashboard PDF: empty, non-PDF and unterminated streams return no marks", async () => {
+  for (const input of ["", '{"error":"unavailable"}', "%PDF-1.4\nstream\n(Broken) Tj"]) {
+    const extracted = await extractTextFromPdf(new TextEncoder().encode(input));
+    assert.equal(extracted, "");
+    assert.deepEqual(parsePdfMarks(extracted), []);
+  }
+  assert.deepEqual(parsePdfMarks("CampusLynx\nNo results available"), []);
+  assert.deepEqual(parsePdfMarks("Subject Code\nOM/FM\nOW/WT"), []);
+});
+
+test("portalDashboard PDF: incomplete subject rows do not shift the next subject's raw or weighted marks", () => {
+  const lines = [
+    "Course Code", "T1", "T2", "OM/FM", "OW/WT",
+    "12/20", // Orphan score before any subject: ignore it.
+    "Discrete Maths", "(MA101)", "8.5/10", "4.25/5",
+    "Algorithms (CS202)", "0/20", "0/10", "9/10", "-",
+    "Legend", "Ignored (CS999)", "20/20", "10/10",
+  ];
+  const rows = parsePdfMarks(lines.join("\n"));
+  assert.deepEqual(rows.map((row) => [
+    row.subjectcode, row.subjectdesc, row.eventcode, row.obtainedmarks,
+    row.fullmarks, row.obtainedWeightage, row.weightage,
+  ]), [
+    ["MA101", "Discrete Maths", "T1", 8.5, 10, 4.25, 5],
+    ["CS202", "Algorithms", "T1", 0, 20, 0, 10],
+    ["CS202", "Algorithms", "T2", 9, 10, undefined, undefined],
+  ]);
 });
