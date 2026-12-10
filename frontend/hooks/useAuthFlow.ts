@@ -26,7 +26,6 @@ import { PortalError } from "@/lib/errors";
 interface CaptchaState {
   image: string;
   sessionToken: string;
-  captchaValue: string | null;
   raw: PortalCaptcha;
 }
 
@@ -100,7 +99,6 @@ export function useAuthFlow(): UseAuthFlowReturn {
         setCaptcha({
           image: toDataUri(raw.image),
           sessionToken: raw.hidden,
-          captchaValue: null,
           raw,
         });
         setIsFetchingCaptcha(false);
