@@ -13,7 +13,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { markSessionFresh } from "@/hooks/useSessionKeepAlive";
 import { seedExamEventsCache } from "@/hooks/useExamSchedule";
-import { postEncrypted, getEncrypted, getBuffer } from "@/lib/portalClient";
+import { postPortal, getPortal, getBuffer } from "@/lib/portalClient";
 import {
   clearPortalDashboardSessionState,
   fetchAttendanceOverview,
@@ -244,7 +244,7 @@ export function useDashboard(enrollment: string | null, waitForMarks = false): U
           if (!session?.token || !session?.instituteid) {
             throw new SessionExpiredError();
           }
-          const transport = { postEncrypted, getEncrypted, getBuffer };
+          const transport = { postPortal, getPortal, getBuffer };
           const args = {
             instituteid: session.instituteid,
             companyid: session.companyid,

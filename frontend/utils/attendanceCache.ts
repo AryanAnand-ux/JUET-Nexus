@@ -5,7 +5,7 @@
  * and Next.js / Webpack client/server module evaluation errors.
  */
 
-import { postEncrypted } from "@/lib/portalClient";
+import { postPortal } from "@/lib/portalClient";
 import { parseDetailLink, fetchAttendanceDetail } from "@/lib/portalAttendance";
 import { idbDeleteForEnrollment, idbGet, idbSet } from "@/lib/offlineDb";
 import { registerIdbHydrationHandler } from "@/lib/featureCache";
@@ -446,8 +446,8 @@ export async function fetchAttendanceDetailDirect(
       }
       const responseData = await fetchAttendanceDetail(
         {
-          postEncrypted: (path, payload, options) =>
-            postEncrypted(path, payload, {
+          postPortal: (path, payload, options) =>
+            postPortal(path, payload, {
               timeout: timeoutMs ?? options?.timeout,
               signal: options?.signal ?? internalController.signal,
             }),

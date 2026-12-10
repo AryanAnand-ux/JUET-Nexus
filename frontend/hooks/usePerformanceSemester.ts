@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { UseDashboardReturn } from "./useDashboard";
 import { fetchSemesterMarks } from "@/lib/portalDashboard";
-import { getBuffer, getEncrypted, postEncrypted } from "@/lib/portalClient";
+import { getBuffer, getPortal, postPortal } from "@/lib/portalClient";
 import { getCached, hydrateCacheKeyFromIdb, isFresh, requestFeature, sessionCacheKey } from "@/lib/featureCache";
 import { SessionExpiredError, toUiError } from "@/lib/errors";
 import { loadSession } from "@/lib/session";
@@ -38,8 +38,8 @@ export function usePerformanceSemester(dashboard: UseDashboardReturn, enrollment
           throw new SessionExpiredError();
         }
         const marks = await fetchSemesterMarks({
-          getEncrypted,
-          postEncrypted: (path, payload) => postEncrypted(path, payload, { signal }),
+          getPortal,
+          postPortal: (path, payload) => postPortal(path, payload, { signal }),
           getBuffer: path => getBuffer(path, { signal }),
         }, session, { registrationid: id, registrationcode: code, registrationdesc: description });
         if (signal.aborted || loadSession()?.enrollment !== session.enrollment) throw new SessionExpiredError();

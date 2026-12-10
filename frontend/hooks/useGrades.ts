@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { postEncrypted } from "@/lib/portalClient";
+import { postPortal } from "@/lib/portalClient";
 import { fetchGradeCard } from "@/lib/portalGrades";
 import { loadSession } from "@/lib/session";
 import { isAuthError, toUiError } from "@/lib/errors";
@@ -125,7 +125,7 @@ export function useGrades(enabled = true) {
       let promise = !force ? inFlightGradesByEnrollment.get(enrollmentKey) : undefined;
       if (!promise) {
         const nextPromise = fetchGradeCard(
-          { postEncrypted: (path, payload) => postEncrypted(path, payload) },
+          { postPortal: (path, payload) => postPortal(path, payload) },
           session
         ).finally(() => {
           if (inFlightGradesByEnrollment.get(enrollmentKey) === nextPromise) {

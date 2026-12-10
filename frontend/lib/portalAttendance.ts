@@ -88,12 +88,11 @@ export interface SubjectRef {
 }
 
 /**
- * Minimal transport surface. Production passes a closure over a `PortalClient`
- * bound to the session identity, e.g.
- * `(path, payload) => client.postEncrypted(path, payload, identity)`.
+ * Minimal transport surface. Production passes the current portal client
+ * method through a closure that can forward timeout and abort options.
  */
 export interface AttendanceTransport {
-  postEncrypted(
+  postPortal(
     path: string,
     payload: Record<string, unknown>,
     options?: { timeout?: number; signal?: AbortSignal }
@@ -423,7 +422,7 @@ export async function fetchRegistrationsOrdered(
   instituteid: string
 ): Promise<PortalRegistration[]> {
   const response = extractResponse(
-    await transport.postEncrypted(SEMESTERCODES_PATH, { instituteid }),
+    await transport.postPortal(SEMESTERCODES_PATH, { instituteid }),
     SEMESTERCODES_PATH
   );
   const list = Array.isArray(response.semestercode)
@@ -462,7 +461,7 @@ export async function fetchAttendanceSummary(
   ctx: AttendanceContext
 ): Promise<AttendanceRecord[]> {
   const makeCall = () =>
-    transport.postEncrypted(SUBJECT_LIST_PATH, {
+    transport.postPortal(SUBJECT_LIST_PATH, {
       instituteid: ctx.instituteid,
       stynumber: ctx.stynumber,
       registrationid: ctx.registrationid,
@@ -540,7 +539,7 @@ export async function fetchAttendanceDetail(
     }
 
     const makeRequest = () =>
-      transport.postEncrypted(
+      transport.postPortal(
         CLASS_LOG_PATH,
         {
           instituteid: ctx.instituteid,
