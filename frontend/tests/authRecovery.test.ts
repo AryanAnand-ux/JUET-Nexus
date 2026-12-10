@@ -168,12 +168,12 @@ test("multi-stage ERP work rejects a switched account and a superseded login", a
     return Response.json({ response: {} });
   });
   const transport = portalTransportFor("A");
-  await assert.rejects(transport.postEncrypted("test", {}, { signal: AbortSignal.abort() }), { name: "AbortError" });
-  await assert.rejects(transport.getEncrypted("test"), SessionExpiredError);
+  await assert.rejects(transport.postPortal("test", {}, { signal: AbortSignal.abort() }), { name: "AbortError" });
+  await assert.rejects(transport.getPortal("test"), SessionExpiredError);
   await assert.rejects(transport.getBuffer("test"), SessionExpiredError);
   session = { enrollment: "A", token: "new" };
   cancelRefresh();
-  await assert.rejects(transport.postEncrypted("test", {}), SessionExpiredError);
+  await assert.rejects(transport.postPortal("test", {}), SessionExpiredError);
   assert.equal(request.mock.callCount(), 1);
 });
 

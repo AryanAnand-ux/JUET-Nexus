@@ -73,7 +73,7 @@ export function useGrades(enabled = true) {
       const snapshot = await loadGradebook(
         session.enrollment, force, isCurrent,
         signal => fetchGradeCard({
-          postEncrypted: (path, payload) => transport.postEncrypted(path, payload, { signal }),
+          postPortal: (path, payload) => transport.postPortal(path, payload, { signal }),
         }, session),
         (data, ts) => {
           hasSnapshot = true;

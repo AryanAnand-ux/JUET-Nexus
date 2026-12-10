@@ -84,8 +84,8 @@ export function clearPortalDashboardSessionState(enrollment?: string): void {
 
 /** Transport the provider needs: JSON POST plus authenticated GET / PDF buffer. */
 export interface DashboardTransport {
-  postEncrypted(path: string, payload: Record<string, unknown>): Promise<unknown>;
-  getEncrypted(path: string): Promise<unknown>;
+  postPortal(path: string, payload: Record<string, unknown>): Promise<unknown>;
+  getPortal(path: string): Promise<unknown>;
   getBuffer?(path: string): Promise<Uint8Array>;
 }
 
@@ -204,7 +204,7 @@ export async function fetchStudentProfile(
   instituteid: string
 ): Promise<CampusLynxProfile> {
   const response = extractDashboardResponse(
-    await transport.postEncrypted(LOAD_DATA_PATH, { instituteid }),
+    await transport.postPortal(LOAD_DATA_PATH, { instituteid }),
     LOAD_DATA_PATH
   );
   const row = (Array.isArray(response.studentInfo)
@@ -251,7 +251,7 @@ export async function fetchSemesters(
   let master: Record<string, unknown>;
   try {
     master = extractDashboardResponse(
-      await transport.postEncrypted(MASTER_CHECK_PATH, {
+      await transport.postPortal(MASTER_CHECK_PATH, {
         instituteid: args.instituteid,
         studentid: args.studentid,
         name: args.name,
@@ -269,7 +269,7 @@ export async function fetchSemesters(
   let list: Record<string, unknown>;
   try {
     list = extractDashboardResponse(
-      await transport.postEncrypted(ALL_SEMESTERS_PATH, {
+      await transport.postPortal(ALL_SEMESTERS_PATH, {
         instituteid: args.instituteid,
         studentid: args.studentid,
         stynumber: currentStynumber,
@@ -761,12 +761,12 @@ export async function fetchMarkRows(
     transport.getBuffer && args.registrationcode
       ? transport.getBuffer(`/studentsexamview/printstudent-exammarks/${args.instituteid}/${args.registrationid}/${args.registrationcode}`)
       : Promise.resolve(null),
-    transport.postEncrypted(EXAM_MARKS_PATH, {
+    transport.postPortal(EXAM_MARKS_PATH, {
       instituteid: args.instituteid,
       registrationid: args.registrationid,
       companyid: args.companyid,
     }),
-    transport.postEncrypted(GET_EVENTS_PATH, eventPayloadVariants[0]),
+    transport.postPortal(GET_EVENTS_PATH, eventPayloadVariants[0]),
   ]);
 
   if (pdfSettled.status === "fulfilled" && pdfSettled.value && pdfSettled.value.length > 0) {
@@ -859,7 +859,7 @@ export async function fetchMarkRows(
   if (knownEventIds.size === 0 && primaryEventSettled.status === "rejected") {
     for (let i = 1; i < eventPayloadVariants.length; i++) {
       try {
-        const eventRes = (await transport.postEncrypted(GET_EVENTS_PATH, eventPayloadVariants[i])) as any;
+        const eventRes = (await transport.postPortal(GET_EVENTS_PATH, eventPayloadVariants[i])) as any;
         consumeEventResponse(eventRes);
         if (knownEventIds.size > 0) break;
       } catch {
@@ -890,7 +890,7 @@ export async function fetchMarkRows(
   const pendingEventIds = [...knownEventIds].filter(id => !alreadyQueriedEventIds.has(id) || incompleteEventIds.has(id));
   for (let offset = 0; offset < pendingEventIds.length; offset += 3) {
     const results = await Promise.allSettled(pendingEventIds.slice(offset, offset + 3).map(async exameventid => {
-      const response = await transport.postEncrypted(EXAM_MARKS_PATH, {
+      const response = await transport.postPortal(EXAM_MARKS_PATH, {
         instituteid: args.instituteid,
         registrationid: args.registrationid,
         companyid: args.companyid,
@@ -1113,7 +1113,7 @@ export async function fetchNotices(transport: DashboardTransport): Promise<Notic
   let response: Record<string, unknown>;
   try {
     response = extractDashboardResponse(
-      await transport.getEncrypted(MARQUEE_PATH),
+      await transport.getPortal(MARQUEE_PATH),
       MARQUEE_PATH,
       /* tolerateNoRecords */ true
     );

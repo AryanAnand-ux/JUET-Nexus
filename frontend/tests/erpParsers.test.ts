@@ -121,7 +121,7 @@ test("portalAttendance: deduplicates by code+title, retries NetworkError (not ti
   // Genuine 0% officialPercentage must override log-derived percentage cleanly
   const zeroPctDetail = await fetchAttendanceDetail(
     {
-      postEncrypted: async () => ({
+      postPortal: async () => ({
         status: { responseStatus: "Success" },
         response: {
           studentAttdsummarylist: [{ datetime: "01/12/2026", present: "Present" }],
@@ -143,7 +143,7 @@ test("portalAttendance: deduplicates by code+title, retries NetworkError (not ti
   let netCalls = 0;
   const recovered = await fetchAttendanceSummary(
     {
-      postEncrypted: async () => {
+      postPortal: async () => {
         netCalls++;
         if (netCalls === 1) throw new NetworkError("You are offline.");
         return { status: { responseStatus: "Success" }, response: { studentattendancelist: [] } };
@@ -158,7 +158,7 @@ test("portalAttendance: deduplicates by code+title, retries NetworkError (not ti
   await assert.rejects(
     fetchAttendanceSummary(
       {
-        postEncrypted: async () => {
+        postPortal: async () => {
           timeoutCalls++;
           throw new RequestTimeoutError();
         },
@@ -174,7 +174,7 @@ test("portalGrades: sorts semesters descending regardless of ERP response order"
   const session = { enrollment: "231B001", token: "tok", instituteid: "INST" } as JuetSession;
   const cards = await fetchGradeCard(
     {
-      postEncrypted: async (path, payload) => {
+      postPortal: async (path, payload) => {
         if (path.includes("getstudentinfo")) {
           return { response: { studentinfo: [{ branchid: "B1", programid: "P1" }] } };
         }
@@ -212,7 +212,7 @@ test("portalGrades: sorts semesters descending regardless of ERP response order"
   await assert.rejects(
     fetchGradeCard(
       {
-        postEncrypted: async () => {
+        postPortal: async () => {
           throw new SessionExpiredError();
         },
       },
@@ -228,8 +228,8 @@ test("marks refresh picks up a new semester, placeholder releases and later exam
   }));
   let published = false;
   const transport = {
-    async getEncrypted() { return {}; },
-    async postEncrypted(path: string, payload: Record<string, unknown>) {
+    async getPortal() { return {}; },
+    async postPortal(path: string, payload: Record<string, unknown>) {
       const current = payload.registrationid === "NEW";
       if (path.endsWith("getstudentexamevents")) {
         return { response: { eventcode: { examevent: current ? events : [] } } };
@@ -278,7 +278,7 @@ test("attendance counts use registered components even when lecture logs are emp
   const ctx = { instituteid: "I", stynumber: "1", registrationid: "R", registrationcode: "R" };
   const subject = { subject: "Lab", subjectid: "S", individualsubjectcode: "CS101" };
   const transport = {
-    async postEncrypted(_path: string, payload: Record<string, unknown>) {
+    async postPortal(_path: string, payload: Record<string, unknown>) {
       const [{subjectcomponentid}] = payload.cmpidkey as Array<{ subjectcomponentid: string }>;
       const logs = subjectcomponentid === "P" ? [
         { datetime: "01/12/2026", present: "Present" },

@@ -5,7 +5,7 @@
  * Handles:
  *  - Plain JSON request bodies + Authorization: Bearer headers
  *  - Anonymous login endpoints (getCaptcha, preTokenCheck, generateWebToken)
- *  - Authenticated endpoints (postEncrypted, getEncrypted, getBuffer)
+ *  - Authenticated endpoints (postPortal, getPortal, getBuffer)
  *  - Transparent 401/expired recovery safeguards:
  *      * cancelRefresh() aborts in-flight recovery on logout / explicit login
  *      * cross-tab token-changed detection reuses tokens refreshed by sibling tabs
@@ -877,12 +877,6 @@ export async function getPortal<T = unknown>(
   });
 }
 
-/** @deprecated Use `postPortal`. */
-export const postEncrypted = postPortal;
-
-/** @deprecated Use `getPortal`. */
-export const getEncrypted = getPortal;
-
 export async function getBuffer(
   endpoint: string,
   opts?: { timeout?: number; signal?: AbortSignal }
@@ -920,9 +914,9 @@ export function portalTransportFor(enrollment: string, signal?: AbortSignal) {
   }
   return {
     isCurrent,
-    postEncrypted: (path: string, payload: Record<string, unknown>, opts?: { timeout?: number; signal?: AbortSignal }) =>
+    postPortal: (path: string, payload: Record<string, unknown>, opts?: { timeout?: number; signal?: AbortSignal }) =>
       scoped(() => postPortal(path, payload, { ...opts, signal: opts?.signal ?? signal }), opts?.signal),
-    getEncrypted: (path: string) => scoped(() => getPortal(path, { signal })),
+    getPortal: (path: string) => scoped(() => getPortal(path, { signal })),
     getBuffer: (path: string) => scoped(() => getBuffer(path, { signal })),
   };
 }
