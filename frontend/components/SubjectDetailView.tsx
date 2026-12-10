@@ -6,6 +6,8 @@ import { useParams, useSearchParams, useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { FigmaCard } from "@/components/base";
 import { useAttendanceDetails } from "@/hooks/useAttendanceDetails";
+import { resolveAttendanceRecord } from "@/lib/portalAttendance";
+import { getStoredAttendanceDetail, hydrateAttendanceDetailFromIdb } from "@/utils/attendanceCache";
 import { readCachedDashboard } from "@/hooks/useDashboard";
 import { calculateBunkStatus } from "@/utils/bunkHelpers";
 import { useAttendanceTarget } from "@/context/AttendanceTargetContext";
@@ -38,17 +40,6 @@ function SubjectDetailContent() {
   const detailLink = searchParams.get("link");
   const hasSubjectTarget = Boolean(rawId || detailLink);
 
-  // URL-passed percentages (available immediately; preserve explicit 0%)
-  const parseOptionalPct = (raw: string | null): number | null => {
-    if (raw === null || raw === "") return null;
-    const n = parseFloat(raw);
-    return Number.isFinite(n) ? n : null;
-  };
-  const urlPct = parseOptionalPct(searchParams.get("pct"));
-  const urlLp = parseOptionalPct(searchParams.get("lp"));
-  const urlTp = parseOptionalPct(searchParams.get("tp"));
-  const urlPp = parseOptionalPct(searchParams.get("pp"));
-
   const [enrollment, setEnrollment] = useState<string | null>(null);
   const [studentName, setStudentName] = useState<string>("");
   const [recoveredLink, setRecoveredLink] = useState<string | null>(null);
@@ -57,11 +48,11 @@ function SubjectDetailContent() {
   const [recoveredTp, setRecoveredTp] = useState<number | null>(null);
   const [recoveredPp, setRecoveredPp] = useState<number | null>(null);
 
-  const activeDetailLink = detailLink || recoveredLink;
-  const activePct = urlPct ?? recoveredPct ?? 0;
-  const activeLp = urlLp ?? recoveredLp ?? 0;
-  const activeTp = urlTp ?? recoveredTp ?? 0;
-  const activePp = urlPp ?? recoveredPp ?? 0;
+  const activeDetailLink = recoveredLink;
+  const activePct = recoveredPct ?? 0;
+  const activeLp = recoveredLp;
+  const activeTp = recoveredTp;
+  const activePp = recoveredPp;
 
   // Global default target saved in Settings; calculator simulation state is local.
   const { attendanceTarget: targetPercentage } = useAttendanceTarget();
@@ -82,11 +73,11 @@ function SubjectDetailContent() {
     }
     const stored = session.enrollment;
     setEnrollment(stored);
-    setStudentName(session.name || localStorage.getItem("studentName") || stored);
+    setStudentName(session.name || stored);
 
     // If detailLink was not provided in the URL query string (direct visit or bookmark),
     // recover from dashboard cache (hydrating IndexedDB first if localStorage missed).
-    if (detailLink || !rawId) return;
+    if (!rawId && !detailLink) return;
 
     let cancelled = false;
 
@@ -96,13 +87,7 @@ function SubjectDetailContent() {
       }
       const attendance = cached?.data?.attendance;
       if (!Array.isArray(attendance)) return false;
-      const match = attendance.find(
-        (r: { subject?: string; detailLink?: string }) =>
-          r.subject &&
-          (r.subject.toLowerCase() === subjectName.toLowerCase() ||
-            r.subject.toLowerCase().includes(subjectName.toLowerCase()) ||
-            subjectName.toLowerCase().includes(r.subject.toLowerCase()))
-      );
+      const match = resolveAttendanceRecord(attendance, subjectName, detailLink);
       if (match && match.detailLink) {
         setRecoveredLink(match.detailLink);
         if (match.percentage !== undefined) setRecoveredPct(match.percentage);
@@ -125,7 +110,10 @@ function SubjectDetailContent() {
       await hydrateFeatureCacheFromIdb(stored);
       if (cancelled) return;
       try {
-        applyDashboardAttendance(readCachedDashboard(stored));
+        if (applyDashboardAttendance(readCachedDashboard(stored)) || !detailLink) return;
+        const saved = getStoredAttendanceDetail(subjectName, detailLink, stored) ??
+          await hydrateAttendanceDetailFromIdb(subjectName, detailLink, stored);
+        if (!cancelled && saved) setRecoveredLink(detailLink);
       } catch {}
     })();
 
@@ -143,8 +131,8 @@ function SubjectDetailContent() {
     typeof data?.percentage === "number" &&
     Number.isFinite(data.percentage) &&
     data.percentage >= 0;
-  const hasExplicitPct = hasApiPct || urlPct !== null || recoveredPct !== null;
-  const officialPct = hasApiPct ? data!.percentage : activePct;
+  const hasExplicitPct = hasApiPct || recoveredPct !== null;
+  const officialPct = hasApiPct ? data!.percentage! : activePct;
 
   // The headline ring must match the dashboard exactly. The portal computes its
   // official percentage (`LTpercantage`) over a held-count the day-by-day logs
@@ -240,12 +228,14 @@ function SubjectDetailContent() {
   const isMeetingTarget = displayPercent >= targetPercentage;
 
   const getRingColor = (percent: number) => {
+    if (totalCount === 0 && (data || percent === 0)) return "text-neutral-400";
     if (percent >= Math.min(100, targetPercentage + 10)) return "text-green-500";
     if (percent >= targetPercentage) return "text-amber-500";
     return "text-red-500";
   };
 
   const getStatusBadgeColor = (percent: number) => {
+    if (baseHeld === 0 && (data || percent === 0)) return "text-[var(--ink-muted)] border-[var(--line-subtle)]";
     if (percent >= Math.min(100, targetPercentage + 10))
       return "bg-green-100 text-green-700 border-green-200 dark:bg-green-950/40 dark:text-green-300 dark:border-green-800";
     if (percent >= targetPercentage)
@@ -292,21 +282,21 @@ function SubjectDetailContent() {
               {subjectName}
             </h1>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <span className={`inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-widest border ${getStatusBadgeColor(officialPct)}`}>
+          <div className="flex max-w-full flex-wrap items-center gap-2">
+            {hasExplicitPct && <span className={`inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-widest border ${getStatusBadgeColor(officialPct)}`}>
               {officialPct % 1 === 0 ? officialPct.toFixed(0) : officialPct.toFixed(1)}% Overall
-            </span>
-            {activeLp > 0 && (
+            </span>}
+            {activeLp != null && (
               <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider border border-[var(--line-subtle)] bg-[var(--surface-card)] text-[var(--ink-muted)]">
                 L: {activeLp}%
               </span>
             )}
-            {activeTp > 0 && (
+            {activeTp != null && (
               <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider border border-[var(--line-subtle)] bg-[var(--surface-card)] text-[var(--ink-muted)]">
                 T: {activeTp}%
               </span>
             )}
-            {activePp > 0 && (
+            {activePp != null && (
               <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider border border-[var(--line-subtle)] bg-[var(--surface-card)] text-[var(--ink-muted)]">
                 P: {activePp}%
               </span>
@@ -353,7 +343,7 @@ function SubjectDetailContent() {
                       ? "text-3xl"
                       : "text-4xl"
                   } font-black tracking-tight text-[var(--ink-strong)] leading-none tabular-nums select-none`}>
-                    {displayPercent % 1 === 0 ? displayPercent.toFixed(0) : displayPercent.toFixed(1)}%
+                    {hasExplicitPct || totalCount > 0 ? `${Number(displayPercent.toFixed(1))}%` : "—"}
                   </span>
                 </div>
               </div>
@@ -361,7 +351,7 @@ function SubjectDetailContent() {
               {/* Inline stats under ring */}
               {totalCount > 0 && (
                 <p className="text-xs font-semibold text-[var(--ink-muted)] font-nunito tabular-nums">
-                  {Math.round(attendedCount)} attended · {totalCount} total
+                  {Math.round(extraAttends || extraBunks ? attendedCount : logAttended)} attended · {totalCount} total
                 </p>
               )}
 
@@ -578,7 +568,7 @@ const SubjectDailyLogPanel = React.memo(function SubjectDailyLogPanel({
             <h2 className="text-xl font-editorial-italic font-normal text-[var(--ink-strong)] flex items-center gap-2">
               <span>Day-by-Day Log</span>
               {(isRetrying || (isLoading && data)) && (
-                <RefreshCw aria-hidden="true" className="w-3.5 h-3.5 animate-spin text-accent-primary shrink-0" />
+                <RefreshCw aria-hidden="true" className="w-3.5 h-3.5 animate-spin text-[var(--ink-strong)] shrink-0" />
               )}
             </h2>
 
@@ -810,6 +800,12 @@ const SubjectDailyLogPanel = React.memo(function SubjectDailyLogPanel({
   );
 });
 
+function SubjectDetailRoute() {
+  const params = useParams();
+  const query = useSearchParams();
+  return <SubjectDetailContent key={JSON.stringify([params?.id, query.get("id"), query.get("link")])} />;
+}
+
 export function SubjectDetailView() {
   return (
     <Suspense
@@ -821,7 +817,7 @@ export function SubjectDetailView() {
         </div>
       }
     >
-      <SubjectDetailContent />
+      <SubjectDetailRoute />
     </Suspense>
   );
 }

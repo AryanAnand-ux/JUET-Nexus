@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { examTimeline } from "../lib/examTimeline.ts";
 import { fetchExamSchedule } from "../lib/portalExam.ts";
 
 const identity = { clientid: "client", instituteid: "institute" } as any;
@@ -347,4 +348,42 @@ test("exam schedule: fetches semesters, events, and timetable concurrently when 
   assert.equal(recovered.registrationid, "reg-8");
   assert.equal(recovered.exameventid, "evt-end");
   assert.equal(recovered.items[0].subject, "Networks");
+});
+
+test("exam schedule reports an ERP failure and accepts an explicit empty result", async () => {
+  const failure = (message: string) => ({
+    postEncrypted: async () => ({ status: { responseStatus: "Failure", errors: [message] } }),
+  });
+  await assert.rejects(fetchExamSchedule(failure("Service unavailable"), identity), /Service unavailable/);
+  const empty = await fetchExamSchedule(failure("No records found"), identity);
+  assert.deepEqual(empty.items, []);
+});
+
+test("exam cards advance at the CampusLynx start and end times in IST", () => {
+  const item = (slot: string) => ({
+    subject: "Paper", datetime: "2026-12-10", datetimeupto: slot, roomcode: "", seatno: "",
+  });
+  const items = [item("14:00 to 16:00"), item("09:00 AM - 12:00 PM")];
+  const at = (time: string) => Date.parse("2026-12-10T" + time + "+05:30");
+  const early = examTimeline(items, at("08:59:59"));
+  assert.equal(early.nextIndex, 1);
+  assert.equal(early.nextChange, at("09:00:00"));
+  const underway = examTimeline(items, at("09:00:00"));
+  assert.deepEqual(underway.labels, ["Today", "In progress"]);
+  assert.equal(underway.nextIndex, 0);
+  assert.equal(underway.nextChange, at("12:00:00"));
+  assert.deepEqual(examTimeline(items, at("12:00:00")).labels, ["Today", "Completed"]);
+  const finished = examTimeline(items, at("16:00:00"));
+  assert.deepEqual(finished.labels, ["Completed", "Completed"]);
+  assert.equal(finished.nextIndex, -1);
+});
+
+test("exam completion honours explicit ends and keeps start-only papers visible until midnight IST", () => {
+  const paper = { subject: "Paper", datetime: "2026-12-10", datetimeupto: "10:00 AM", roomcode: "", seatno: "" };
+  const papers = [paper, { ...paper, endTime: "11:30 AM" }, {
+    ...paper, datetime: "2026-12-10T10:00:00", datetimeupto: "2026-12-10T06:00:00Z",
+  }, { ...paper, datetime: "" }];
+  const midday = examTimeline(papers, Date.parse("2026-12-10T06:00:00Z"));
+  assert.deepEqual(midday.labels, ["Today", "Completed", "Completed", ""]);
+  assert.equal(examTimeline(papers, Date.parse("2026-12-10T18:30:00Z")).labels[0], "Completed");
 });

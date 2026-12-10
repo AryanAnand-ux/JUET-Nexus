@@ -5,9 +5,10 @@
  * and Next.js / Webpack client/server module evaluation errors.
  */
 
-import { postEncrypted } from "@/lib/portalClient";
+import { SessionExpiredError } from "@/lib/errors";
+import { portalTransportFor } from "@/lib/portalClient";
 import { parseDetailLink, fetchAttendanceDetail } from "@/lib/portalAttendance";
-import { idbDeleteForEnrollment, idbGet, idbSet } from "@/lib/offlineDb";
+import { idbGet, idbSet } from "@/lib/offlineDb";
 import { registerIdbHydrationHandler } from "@/lib/featureCache";
 import { loadSession } from "@/lib/session";
 import type {
@@ -312,7 +313,6 @@ export function clearAttendanceDetailCache(enrollment?: string | null): void {
         inFlightDetailsRequests.delete(k);
       }
     }
-    void idbDeleteForEnrollment(target);
   } else {
     detailsMemoryCache.clear();
     componentMemoryCache.clear();
@@ -321,7 +321,6 @@ export function clearAttendanceDetailCache(enrollment?: string | null): void {
     }
     inFlightAbortState.clear();
     inFlightDetailsRequests.clear();
-    void idbDeleteForEnrollment();
   }
 
   if (typeof window === "undefined") return;
@@ -444,10 +443,11 @@ export async function fetchAttendanceDetailDirect(
       if (!ref) {
         throw new Error("Invalid attendance detail link");
       }
+      const transport = portalTransportFor(user, internalController.signal);
       const responseData = await fetchAttendanceDetail(
         {
           postEncrypted: (path, payload, options) =>
-            postEncrypted(path, payload, {
+            transport.postEncrypted(path, payload, {
               timeout: timeoutMs ?? options?.timeout,
               signal: options?.signal ?? internalController.signal,
             }),
@@ -477,7 +477,7 @@ export async function fetchAttendanceDetailDirect(
               return entry.logs;
             },
             set(compKey, logs) {
-              if (requestGen !== attendanceCacheGeneration || internalController.signal.aborted) {
+              if (!transport.isCurrent() || requestGen !== attendanceCacheGeneration || internalController.signal.aborted) {
                 return;
               }
               componentMemoryCache.set(`${user}:${compKey}`, {
@@ -489,6 +489,7 @@ export async function fetchAttendanceDetailDirect(
           },
         }
       );
+      if (!transport.isCurrent()) throw new SessionExpiredError();
       if (requestGen === attendanceCacheGeneration && !internalController.signal.aborted) {
         setStoredAttendanceDetail(subject, link, responseData, enrollment, checksum);
       }

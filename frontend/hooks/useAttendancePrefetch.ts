@@ -23,7 +23,6 @@ const INITIAL_PREFETCH_DELAY_MS = 500; // Let Phase 2 marks/CGPA extras start un
 const PHASE2_WAIT_FALLBACK_MS = 1500; // Max extra wait if Phase 2 marks/events is still in flight
 const PREFETCH_FAILURE_COOLDOWN_MS = 120_000; // Cooldown before auto-retrying a timed-out/failed subject
 const MAX_PREFETCH_ATTEMPTS_PER_SESSION = 2;
-const TASK_STAGGER_MS = 0;
 
 // Module-level guard so navigating between routes does NOT re-trigger prefetch;
 // only fresh app open, login, or an explicit dashboard refresh (`juet:dashboard-updated`)
@@ -57,7 +56,7 @@ export function shouldPrefetchAttendanceRecord(record: AttendanceRecord): boolea
     return false;
   }
   return (
-    record.percentage > 0 ||
+    record.percentage != null ||
     (record.lecturePercent ?? 0) > 0 ||
     (record.tutorialPercent ?? 0) > 0 ||
     (record.practicalPercent ?? 0) > 0
@@ -229,6 +228,7 @@ export function useAttendancePrefetch(
       if (controller.signal.aborted) return;
 
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        publishPendingSubjects(new Set());
         isRunningRef.current = false;
         return;
       }
@@ -257,7 +257,7 @@ export function useAttendancePrefetch(
         const currentChecksum = computeAttendanceChecksum(record);
         if (!cached) {
           missingCache.push(record);
-        } else if (cached.checksum !== currentChecksum) {
+        } else if (cached.checksum !== currentChecksum || (record.percentage === 0 && cached.isStale)) {
           // Re-fetch whenever summary percentages changed (or legacy entry lacks checksum)
           staleCache.push(record);
         }
@@ -348,10 +348,6 @@ export function useAttendancePrefetch(
             }
           }
 
-          // Small stagger between tasks to keep network connection healthy
-          if (TASK_STAGGER_MS > 0 && !controller.signal.aborted) {
-            await new Promise((r) => setTimeout(r, TASK_STAGGER_MS));
-          }
         }
       };
 

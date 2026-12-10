@@ -6,6 +6,7 @@ import {
   parsePdfMarks,
   mapDetailedMarks,
   mapRecentMarks,
+  fetchPerformanceExtras,
 } from "../lib/portalDashboard.ts";
 import {
   mapAttendanceSummary,
@@ -218,4 +219,81 @@ test("portalGrades: sorts semesters descending regardless of ERP response order"
     ),
     SessionExpiredError
   );
+});
+
+test("marks refresh picks up a new semester, placeholder releases and later exam events", async () => {
+  const events = Array.from({ length: 10 }, (_, n) => ({
+    exameventid: `EV${n}`, exameventdesc: `Assessment ${n}`,
+  }));
+  let published = false;
+  const transport = {
+    async getEncrypted() { return {}; },
+    async postEncrypted(path: string, payload: Record<string, unknown>) {
+      const current = payload.registrationid === "NEW";
+      if (path.endsWith("getstudentexamevents")) {
+        return { response: { eventcode: { examevent: current ? events : [] } } };
+      }
+      const rows = [];
+      if (path.endsWith("getstudent-exammarks")) {
+        if (!current) rows.push({ subjectcode: "OLD101", marks: 7, fullmarks: 10 });
+        else if (!payload.exameventid) rows.push({ subjectcode: "CS101", exameventid: "EV0", marks: "-" });
+        else if (published && payload.exameventid === "EV0") rows.push({ subjectcode: "CS101", marks: 0, fullmarks: 20 });
+        else if (published && payload.exameventid === "EV9") rows.push({ subjectcode: "CS101", marks: 17.25, fullmarks: 25 });
+      }
+      return { status: { responseStatus: "Success" }, response: { viewmarksbystudent: rows } };
+    },
+  };
+  const sync = () => fetchPerformanceExtras(transport,
+    { instituteid: "I", companyid: "C", username: "test" },
+    { enrollment: "test", name: "Student", branch: "", studentid: "S", branchcode: "", stynumber: "3" },
+    [{ registrationid: "NEW" }, { registrationid: "OLD" }],
+  );
+  assert.equal((await sync()).detailedMarks[0].code, "OLD101");
+  published = true;
+  const result = await sync();
+  assert.deepEqual(result.detailedMarks.map(course => course.code), ["CS101"]);
+  assert.deepEqual(result.detailedMarks[0].components, [
+    { name: "Assessment 0", obtained: 0, max: 20 },
+    { name: "Assessment 9", obtained: 17.25, max: 25 },
+  ]);
+  assert.deepEqual(result.performance.recentMarks?.map(mark => mark.marks), [0, 17.25]);
+});
+
+test("marks keep fractional scores and never mix raw and weighted maxima", () => {
+  const rows = [
+    { subjectcode: "A", assessment: "Quiz 1", obtainedmarks: 0.25, weightage: 10 },
+    { subjectcode: "A", assessment: "Quiz 2", obtainedWeightage: 0.25, fullmarks: 50, weightage: 5 },
+    { subjectcode: "B", obtainedmarks: "AB", obtainedWeightage: 0 },
+  ];
+  const [course, ...others] = mapDetailedMarks(rows);
+  assert.deepEqual(others, []);
+  assert.equal(course.total, 0.5);
+  assert.deepEqual(mapRecentMarks(rows).map(mark => [mark.event, mark.marks, mark.max]), [
+    ["Quiz 1", 0.25, undefined], ["Quiz 2", 0.25, 5],
+  ]);
+});
+
+test("attendance counts use registered components even when lecture logs are empty", async () => {
+  const ctx = { instituteid: "I", stynumber: "1", registrationid: "R", registrationcode: "R" };
+  const subject = { subject: "Lab", subjectid: "S", individualsubjectcode: "CS101" };
+  const transport = {
+    async postEncrypted(_path: string, payload: Record<string, unknown>) {
+      const [{subjectcomponentid}] = payload.cmpidkey as Array<{ subjectcomponentid: string }>;
+      const logs = subjectcomponentid === "P" ? [
+        { datetime: "01/12/2026", present: "Present" },
+        { datetime: "02/12/2026", present: "Absent" },
+        { datetime: "03/12/2026", present: "Present" },
+      ] : [];
+      return { status: { responseStatus: "Success" }, response: { studentAttdsummarylist: logs } };
+    },
+  };
+  const mixed = await fetchAttendanceDetail(transport, ctx, { ...subject, components: { L: "L", P: "P" } });
+  assert.equal(mixed.logs.length, 3);
+  assert.equal(mixed.classesHeld, 0);
+  const lab = await fetchAttendanceDetail(transport, ctx, { ...subject, components: { P: "P" } });
+  assert.deepEqual([lab.classesAttended, lab.classesHeld, lab.percentage], [2, 3, 66.7]);
+  const [summary] = mapAttendanceSummary([{
+    subjectcode: "Lab", Psubjectcomponentid: "P", Ppercentage: 0, LTpercantage: 60,
+  }], ctx);
+  assert.equal(summary.percentage, 0);
 });

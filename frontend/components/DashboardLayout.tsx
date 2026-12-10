@@ -228,27 +228,27 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     ];
 
   return (
-    <div className="flex h-screen bg-[var(--surface-page)] font-nunito overflow-hidden transition-colors duration-200">
+    <div className="flex h-screen supports-[height:100dvh]:h-[100dvh] bg-[var(--surface-page)] font-nunito overflow-hidden transition-colors duration-200">
 
       {/* Sidebar Panel */}
       <aside
         ref={sidebarRef}
         className={clsx(
-          "hidden md:flex fixed inset-y-0 left-0 z-50 md:static flex-col bg-[var(--surface-card)] border-r border-[var(--line-subtle)] transition-all duration-300 ease-in-out",
+          "hidden md:flex fixed inset-y-0 left-0 z-50 md:static flex-col bg-[var(--surface-card)] border-r border-[var(--line-subtle)] transition-[width] duration-200 ease-out",
           // Desktop/tablet sidebar state — changes via the explicit toggle button
           sidebarCollapsed ? "md:w-20" : "md:w-56 lg:w-64"
         )}
       >
         {/* Brand Header */}
         <div className={clsx(
-          "border-b border-[var(--line-subtle)] flex items-center justify-between transition-all duration-300",
+          "border-b border-[var(--line-subtle)] flex items-center justify-between transition-[padding] duration-200 ease-out",
           sidebarCollapsed ? "p-4 justify-center" : "p-6"
         )}>
           {!sidebarCollapsed ? (
             <div className="flex items-center gap-3 min-w-0">
               <img src="/icon-192x192.png" alt="" className="h-9 w-9 rounded-xl shrink-0" />
               <span className="font-nunito text-xl font-extrabold tracking-tight text-[var(--ink-strong)] truncate">
-                JUET <span className="text-accent-primary">Nexus</span>
+                JUET <span className="text-[var(--ink-strong)]">Nexus</span>
               </span>
             </div>
           ) : (
@@ -258,7 +258,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
         {/* User Card */}
         <div className={clsx(
-          "border-b border-[var(--line-subtle)] transition-all duration-300",
+          "border-b border-[var(--line-subtle)] transition-[padding] duration-200 ease-out",
           sidebarCollapsed ? "p-4 text-center" : "p-6"
         )}>
           {sidebarCollapsed ? (
@@ -269,7 +269,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             </div>
           ) : (
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-brand-100 dark:bg-brand-500/20 text-brand-700 dark:text-brand-100 font-bold flex items-center justify-center text-sm shrink-0 shadow-sm">
+              <div className="w-10 h-10 rounded-full bg-brand-100 dark:bg-brand-500/20 text-[var(--ink-strong)] font-bold flex items-center justify-center text-sm shrink-0 shadow-sm">
                 {getInitials(studentName)}
               </div>
               <div className="min-w-0 flex-1">
@@ -373,7 +373,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           <div className="flex items-center gap-2.5 min-w-0">
             <img src="/icon-192x192.png" alt="" className="h-7 w-7 rounded-lg shrink-0" />
             <span className="font-nunito text-base font-extrabold tracking-tight text-[var(--ink-strong)] truncate">
-              JUET <span className="text-accent-primary">Nexus</span>
+              JUET <span className="text-[var(--ink-strong)]">Nexus</span>
             </span>
           </div>
 
@@ -396,7 +396,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
         {/* Content body */}
         <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto bg-[var(--surface-page)] p-4 md:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-6 touch-scroll-momentum transition-colors duration-200">
-          <div ref={contentRef} className="max-w-7xl mx-auto">
+          <div ref={contentRef} className={clsx("max-w-7xl mx-auto", !onTabChange && "panel-enter")}>
             <OfflineBanner enrollment={enrollment} lastSyncedAt={lastSyncedAt} />
             <PwaInstallBanner />
             {children}

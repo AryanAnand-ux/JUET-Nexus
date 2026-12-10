@@ -5,22 +5,31 @@
  * and `nexus-rsc-v5`) finish deleting before another account can log in.
  */
 
+import { idbDeleteForEnrollment } from "./offlineDb.ts";
+
 export const SESSION_CACHE_NAMES = ["nexus-pages-v5", "nexus-rsc-v5"] as const;
 
 let pendingCleanup: Promise<boolean> | null = null;
 let lastCleanupFailed = false;
+const pendingAcademicDeletes = new Map<string | null, Promise<boolean>>();
 
 async function runCacheDeletion(): Promise<boolean> {
-  if (typeof caches === "undefined") {
-    lastCleanupFailed = false;
-    return true;
-  }
-
   try {
-    const results = await Promise.allSettled(
-      SESSION_CACHE_NAMES.map((name) => caches.delete(name))
-    );
-    const allSucceeded = results.every((r) => r.status === "fulfilled");
+    const academicDeletes = Array.from(pendingAcademicDeletes.entries());
+    const results = await Promise.allSettled([
+      ...academicDeletes.map(async ([enrollment, deletion]) => {
+        const ok = await deletion;
+        if (ok && pendingAcademicDeletes.get(enrollment) === deletion) {
+          pendingAcademicDeletes.delete(enrollment);
+        }
+        return ok;
+      }),
+      ...(typeof caches === "undefined" ? [] : SESSION_CACHE_NAMES.map(async (name) => {
+        await caches.delete(name);
+        return true;
+      })),
+    ]);
+    const allSucceeded = results.every((r) => r.status === "fulfilled" && r.value);
     lastCleanupFailed = !allSucceeded;
     return allSucceeded;
   } catch {
@@ -33,8 +42,19 @@ async function runCacheDeletion(): Promise<boolean> {
  * Start (or join) deletion of session-scoped CacheStorage caches.
  * Never swallows errors silently: returns `false` if any cache failed to delete.
  */
-export function clearSessionCachesAsync(): Promise<boolean> {
-  if (pendingCleanup) return pendingCleanup;
+export function clearSessionCachesAsync(
+  enrollment?: string | null,
+  academicCleanup?: Promise<boolean>
+): Promise<boolean> {
+  if (academicCleanup) pendingAcademicDeletes.set(enrollment ?? null, academicCleanup);
+  if (pendingCleanup) {
+    return academicCleanup ? pendingCleanup.then(() => clearSessionCachesAsync()) : pendingCleanup;
+  }
+  if (lastCleanupFailed) {
+    for (const key of pendingAcademicDeletes.keys()) {
+      pendingAcademicDeletes.set(key, idbDeleteForEnrollment(key));
+    }
+  }
 
   const promise = runCacheDeletion().finally(() => {
     if (pendingCleanup === promise) {
@@ -63,5 +83,6 @@ export async function ensureSessionCachesCleaned(): Promise<boolean> {
 /** Test-only reset for isolated unit test runs. */
 export function _resetCacheCleanupStateForTests(): void {
   pendingCleanup = null;
+  pendingAcademicDeletes.clear();
   lastCleanupFailed = false;
 }

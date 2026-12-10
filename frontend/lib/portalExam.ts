@@ -30,6 +30,7 @@ import type {
   ExamEvent,
   ExamSemester,
 } from "@/types";
+import { PortalError, toPortalError } from "./errors.ts";
 import type { JuetSession } from "./session";
 
 type PortalIdentity = JuetSession;
@@ -162,29 +163,36 @@ export function parseExamDateTime(str: string): Date | null {
   return isNaN(parsed.getTime()) ? null : parsed;
 }
 
-function semesterTimestamp(semester: ExamSemester): number {
-  for (const key of ["registrationdateto", "registrationdatefrom"] as const) {
-    const value = semester[key];
-    if (typeof value === "number" && Number.isFinite(value) && value > 0) return value;
-    if (typeof value === "string" && value.trim()) {
-      const parsed = parseExamDateTime(value)?.getTime();
-      if (parsed && Number.isFinite(parsed)) return parsed;
-      const numeric = Number(value);
-      if (Number.isFinite(numeric) && numeric > 0) return numeric;
-    }
+export function registrationTime(value: unknown): number {
+  if (typeof value !== "number" && typeof value !== "string") return 0;
+  const raw = String(value).trim();
+  if (!raw) return 0;
+  if (/^\d+$/.test(raw)) {
+    const n = Number(raw);
+    return raw.length === 10 ? n * 1000 : n;
   }
-  return 0;
+  return parseExamDateTime(raw)?.getTime() || 0;
+}
+
+export function scheduleMatches(
+  data: Pick<ExamScheduleResponse, "registrationid" | "exameventid">,
+  registrationId?: string | null, eventId?: string | null
+): boolean {
+  return (!registrationId || data.registrationid === registrationId) &&
+    (!eventId || data.exameventid === eventId);
 }
 
 /** Pick the newest semester, preserving portal order when dates are absent. */
 function pickLatestSemester(semesters: ExamSemester[]): ExamSemester {
-  const withTimestamps = semesters.map((semester) => ({
+  const started = semesters.filter(term => registrationTime(term.registrationdatefrom) <= Date.now());
+  const candidates = started.length ? started : semesters;
+  const withTimestamps = candidates.map((semester) => ({
     semester,
-    ts: semesterTimestamp(semester),
+    ts: registrationTime(semester.registrationdateto) || registrationTime(semester.registrationdatefrom),
   }));
 
   if (!withTimestamps.some((entry) => entry.ts > 0)) {
-    return semesters[semesters.length - 1];
+    return candidates[candidates.length - 1];
   }
 
   return withTimestamps.reduce((best, cur) =>
@@ -417,6 +425,7 @@ function mapScheduleItems(rawItems: unknown, codeToNameMap?: Record<string, stri
       subject: selectedSubject,
       datetime: normalizeDateString(rawDate),
       datetimeupto: rawTime,
+      endTime: toTime || getFieldCI(row, "datetimeupto"),
       roomcode,
       seatno,
     });
@@ -443,8 +452,26 @@ export async function fetchExamSchedule(
   let semesters = force ? [] : options?.cachedSemesters ?? [];
   const needSemesters = semesters.length === 0;
 
+  const fetchExamData = async (path: string, payload: Record<string, unknown>) => {
+    const result = await transport.postEncrypted(path, payload) as Record<string, any> | null;
+    if (result?.status?.responseStatus === "Failure") {
+      const error = toPortalError(result, 200);
+      if (!/^(?:no (?:records?|data|events?|exam schedule|timetable)(?: found| available)?)[.!]?$/i.test(error.message.trim())) {
+        throw error;
+      }
+      return {};
+    }
+    if (!result || typeof result !== "object" || Array.isArray(result)) throw new PortalError("Missing exam response.", 502);
+    if (!Object.keys(result).length) return result; // HTTP 204
+    const body = result.response ?? result;
+    const rows = path === GET_SEMESTERS_PATH ? body.semesterCodeinfo?.semestercode ?? body.semestercode :
+      path === GET_EVENTS_PATH ? body.eventcode?.examevent ?? body.examevent : body.subjectinfo;
+    if (!Array.isArray(rows)) throw new PortalError("Expected exam records were missing from the portal response.", 502);
+    return result;
+  };
+
   const fetchSemesters = async (): Promise<ExamSemester[]> => {
-    const semRes = await transport.postEncrypted(GET_SEMESTERS_PATH, {
+    const semRes = await fetchExamData(GET_SEMESTERS_PATH, {
       clientid: identity.clientid,
       instituteid: identity.instituteid,
     });
@@ -457,7 +484,7 @@ export async function fetchExamSchedule(
     registrationid: string,
     semesterDesc: string
   ): Promise<ExamEvent[]> => {
-    const eventRes = await transport.postEncrypted(GET_EVENTS_PATH, {
+    const eventRes = await fetchExamData(GET_EVENTS_PATH, {
       instituteid: identity.instituteid,
       // The upstream API really does spell this key "registationid".
       registationid: registrationid,
@@ -475,7 +502,7 @@ export async function fetchExamSchedule(
     registrationid: string,
     exameventid: string
   ): Promise<ExamScheduleItem[]> => {
-    const scheduleRes = (await transport.postEncrypted(GET_SCHEDULE_PATH, {
+    const scheduleRes = (await fetchExamData(GET_SCHEDULE_PATH, {
       instituteid: identity.instituteid,
       registrationid,
       exameventid,

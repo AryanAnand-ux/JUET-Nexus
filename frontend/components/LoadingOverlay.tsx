@@ -82,7 +82,7 @@ export const LoadingOverlay: React.FC<LoadingOverlayProps> = ({
       <div className="flex flex-col items-center gap-6 text-center px-6 max-w-sm w-full animate-fade-in">
         {!isTimedOut ? (
           <>
-            <Typing size="lg" duration={0.85} count={3} className="text-accent-primary" />
+            <Typing size="lg" duration={0.85} count={3} className="text-[var(--ink-strong)]" />
             <div className="space-y-1">
               <p className="text-sm font-semibold text-[var(--ink-strong)] font-nunito tracking-wide">
                 {getDynamicMessage()}

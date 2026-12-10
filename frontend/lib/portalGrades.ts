@@ -22,7 +22,8 @@
  */
 
 import type { GradeCardResponse, GradeSubject } from "@/types";
-import { isAuthError } from "./errors.ts";
+import { registrationTime } from "./portalExam.ts";
+import { isAuthError, toPortalError, PortalError } from "./errors.ts";
 import type { JuetSession } from "./session";
 
 type PortalIdentity = JuetSession;
@@ -37,9 +38,9 @@ const SHOW_GRADECARD_PATH = "/studentgradecard/showstudentgradecard";
 const LOAD_DATA_PATH = "/studentsgpacgpa/loadData";
 const GET_GRADECARD_PATH = "/studentgradecard/getstudentgradecard";
 
-function num(val: unknown): number {
-  const n = typeof val === "number" ? val : parseFloat(String(val ?? ""));
-  return Number.isFinite(n) ? n : 0;
+function num(val: unknown): number | null {
+  const n = typeof val === "number" ? val : typeof val === "string" && val.trim() ? Number(val) : NaN;
+  return Number.isFinite(n) ? n : null;
 }
 
 function text(val: unknown): string {
@@ -53,7 +54,7 @@ function parseGradeSubject(raw: any): GradeSubject {
   if (!status) {
     if (["F", "FAIL", "AB"].includes(grade.toUpperCase())) {
       status = "Fail";
-    } else if (grade) {
+    } else if (["O", "A+", "A", "B+", "B", "C+", "C", "D", "P"].includes(grade.toUpperCase())) {
       status = "Pass";
     } else {
       status = "";
@@ -71,6 +72,13 @@ function parseGradeSubject(raw: any): GradeSubject {
 }
 
 function extractGradeRawData(gradeRes: any): unknown {
+  if (gradeRes?.status?.responseStatus === "Failure") {
+    const error = toPortalError(gradeRes, 200);
+    if (/^no (?:records?|data|grades?|result)(?: found| available)?[.!]?$/i.test(error.message.trim())) return [];
+    throw error;
+  }
+  if (gradeRes && typeof gradeRes === "object" && !Object.keys(gradeRes).length) return [];
+  if (!gradeRes?.response) throw new PortalError("Grade card missing from portal response.", 502);
   return (
     gradeRes?.response?.gradecard ||
     gradeRes?.response?.gradecarddata ||
@@ -97,8 +105,11 @@ function semesterSortRank(semesterLabel: string): number {
   return 0;
 }
 
-function sortGradeCardsDescending(cards: GradeCardResponse[]): GradeCardResponse[] {
+function sortGradeCardsDescending(cards: GradeCardResponse[], dates?: Map<string, number>): GradeCardResponse[] {
   return [...cards].sort((a, b) => {
+    const aDate = dates?.get(a.registrationid ?? "") ?? 0;
+    const bDate = dates?.get(b.registrationid ?? "") ?? 0;
+    if (aDate !== bDate) return bDate - aDate;
     const rankDiff = semesterSortRank(b.semester) - semesterSortRank(a.semester);
     if (rankDiff !== 0) return rankDiff;
     return 0;
@@ -141,7 +152,7 @@ function parseGradeCardPayload(
         });
       }
     } else {
-      const groups = new Map<string, { sgpa: number; cgpa: number; subjects: GradeSubject[] }>();
+      const groups = new Map<string, { sgpa: number | null; cgpa: number | null; subjects: GradeSubject[] }>();
 
       for (const row of rawData) {
         if (!row) continue;
@@ -155,8 +166,8 @@ function parseGradeCardPayload(
           };
           groups.set(semKey, group);
         } else {
-          if (!group.sgpa && row.sgpa) group.sgpa = num(row.sgpa);
-          if (!group.cgpa && row.cgpa) group.cgpa = num(row.cgpa);
+          group.sgpa ??= num(row.sgpa);
+          group.cgpa ??= num(row.cgpa);
         }
         group.subjects.push(parseGradeSubject(row));
       }
@@ -172,6 +183,10 @@ function parseGradeCardPayload(
     }
   } else if (typeof rawData === "object" && rawData !== null) {
     const obj = rawData as Record<string, any>;
+    if (!Object.keys(obj).length) throw new PortalError("Grade card missing from portal response.", 502);
+    if (!["subjects", "subjectlist", "gradelist", "sgpa", "cgpa"].some(key => key in obj)) {
+      throw new PortalError("Unexpected grade card format.", 502);
+    }
     const subList = obj.subjects || obj.subjectlist || obj.gradelist || [];
     const subjects: GradeSubject[] = Array.isArray(subList)
       ? subList.map(parseGradeSubject)
@@ -185,7 +200,7 @@ function parseGradeCardPayload(
     });
   }
 
-  return results;
+  return results.map(card => ({ ...card, publishedNumbers: true }));
 }
 
 export async function fetchGradeCard(
@@ -197,6 +212,7 @@ export async function fetchGradeCard(
   let studentid = "";
   let branchid = "";
   let programid = "";
+  let cardFailure: unknown;
   let registrations: Array<Record<string, unknown>> = [];
 
   const [infoResult, regResult] = await Promise.allSettled([
@@ -263,7 +279,7 @@ export async function fetchGradeCard(
               })) as any;
               cardResults[idx] = {
                 status: "fulfilled",
-                value: parseGradeCardPayload(extractGradeRawData(cardRes), fallbackSem),
+                value: parseGradeCardPayload(extractGradeRawData(cardRes), fallbackSem).map(card => ({ ...card, registrationid })),
               };
             } catch (reason) {
               cardResults[idx] = { status: "rejected", reason };
@@ -273,18 +289,30 @@ export async function fetchGradeCard(
       );
 
       const combined: GradeCardResponse[] = [];
-      for (const res of cardResults) {
+      const emptyCards: GradeCardResponse[] = [];
+      for (const [idx, res] of cardResults.entries()) {
         if (res.status === "fulfilled" && res.value.length > 0) {
           combined.push(...res.value);
+        } else if (res.status === "fulfilled") {
+          const reg = eligibleRegs[idx];
+          emptyCards.push({ registrationid: text(reg.registrationid), semester: text(reg.registrationdesc || reg.registrationcode || reg.registrationid),
+            subjects: [], sgpa: null, cgpa: null, publishedNumbers: true });
         } else if (
           res.status === "rejected" &&
           isAuthError(res.reason)
         ) {
           throw res.reason;
+        } else if (res.status === "rejected") {
+          cardFailure ??= res.reason;
+          const reg = eligibleRegs[idx];
+          combined.push({ registrationid: text(reg.registrationid), semester: text(reg.registrationdesc || reg.registrationcode || reg.registrationid),
+            unavailable: true, subjects: [], sgpa: null, cgpa: null });
         }
       }
-      if (combined.length > 0) {
-        return sortGradeCardsDescending(combined);
+      if (eligibleRegs.length && cardResults.every(result => result.status === "fulfilled") && !combined.length && !stynumber) return [];
+      if (combined.some(card => !card.unavailable)) {
+        const dates = new Map(eligibleRegs.map(reg => [text(reg.registrationid), registrationTime(reg.registrationdateto) || registrationTime(reg.registrationdatefrom)]));
+        return sortGradeCardsDescending([...combined, ...emptyCards], dates);
       }
     } catch (err) {
       if (isAuthError(err)) {
@@ -318,14 +346,17 @@ export async function fetchGradeCard(
     studentid = identity.memberid || text(identity.userid || "");
   }
 
+  if (!studentid || !stynumber) {
+    throw new PortalError("Student or semester information unavailable for the grade card.", 502);
+  }
   // Step 3 (fallback): fetch grade card via legacy endpoint
   const gradeRes = (await transport.postEncrypted(GET_GRADECARD_PATH, {
     instituteid: identity.instituteid,
-    stynumber: stynumber || "1",
+    stynumber,
     studentid,
   })) as any;
 
-  return sortGradeCardsDescending(
-    parseGradeCardPayload(extractGradeRawData(gradeRes))
-  );
+  const cards = parseGradeCardPayload(extractGradeRawData(gradeRes));
+  if (cardFailure && !cards.length) throw cardFailure;
+  return sortGradeCardsDescending(cards);
 }

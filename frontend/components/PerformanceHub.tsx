@@ -100,8 +100,6 @@ export function matchesAssessment(componentName: string, assessment: AssessmentT
         normalized === "TI" ||
         normalized === "1" ||
         normalized === "01" ||
-        normalized === "TEST" ||
-        normalized === "MARKS" ||
         normalized === "EXAM1" ||
         normalized === "EXAMI" ||
         normalized === "THEORY1" ||
@@ -218,7 +216,7 @@ const ScoreCard: React.FC<ScoreCardProps> = ({ title, meta, obtained, max, child
       <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
         <div className="min-w-0">
           <h2
-            className="truncate text-sm font-extrabold uppercase tracking-[0.08em] text-[var(--ink-strong)]"
+            className="break-words sm:truncate text-sm font-extrabold uppercase tracking-[0.08em] text-[var(--ink-strong)]"
             title={title}
           >
             {title}
@@ -232,9 +230,9 @@ const ScoreCard: React.FC<ScoreCardProps> = ({ title, meta, obtained, max, child
         </div>
 
         <span className="shrink-0 rounded-full border border-[var(--line-subtle)] bg-[var(--surface-subtle)] px-3 py-1.5 text-xs font-extrabold text-[var(--ink-strong)] tabular-nums">
-          <strong>{formatMarkValue(obtained)}</strong>
+          <strong>{formatMarkValue(obtained, 2)}</strong>
           <span className="ml-1 font-semibold text-[var(--ink-muted)]">
-            / {formatMarkValue(max)}
+            / {formatMarkValue(max, 2)}
           </span>
         </span>
       </div>
@@ -250,126 +248,30 @@ const PerformanceHubComponent: React.FC<PerformanceHubProps> = ({
 }) => {
   const [selectedAssessment, setSelectedAssessment] = useState<AssessmentType>("ALL");
 
-  const courseIndex = useMemo(() => {
-    const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
-    const byLower = new Map<string, DetailedCourseMarks>();
-    const byClean = new Map<string, DetailedCourseMarks>();
-    for (const m of detailedMarks || []) {
-      byLower.set(m.subject.trim().toLowerCase(), m);
-      byClean.set(clean(m.subject), m);
-    }
-    return { byLower, byClean, clean };
-  }, [detailedMarks]);
-
   const assessmentItems = useMemo<MarkItem[]>(() => {
-    const findCourse = (subject: string) =>
-      courseIndex.byLower.get(subject.trim().toLowerCase()) ||
-      courseIndex.byClean.get(courseIndex.clean(subject));
-
-    if (selectedAssessment === "ALL") {
-      // Prefer individual exam components when available: they power both views
-      // and prevent the same mark being counted twice.
-      const componentRows: MarkItem[] = [];
-      for (const course of detailedMarks || []) {
-        for (const component of course.components || []) {
-          componentRows.push({
-            subject: course.subject,
-            code: course.code,
-            obtained: component.obtained,
-            max: component.max,
-            assessmentName: component.name,
-          });
-        }
-      }
-      if (componentRows.length > 0) return componentRows;
-
-      if (performance.recentMarks && performance.recentMarks.length > 0) {
-        return performance.recentMarks.map((mark) => {
-          const matchingCourse = findCourse(mark.subject);
-          const maxForMark =
-            mark.max || matchingCourse?.components?.reduce((sum, c) => sum + (c.max || 0), 0);
-          return {
-            subject: mark.subject,
-            code: mark.code || matchingCourse?.code,
-            obtained: mark.marks,
-            max: maxForMark,
-            assessmentName: mark.event || undefined,
-          };
-        });
-      }
-      return (detailedMarks || []).map((m) => ({
-        subject: m.subject,
-        code: m.code,
-        obtained: m.total,
-        max: m.components?.reduce((sum, c) => sum + (c.max || 0), 0),
+    const components = detailedMarks.flatMap(course => (course.components ?? []).map(component => ({
+      subject: course.subject,
+      code: course.code,
+      obtained: component.obtained,
+      max: component.max || undefined,
+      assessmentName: component.name,
+    })));
+    let items: MarkItem[] = components.length ? components : (performance.recentMarks ?? []).map(mark => ({
+      subject: mark.subject,
+      code: mark.code,
+      obtained: mark.marks,
+      max: mark.max,
+      assessmentName: mark.event,
+    }));
+    if (!items.length) {
+      items = detailedMarks.filter(course => !course.components && Number.isFinite(course.total)).map(course => ({
+        subject: course.subject, code: course.code, obtained: course.total,
       }));
     }
-
-    // Specific evaluation: T1, P1, T2, P2, T3
-    const matched: MarkItem[] = [];
-
-    for (const course of detailedMarks || []) {
-      if (!course.components || course.components.length === 0) continue;
-      let comp = course.components.find((c) => matchesAssessment(c.name, selectedAssessment));
-
-      // Smart fallback for T1: If no explicit component matched T1, but the course has a component
-      // that is not explicitly T2/T3/P1/P2 (e.g. "Marks", "Test", or 1st component), it is T1!
-      if (!comp && selectedAssessment === "T1") {
-        comp = course.components.find(
-          (c) =>
-            !matchesAssessment(c.name, "T2") &&
-            !matchesAssessment(c.name, "T3") &&
-            !matchesAssessment(c.name, "P1") &&
-            !matchesAssessment(c.name, "P2")
-        );
-      }
-
-      if (comp) {
-        matched.push({
-          subject: course.subject,
-          code: course.code,
-          obtained: comp.obtained,
-          max: comp.max,
-          assessmentName: comp.name,
-        });
-      }
-    }
-
-    // Fallback: if detailedMarks is empty/stale in the client cache, use recentMarks.
-    if (matched.length === 0 && performance.recentMarks && performance.recentMarks.length > 0) {
-      for (const mark of performance.recentMarks) {
-        let isMatch = false;
-        if (mark.event) {
-          isMatch = matchesAssessment(mark.event, selectedAssessment);
-        }
-
-        // For T1: a generic/missing event that doesn't match another evaluation
-        // is treated as T1, matching the portal's single-test semesters.
-        if (!isMatch && selectedAssessment === "T1") {
-          const isOther =
-            mark.event &&
-            (matchesAssessment(mark.event, "T2") ||
-              matchesAssessment(mark.event, "T3") ||
-              matchesAssessment(mark.event, "P1") ||
-              matchesAssessment(mark.event, "P2"));
-          if (!isOther) isMatch = true;
-        }
-
-        if (isMatch) {
-          const matchingCourse = findCourse(mark.subject);
-          matched.push({
-            subject: mark.subject,
-            code: mark.code || matchingCourse?.code,
-            obtained: mark.marks,
-            max: mark.max || matchingCourse?.components?.[0]?.max,
-            assessmentName: mark.event || "T1",
-          });
-        }
-      }
-    }
-
-    return matched;
-  }, [selectedAssessment, performance.recentMarks, detailedMarks, courseIndex]);
+    return selectedAssessment === "ALL"
+      ? items
+      : items.filter(item => matchesAssessment(item.assessmentName ?? "", selectedAssessment));
+  }, [selectedAssessment, performance.recentMarks, detailedMarks]);
 
   const summary = useMemo(() => summarizeMarks(assessmentItems), [assessmentItems]);
 
@@ -395,6 +297,11 @@ const PerformanceHubComponent: React.FC<PerformanceHubProps> = ({
 
   return (
     <>
+      {(performance.marksStatus === "loading" || performance.marksStatus === "unavailable") && (
+        <p role="status" className="mb-3 text-sm text-[var(--ink-body)]">
+          {performance.marksStatus === "loading" ? "Loading marks..." : "Marks could not be refreshed. Use Refresh to retry."}
+        </p>
+      )}
       {/* Two-column live summary */}
       <section className="mb-3 grid grid-cols-2 overflow-hidden rounded-2xl border border-[var(--line-subtle)] bg-[var(--surface-card)]">
         <div className="border-r border-[var(--line-subtle)] px-4 py-3.5 sm:px-5">
@@ -402,9 +309,9 @@ const PerformanceHubComponent: React.FC<PerformanceHubProps> = ({
             Total Scored
           </p>
           <p className="mt-1 text-lg font-extrabold tabular-nums text-[var(--ink-strong)] sm:text-xl">
-            {formatMarkValue(summary.scored)}
+            {formatMarkValue(summary.scored, 2)}
             <span className="ml-1.5 text-sm font-semibold text-[var(--ink-muted)] sm:text-base">
-              / {formatMarkValue(summary.maximum)}
+              / {formatMarkValue(summary.maximum, 2)}
             </span>
           </p>
         </div>
@@ -430,7 +337,7 @@ const PerformanceHubComponent: React.FC<PerformanceHubProps> = ({
         className="mb-4"
       />
 
-      {!hasAnyMarks ? (
+      {!hasAnyMarks && performance.marksStatus ? null : !hasAnyMarks ? (
         <section className="rounded-2xl border border-[var(--line-subtle)] bg-[var(--surface-card)] p-8 text-center">
           <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-[var(--line-subtle)] bg-[var(--surface-subtle)]">
             <ClipboardList aria-hidden="true" className="h-5 w-5 text-[var(--ink-muted)]" />
@@ -446,10 +353,12 @@ const PerformanceHubComponent: React.FC<PerformanceHubProps> = ({
             <ClipboardList aria-hidden="true" className="h-5 w-5 text-[var(--ink-muted)]" />
           </div>
           <p className="text-sm font-semibold text-[var(--ink-strong)]">
-            No marks published for {filterLabel}
+            No marks available for {filterLabel}
           </p>
           <p className="mx-auto mt-1 max-w-xs text-xs text-[var(--ink-muted)]">
-            The university portal has not released results for this evaluation yet.
+            {performance.marksStatus === "partial" || performance.marksStatus === "unavailable"
+              ? "Use Refresh to check this evaluation again."
+              : "The university portal has not released results for this evaluation yet."}
           </p>
         </section>
       ) : selectedAssessment !== "ALL" ? (
@@ -489,9 +398,9 @@ const PerformanceHubComponent: React.FC<PerformanceHubProps> = ({
                       {examLabelFor(item, selectedAssessment)}
                     </span>
                     <span className="shrink-0 text-xs font-extrabold text-[var(--ink-strong)] tabular-nums">
-                      {formatMarkValue(item.obtained)}
+                      {formatMarkValue(item.obtained, 2)}
                       <span className="ml-1 font-semibold text-[var(--ink-muted)]">
-                        / {formatMarkValue(item.max)}
+                        / {formatMarkValue(item.max, 2)}
                       </span>
                     </span>
                   </div>

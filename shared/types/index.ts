@@ -14,10 +14,10 @@ export interface StudentInfo {
 // Attendance Data
 export interface AttendanceRecord {
   subject: string;
-  percentage: number;           // Lecture+Tutorial combined %
-  lecturePercent: number;       // Lecture only %
-  tutorialPercent: number;      // Tutorial only %
-  practicalPercent: number;     // Practical %
+  percentage: number | null;           // Lecture+Tutorial combined %
+  lecturePercent: number | null;       // Lecture only %
+  tutorialPercent: number | null;      // Tutorial only %
+  practicalPercent: number | null;     // Practical %
   classesHeld: number;          // 0 when Campus Portal doesn't provide raw counts
   classesAttended: number;      // 0 when Campus Portal doesn't provide raw counts
   safeBunksLeft: number;        // 0 when raw counts unavailable
@@ -34,22 +34,24 @@ export interface AttendanceDetailsResponse {
   subject: string;
   classesHeld: number;
   classesAttended: number;
-  percentage: number;
+  percentage: number | null;
   logs: AttendanceDetailItem[];
 }
 
 // Performance Data
 export interface SemesterRecord {
   semester: number;
-  sgpa: number;
-  cgpa: number;
-  credits: number;
-  earnedCredits: number;
+  sgpa: number | null;
+  cgpa: number | null;
+  credits: number | null;
+  earnedCredits: number | null;
 }
 
 export interface PerformanceData {
-  currentSgpa: number;
-  cgpa: number;
+  marksStatus?: "loading" | "unavailable" | "partial";
+  marksSemester?: string;
+  currentSgpa: number | null;
+  cgpa: number | null;
   semesters: SemesterRecord[];
   recentMarks?: Array<{
     subject: string;
@@ -90,6 +92,8 @@ export interface DetailedCourseMarks {
 
 // Complete Dashboard Response
 export interface DashboardResponse {
+  attendanceSemester?: string;
+  registrationId?: string;
   student: StudentInfo;
   attendance: AttendanceRecord[];
   performance: PerformanceData;
@@ -116,6 +120,7 @@ export interface ExamScheduleItem {
   subject: string;
   datetime: string;       // e.g. "2026-11-10T09:30:00"
   datetimeupto: string;
+  endTime?: string; // Explicit ERP end field when supplied separately from the display slot.
   roomcode: string;
   seatno: string;
 }
@@ -137,15 +142,18 @@ export interface GradeSubject {
   subjectdesc: string;
   subjectcode: string;
   grade: string;
-  gradepoint: number;
-  credits: number;
+  gradepoint: number | null;
+  credits: number | null;
   status: string;
 }
 
 export interface GradeCardResponse {
   semester: string;
-  sgpa: number;
-  cgpa: number;
+  registrationid?: string;
+  unavailable?: boolean;
+  publishedNumbers?: boolean;
+  sgpa: number | null;
+  cgpa: number | null;
   subjects: GradeSubject[];
 }
 

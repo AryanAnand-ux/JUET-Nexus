@@ -5,9 +5,11 @@
 
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import type { AttendanceRecord } from "@/types";
+import { getStoredAttendanceDetail } from "@/utils/attendanceCache";
+import { isBelowAttendanceTarget } from "@/lib/attendanceTarget";
 import { calculateBunkStatus } from "@/utils/bunkHelpers";
 import { getDisplayableAttendanceComponents } from "@/lib/attendanceComponents";
 import { useAttendanceTarget } from "@/context/AttendanceTargetContext";
@@ -16,11 +18,13 @@ import { Loader2 } from "lucide-react";
 
 export interface AttendanceTrackerProps {
   attendanceRecords: AttendanceRecord[];
+  enrollment: string;
   isRefreshing?: boolean;
 }
 
 export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
   attendanceRecords,
+  enrollment,
   isRefreshing = false,
 }) => {
   const { attendanceTarget } = useAttendanceTarget();
@@ -45,8 +49,8 @@ export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
     };
   }, [navigatingSubject]);
 
-  const getRingColor = (percentage: number, classesHeld?: number): string => {
-    if (classesHeld === 0 && percentage === 0) {
+  const getRingColor = (percentage: number | null): string => {
+    if (percentage == null) {
       return "text-neutral-300 dark:text-neutral-700";
     }
     if (percentage >= Math.min(100, attendanceTarget + 10)) return "text-emerald-500";
@@ -54,20 +58,13 @@ export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
     return "text-rose-600";
   };
 
-  const stats = useMemo(() => {
-    if (attendanceRecords.length === 0) {
-      return { subjectCount: 0, avgPercentage: 0, belowThreshold: 0 };
-    }
-
-    const activeRecords = attendanceRecords.filter((r) => !(r.classesHeld === 0 && r.percentage === 0));
-    const avgPercentage =
-      activeRecords.length > 0
-        ? activeRecords.reduce((sum, r) => sum + r.percentage, 0) / activeRecords.length
-        : 0;
-    const belowThreshold = activeRecords.filter((r) => r.percentage < attendanceTarget).length;
-
-    return { subjectCount: attendanceRecords.length, avgPercentage, belowThreshold };
-  }, [attendanceRecords, attendanceTarget]);
+  const flagged = new Set(attendanceRecords.filter(record => {
+    if (record.percentage == null || record.percentage >= attendanceTarget) return false;
+    const held = record.classesHeld > 0 ? record.classesHeld : record.detailLink
+      ? getStoredAttendanceDetail(record.subject, record.detailLink, enrollment)?.data.classesHeld
+      : undefined;
+    return isBelowAttendanceTarget(record.percentage, attendanceTarget, held);
+  }));
 
   return (
     <div className="font-sans">
@@ -79,7 +76,7 @@ export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
       {attendanceRecords.length === 0 ? (
         <div className="text-center py-12">
           <p className="text-sm text-[var(--ink-muted)]">
-            No attendance data available. Connect to your student portal to view.
+            No attendance records have been published for this registration.
           </p>
         </div>
       ) : (
@@ -91,7 +88,7 @@ export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
                 Enrolled Courses
               </p>
               <p className="text-2xl sm:text-3xl font-extrabold text-[var(--ink-strong)] tracking-tight">
-                {stats.subjectCount}
+                {attendanceRecords.length}
               </p>
             </div>
             <div className="bg-[var(--surface-subtle)] border border-[var(--line-subtle)] hover:border-[var(--ink-muted)] rounded-2xl p-3 sm:p-4 shadow-card transition-all hover:scale-[1.01] duration-300">
@@ -99,7 +96,7 @@ export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
                 Attention Required (&lt;{attendanceTarget}%)
               </p>
               <p className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--ink-strong)]">
-                {stats.belowThreshold}
+                {flagged.size}
               </p>
             </div>
           </div>
@@ -110,11 +107,12 @@ export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
               const radius = 35;
               const circumference = 2 * Math.PI * radius;
               const strokeDashoffset =
-                circumference - (Math.min(100, record.percentage) / 100) * circumference;
+                circumference - (Math.min(100, record.percentage ?? 0) / 100) * circumference;
               
-              const ringColor = getRingColor(record.percentage, record.classesHeld);
+              const belowTarget = flagged.has(record);
+              const ringColor = getRingColor(!belowTarget && (record.percentage ?? 0) < attendanceTarget ? null : record.percentage);
 
-              const formattedPct = `${
+              const formattedPct = record.percentage == null ? "—" : `${
                 record.percentage % 1 === 0
                   ? record.percentage.toFixed(0)
                   : record.percentage.toFixed(1)
@@ -149,8 +147,8 @@ export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
 
               return (
                 <Link
-                  href={`/dashboard/subject?id=${encodeURIComponent(record.subject)}&pct=${record.percentage}&lp=${record.lecturePercent}&tp=${record.tutorialPercent}&pp=${record.practicalPercent}${record.detailLink ? `&link=${encodeURIComponent(record.detailLink)}` : ''}`}
-                  key={record.subject}
+                  href={`/dashboard/subject?id=${encodeURIComponent(record.subject)}${record.detailLink ? `&link=${encodeURIComponent(record.detailLink)}` : ''}`}
+                  key={record.detailLink || record.subject}
                   onClick={() => setNavigatingSubject(record.subject)}
                   className="group relative block bg-[var(--surface-card)] hover:bg-[var(--surface-subtle)] border border-[var(--line-subtle)] hover:border-[var(--ink-muted)] rounded-[20px] p-3.5 sm:p-5 transition-colors duration-200 hover:shadow-elevated active:scale-[0.995] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                 >
@@ -217,6 +215,10 @@ export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
                           </div>
                         )}
                       </div>
+
+                      {belowTarget && (
+                        <p className="text-xs font-semibold text-rose-700 dark:text-rose-400">Below {attendanceTarget}% target</p>
+                      )}
 
                       {/* Active L / T / P percentages, inline below the course name */}
                       {activeComponents.length > 0 && (

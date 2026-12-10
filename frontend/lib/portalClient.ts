@@ -16,22 +16,22 @@
 
 import {
   jwtExpiry,
-} from "./portalCrypto";
+} from "./portalCrypto.ts";
 import {
   loadSession,
   saveSession,
   loadCredentials,
   clearCredentials,
   type JuetSession,
-} from "./session";
-import { solveCampusLynxCaptcha } from "@/utils/captchaSolver";
+} from "./session.ts";
+import { solveCampusLynxCaptcha } from "../utils/captchaSolver.ts";
 import {
   PortalError,
   SessionExpiredError,
   NetworkError,
   RequestTimeoutError,
   toPortalError,
-} from "./errors";
+} from "./errors.ts";
 
 const PROXY_BASE = "/api/proxy";
 const DEFAULT_TIMEOUT_MS = 45_000;
@@ -182,6 +182,7 @@ async function fetchWithTimeout(
 // ── Auth endpoints ───────────────────────────────────────────────────────────
 
 function assertUpstreamAvailable(res: Response): void {
+  if (res.status === 429) throw new NetworkError("Too many portal requests. Please retry in a minute.");
   if (res.status >= 500) {
     throw new PortalError(
       `CampusLynx is currently unavailable (HTTP ${res.status}). Please try again later.`,
@@ -288,7 +289,7 @@ async function authenticateWebToken(
     random: string;
   },
   signal?: AbortSignal,
-  opts?: { skipCancelRefresh?: boolean }
+  opts?: { expectedSession: JuetSession }
 ): Promise<JuetSession> {
   const body = JSON.stringify({
     otppwd: payload.otppwd,
@@ -386,7 +387,11 @@ async function authenticateWebToken(
     issuedAt: Date.now(),
   };
 
-  if (!opts?.skipCancelRefresh) {
+  if (signal?.aborted) throw signal.reason;
+  if (opts?.expectedSession && loadSession()?.token !== opts.expectedSession.token) {
+    throw new SessionExpiredError();
+  }
+  if (!opts?.expectedSession) {
     // Explicit login supersedes any background recovery or failed-token state.
     cancelRefresh();
   }
@@ -415,6 +420,7 @@ const FAILURE_COOLDOWN_MS = 15_000;
 let inFlightRecovery: Promise<boolean> | null = null;
 let recoveryController: AbortController | null = null;
 let refreshGeneration = 0;
+let sessionGeneration = 0;
 let lastRefreshAt = 0;
 let failedAuthorization: { token: string; failedAt: number } | null = null;
 
@@ -436,6 +442,7 @@ if (typeof window !== "undefined") {
 
 /** Cancel any in-flight background recovery (called on logout or explicit login). */
 export function cancelRefresh(): void {
+  sessionGeneration++;
   refreshGeneration++;
   if (recoveryController) {
     recoveryController.abort();
@@ -473,6 +480,7 @@ export async function refreshPortalToken(signal?: AbortSignal): Promise<{
     );
 
     const text = await res.text();
+    if (res.status === 429 || res.status >= 500) return { ok: false, networkError: true };
     if (!res.ok || !text.trim()) return { ok: false };
 
     const parsed = parseJsonText(text) as {
@@ -490,7 +498,7 @@ export async function refreshPortalToken(signal?: AbortSignal): Promise<{
     }
 
     const latest = loadSession();
-    if (!latest || latest.enrollment !== session.enrollment) {
+    if (!latest || latest.enrollment !== session.enrollment || latest.token !== session.token) {
       return { ok: false };
     }
     saveSession({
@@ -565,7 +573,7 @@ async function silentReLogin(signal?: AbortSignal): Promise<{
           random: pre.random,
         },
         signal,
-        { skipCancelRefresh: true }
+        { expectedSession: liveSession }
       );
 
       lastRefreshAt = Date.now();
@@ -577,6 +585,7 @@ async function silentReLogin(signal?: AbortSignal): Promise<{
         return { ok: false, networkError: true };
       }
 
+      if (loadSession()?.token !== liveSession.token) return { ok: false };
       if (err instanceof PortalError && err.code === "INVALID_PASSWORD") {
         // Password changed on official portal — wipe stale password immediately
         // so we never lock the student's account with repeated bad logins.
@@ -726,9 +735,12 @@ async function executeAuthenticated<T>(
   const tryRecover = async (force = true): Promise<string | null> => {
     if (didRecover) return null;
     didRecover = true;
+    if (loadSession()?.enrollment !== session.enrollment) throw new SessionExpiredError();
     const ok = await recoverPortalSession(force, activeToken);
     if (!ok) return null;
-    const updated = loadSession()?.token ?? null;
+    const current = loadSession();
+    if (current?.enrollment !== session.enrollment) throw new SessionExpiredError();
+    const updated = current.token;
     if (updated) activeToken = updated;
     return updated;
   };
@@ -809,6 +821,7 @@ async function executeAuthenticated<T>(
       if (err instanceof SessionExpiredError) {
         const recoveredToken = await tryRecover(true);
         if (recoveredToken) {
+          if (loadSession()?.enrollment !== session.enrollment) throw new SessionExpiredError();
           return executeAuthenticated<T>(run, { ...opts, skipRefresh: true });
         }
         throw err;
@@ -890,4 +903,26 @@ export async function getBuffer(
     },
     { isBuffer: true }
   );
+}
+
+/** Keep every stage of a multi-request ERP operation bound to the starting login. */
+export function portalTransportFor(enrollment: string, signal?: AbortSignal) {
+  const generation = sessionGeneration;
+  const isCurrent = () =>
+    generation === sessionGeneration && loadSession()?.enrollment === enrollment;
+  async function scoped<T>(request: () => Promise<T>, activeSignal = signal): Promise<T> {
+    activeSignal?.throwIfAborted();
+    if (!isCurrent()) throw new SessionExpiredError();
+    const result = await request();
+    activeSignal?.throwIfAborted();
+    if (!isCurrent()) throw new SessionExpiredError();
+    return result;
+  }
+  return {
+    isCurrent,
+    postEncrypted: (path: string, payload: Record<string, unknown>, opts?: { timeout?: number; signal?: AbortSignal }) =>
+      scoped(() => postPortal(path, payload, { ...opts, signal: opts?.signal ?? signal }), opts?.signal),
+    getEncrypted: (path: string) => scoped(() => getPortal(path, { signal })),
+    getBuffer: (path: string) => scoped(() => getBuffer(path, { signal })),
+  };
 }

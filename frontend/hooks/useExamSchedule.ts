@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { postEncrypted } from "@/lib/portalClient";
+import { portalTransportFor } from "@/lib/portalClient";
 import {
   fetchExamSchedule,
+  scheduleMatches,
   type ExamMetadataCache,
 } from "@/lib/portalExam";
 import { loadSession } from "@/lib/session";
@@ -234,23 +235,10 @@ export function useExamSchedule(enabled = true) {
   });
 
   // Explicit selections made by the user. Null means "use the ERP default".
-  const [selection, setSelection] = useState<Selection>(() => {
-    const initial = readInitialExamEntry();
-    return {
-      registrationId: initial?.data.registrationid ?? null,
-      eventId: initial?.data.exameventid ?? null,
-    };
-  });
-
-  // Resolved values from the last successful ERP response. Used as fallbacks
-  // so the first load does not need a second fetch just to learn the default.
-  const resolvedRef = useRef<Selection>({
-    registrationId: selection.registrationId,
-    eventId: selection.eventId,
-  });
+  const [selection, setSelection] = useState<Selection>({ registrationId: null, eventId: null });
+  const resolvedRef = useRef<Selection>({ registrationId: null, eventId: null });
   const requestIdRef = useRef(0);
   const mountedRef = useRef(true);
-  const isExplicitSelectionRef = useRef(false);
 
   const fetchSchedule = useCallback(
     async (force = false) => {
@@ -274,10 +262,9 @@ export function useExamSchedule(enabled = true) {
       }
 
       const enrollmentKey = session.enrollment.trim().toUpperCase();
-      const registrationId =
-        selection.registrationId ?? resolvedRef.current.registrationId ?? undefined;
-      const eventId = selection.eventId ?? resolvedRef.current.eventId ?? undefined;
-
+      const transport = portalTransportFor(session.enrollment);
+      const registrationId = selection.registrationId ?? undefined;
+      const eventId = selection.eventId ?? undefined;
       const key = examCacheKey(session.enrollment, registrationId, eventId);
       const legacyKey = legacyExamCacheKey(session.enrollment, eventId);
       let entry = force
@@ -300,14 +287,16 @@ export function useExamSchedule(enabled = true) {
           examMetaCacheKey(enrollmentKey),
           enrollmentKey
         );
-        if (reqId !== requestIdRef.current || !mountedRef.current || reqGen !== examCacheGeneration) {
+        if (!transport.isCurrent() || reqId !== requestIdRef.current || !mountedRef.current || reqGen !== examCacheGeneration) {
           return;
         }
       }
 
-      if (reqId !== requestIdRef.current || !mountedRef.current || reqGen !== examCacheGeneration) {
+      if (!transport.isCurrent() || reqId !== requestIdRef.current || !mountedRef.current || reqGen !== examCacheGeneration) {
         return;
       }
+
+      if (entry && !scheduleMatches(entry.data, registrationId, eventId)) entry = null;
 
       // Seed semester/event metadata from persisted exam metadata or cached entry
       loadPersistedExamMeta(enrollmentKey);
@@ -316,6 +305,7 @@ export function useExamSchedule(enabled = true) {
       }
 
       if (!force && entry && Date.now() - entry.ts < EXAM_CACHE_TTL_MS) {
+        resolvedRef.current = { registrationId: entry.data.registrationid ?? null, eventId: entry.data.exameventid ?? null };
         setState({
           data: entry.data,
           isLoading: false,
@@ -333,6 +323,7 @@ export function useExamSchedule(enabled = true) {
         typeof navigator !== "undefined" &&
         navigator.onLine === false
       ) {
+        resolvedRef.current = { registrationId: entry.data.registrationid ?? null, eventId: entry.data.exameventid ?? null };
         setState({
           data: entry.data,
           isLoading: false,
@@ -343,8 +334,8 @@ export function useExamSchedule(enabled = true) {
         return;
       }
 
-      const effectiveRegId = registrationId ?? entry?.data?.registrationid ?? undefined;
-      const effectiveEventId = eventId ?? entry?.data?.exameventid ?? undefined;
+      const effectiveRegId = registrationId;
+      const effectiveEventId = eventId;
       const flightKey = force
         ? `${examCacheKey(session.enrollment, effectiveRegId, effectiveEventId)}:force`
         : examCacheKey(session.enrollment, effectiveRegId, effectiveEventId);
@@ -373,7 +364,7 @@ export function useExamSchedule(enabled = true) {
 
           let nextPromise!: Promise<ExamScheduleResponse>;
           nextPromise = fetchExamSchedule(
-            { postEncrypted: (path, payload, opts) => postEncrypted(path, payload, opts) },
+            transport,
             session,
             {
               registrationid: effectiveRegId,
@@ -382,7 +373,7 @@ export function useExamSchedule(enabled = true) {
               cachedMetadata: freshMetadata,
               force,
               onSemestersResolved: (semesters) => {
-                if (reqGen !== examCacheGeneration) return;
+                if (reqId !== requestIdRef.current || reqGen !== examCacheGeneration || !transport.isCurrent()) return;
                 cachedSemestersByEnrollment.set(enrollmentKey, {
                   semesters,
                   ts: Date.now(),
@@ -390,7 +381,7 @@ export function useExamSchedule(enabled = true) {
                 persistExamMeta(enrollmentKey);
               },
               onMetadataResolved: (meta) => {
-                if (reqGen !== examCacheGeneration) return;
+                if (reqId !== requestIdRef.current || reqGen !== examCacheGeneration || !transport.isCurrent()) return;
                 metadataByRegistration.set(`${enrollmentKey}:${meta.registrationid}`, {
                   ...meta,
                   ts: Date.now(),
@@ -400,11 +391,9 @@ export function useExamSchedule(enabled = true) {
             }
           )
             .then((responseData) => {
-              if (reqGen === examCacheGeneration) {
-                setCached(key, responseData);
-                if (!isExplicitSelectionRef.current) {
-                  setCached(examCacheKey(session.enrollment), responseData);
-                }
+              if (reqId === requestIdRef.current && reqGen === examCacheGeneration && transport.isCurrent()) {
+                if (scheduleMatches(responseData, registrationId, eventId)) setCached(key, responseData);
+
                 if (responseData.registrationid && responseData.exameventid) {
                   setCached(
                     examCacheKey(
@@ -430,7 +419,7 @@ export function useExamSchedule(enabled = true) {
 
         const responseData = await promise;
         if (
-          reqId !== requestIdRef.current ||
+          !transport.isCurrent() || reqId !== requestIdRef.current ||
           !mountedRef.current ||
           reqGen !== examCacheGeneration
         ) {
@@ -450,7 +439,7 @@ export function useExamSchedule(enabled = true) {
         });
       } catch (error: unknown) {
         if (
-          reqId !== requestIdRef.current ||
+          !transport.isCurrent() || reqId !== requestIdRef.current ||
           !mountedRef.current ||
           reqGen !== examCacheGeneration
         ) {
@@ -465,7 +454,7 @@ export function useExamSchedule(enabled = true) {
             isLoading: false,
             isRefreshing: false,
             cachedAt: entry.ts,
-            error: null,
+            error: isOffline ? null : toUiError(error, "Could not refresh the saved exam schedule"),
           });
           return;
         }
@@ -522,7 +511,8 @@ export function useExamSchedule(enabled = true) {
 
     if (!semesterChanged && nextEventId === resolvedRef.current.eventId) return;
 
-    isExplicitSelectionRef.current = true;
+    ++requestIdRef.current;
+    setState({ data: null, isLoading: true, isRefreshing: false, cachedAt: null, error: null });
     resolvedRef.current = {
       registrationId: next.semesterId,
       eventId: nextEventId,
@@ -549,7 +539,7 @@ export function useExamSchedule(enabled = true) {
 
   const refresh = useCallback(() => fetchSchedule(true), [fetchSchedule]);
 
-  const syncInitial = !state.data ? readInitialExamEntry() : null;
+  const syncInitial = !selection.registrationId && !state.data ? readInitialExamEntry() : null;
 
   return {
     ...state,
@@ -557,9 +547,9 @@ export function useExamSchedule(enabled = true) {
     cachedAt: state.cachedAt ?? syncInitial?.ts ?? null,
     isLoading: state.data || syncInitial ? false : state.isLoading,
     selectedSemesterId:
-      selection.registrationId ?? state.data?.registrationid ?? syncInitial?.data.registrationid ?? "",
+      state.data?.registrationid ?? selection.registrationId ?? syncInitial?.data.registrationid ?? "",
     selectedEventId:
-      selection.eventId ?? state.data?.exameventid ?? syncInitial?.data.exameventid ?? "",
+      state.data?.exameventid ?? selection.eventId ?? syncInitial?.data.exameventid ?? "",
     applySelection,
     selectSemester,
     selectEvent,

@@ -51,7 +51,7 @@ export default function ExamPage() {
     if (!isHydrated || typeof window === "undefined" || !activeEnrollment) {
       return { studentName: name, courseMap: map };
     }
-    name = localStorage.getItem("studentName") || "Student";
+    name = loadSession()?.name || "Student";
     try {
       const cached = readCachedDashboard(activeEnrollment);
       const dashboardData = cached?.data;

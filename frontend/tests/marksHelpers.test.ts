@@ -40,4 +40,5 @@ test("formatMarkValue: formats compactly and shows unavailable as dash", () => {
   assert.equal(formatMarkValue(undefined), "—");
   assert.equal(formatMarkValue(12), "12");
   assert.equal(formatMarkValue(12.34), "12.3");
+  assert.equal(formatMarkValue(17.25, 2), "17.25");
 });

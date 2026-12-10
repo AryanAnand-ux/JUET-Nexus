@@ -131,9 +131,9 @@ export const PwaInstallBanner: React.FC = () => {
     >
       <div className="flex items-center gap-2.5 min-w-0">
         {showIosTip ? (
-          <Share className="w-4 h-4 shrink-0 text-accent-primary" aria-hidden="true" />
+          <Share className="w-4 h-4 shrink-0 text-[var(--ink-strong)]" aria-hidden="true" />
         ) : (
-          <Download className="w-4 h-4 shrink-0 text-accent-primary" aria-hidden="true" />
+          <Download className="w-4 h-4 shrink-0 text-[var(--ink-strong)]" aria-hidden="true" />
         )}
         <span className="truncate">
           {showIosTip

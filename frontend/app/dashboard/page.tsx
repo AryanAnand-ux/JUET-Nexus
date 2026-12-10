@@ -175,12 +175,6 @@ export default function DashboardPage() {
     }
   }, [router]);
 
-  useEffect(() => {
-    if (data?.student?.name) {
-      localStorage.setItem("studentName", data.student.name);
-    }
-  }, [data]);
-
   const handleLogout = () => logoutAndRedirect(router);
 
   const courseMap = useMemo(() => {
@@ -199,7 +193,7 @@ export default function DashboardPage() {
     return (
       <div className="min-h-screen bg-[var(--surface-page)] flex items-center justify-center font-nunito">
         <div className="flex flex-col items-center gap-3 text-center">
-          <Typing size="lg" duration={0.85} className="text-accent-primary" />
+          <Typing size="lg" duration={0.85} className="text-[var(--ink-strong)]" />
           <p className="text-sm font-semibold text-[var(--ink-muted)]">Checking session...</p>
         </div>
       </div>
@@ -222,7 +216,7 @@ export default function DashboardPage() {
       lastSyncedAt={cachedAt}
     >
       {/* Tab 1: Attendance (always mounted) */}
-      <div hidden={activeTab !== "attendance"}>
+      <div className="panel-enter" hidden={activeTab !== "attendance"}>
         {activeTab === "attendance" && <h1 className="sr-only">Attendance Overview</h1>}
         {error && <ErrorBanner error={error} onRetry={refresh} onLogin={() => logoutAndRedirect(router)} />}
 
@@ -268,6 +262,7 @@ export default function DashboardPage() {
             )}
 
             <AttendanceTracker
+              enrollment={activeEnrollment}
               attendanceRecords={data.attendance}
               isRefreshing={isRefreshingData || isLoading || isRefreshing}
             />
@@ -302,7 +297,7 @@ export default function DashboardPage() {
 
       {/* Tab 2: Performance (keep-alive once visited) */}
       {visited.has("performance") && (
-        <div hidden={activeTab !== "performance"}>
+        <div className="panel-enter" hidden={activeTab !== "performance"}>
           <div className="mb-8">
             {activeTab === "performance" ? (
               <h1 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
@@ -333,7 +328,7 @@ export default function DashboardPage() {
 
       {/* Tab 3: Exam Schedule (keep-alive once visited) */}
       {visited.has("exam") && (
-        <div hidden={activeTab !== "exam"}>
+        <div className="panel-enter" hidden={activeTab !== "exam"}>
           <ExamTabPanel
             courseMap={courseMap}
             onLogin={() => logoutAndRedirect(router)}
@@ -344,7 +339,7 @@ export default function DashboardPage() {
 
       {/* Tab 4: Settings (keep-alive once visited) */}
       {visited.has("settings") && (
-        <div hidden={activeTab !== "settings"}>
+        <div className="panel-enter" hidden={activeTab !== "settings"}>
           <div className="mx-auto w-full max-w-lg">
             {activeTab === "settings" ? (
               <h1 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)] mb-6">
