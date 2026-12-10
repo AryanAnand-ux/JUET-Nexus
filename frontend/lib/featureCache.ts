@@ -39,6 +39,7 @@ const inFlight = new Map<
 
 // Generation counter — incremented on logout to bust all keys
 let cacheGeneration = 0;
+let hydrationGeneration = 0;
 let storageListenerBound = false;
 const hydratingByEnrollment = new Map<string, Promise<boolean>>();
 const hydratedEnrollments = new Set<string>();
@@ -174,10 +175,10 @@ export async function hydrateFeatureCacheFromIdb(enrollment: string): Promise<bo
   const existing = hydratingByEnrollment.get(key);
   if (existing) return existing;
 
-  const gen = cacheGeneration;
+  const gen = hydrationGeneration;
   const promise = idbGetAllForEnrollment(key)
     .then((records) => {
-      if (gen !== cacheGeneration) return false;
+      if (gen !== hydrationGeneration) return false;
       let restored = false;
       const attRecords: OfflineCacheRecord[] = [];
       for (const record of records) {
@@ -221,21 +222,23 @@ export async function hydrateCacheKeyFromIdb<T>(
   key: string,
   expectedEnrollment?: string
 ): Promise<CacheEntry<T> | null> {
+  const expected = expectedEnrollment?.trim().toUpperCase();
+  if (expected && extractEnrollmentFromKey(key) !== expected) return null;
   const existing = getCached<T>(key);
   if (existing) return existing;
 
-  const gen = cacheGeneration;
-  const expected = expectedEnrollment?.trim().toUpperCase();
+  const gen = hydrationGeneration;
   const record = await idbGet<T>(canonicalIdbKey(key));
-  if (!record || gen !== cacheGeneration) return null;
+  if (!record || gen !== hydrationGeneration) return null;
   if (expected && record.enrollment !== expected) return null;
 
   const entry: CacheEntry<T> = { data: record.data, ts: record.ts };
-  const current = memCache.get(key);
+  const current = getCached<T>(key);
   if (!current || entry.ts > current.ts) {
     memCache.set(key, entry);
+    return entry;
   }
-  return entry;
+  return current;
 }
 
 /**
@@ -288,7 +291,8 @@ export function sessionCacheKey(
  * Increment the generation counter, abort all in-flight fetches, and clear
  * in-memory cache. Called on logout.
  */
-export function invalidateCacheGeneration(enrollment?: string | null): void {
+export function invalidateCacheGeneration(enrollment?: string | null): Promise<boolean> {
+  hydrationGeneration++;
   const target = enrollment?.trim().toUpperCase();
 
   if (target) {
@@ -328,8 +332,7 @@ export function invalidateCacheGeneration(enrollment?: string | null): void {
         /* ignore */
       }
     }
-    void idbDeleteForEnrollment(target);
-    return;
+    return idbDeleteForEnrollment(target);
   }
 
   cacheGeneration++;
@@ -358,7 +361,7 @@ export function invalidateCacheGeneration(enrollment?: string | null): void {
       /* ignore */
     }
   }
-  void idbDeleteForEnrollment();
+  return idbDeleteForEnrollment();
 }
 
 /** True if the cache entry is fresh (within staleMs). */

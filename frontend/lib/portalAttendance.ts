@@ -16,6 +16,7 @@ import type {
   AttendanceDetailItem,
   AttendanceDetailsResponse,
 } from "@/types";
+import { registrationTime } from "./portalExam.ts";
 import { PortalError, NetworkError, RequestTimeoutError } from "./errors.ts";
 
 // ---------------------------------------------------------------------------
@@ -54,8 +55,8 @@ export interface PortalRegistration {
   registrationid?: string;
   registrationcode?: string;
   registrationdesc?: string;
-  registrationdatefrom?: number;
-  registrationdateto?: number;
+  registrationdatefrom?: number | string;
+  registrationdateto?: number | string;
   [key: string]: unknown;
 }
 
@@ -118,6 +119,13 @@ const COMPONENT_TYPES: Array<{ key: keyof SubjectComponents; label: string }> = 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+function percentage(value: unknown): number | null {
+  const raw = typeof value === "string" ? value.trim().replace(/%$/, "") : value;
+  if (typeof raw !== "number" && (typeof raw !== "string" || !raw.trim())) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? round1(n) : null;
+}
 
 function safeFloat(value: unknown): number {
   const n = typeof value === "number" ? value : parseFloat(String(value ?? ""));
@@ -232,7 +240,7 @@ function isNoRecordsFailure(payload: unknown): boolean {
   const errors = envelope?.status?.errors ?? envelope?.errors ?? envelope?.status?.message ?? envelope?.message;
   const messages = Array.isArray(errors) ? errors : errors ? [errors] : [];
   return messages.some((message) =>
-    /no attendance|no record|no data|no subject|not found|records? not available/i.test(String(message))
+    /^(?:no (?:attendance|records?|data|subjects?)(?: found| available)?|records? not available)[.!]?$/i.test(String(message).trim())
   );
 }
 
@@ -265,13 +273,13 @@ export function mapAttendanceSummary(
     if (seen.has(normKey)) continue;
     seen.add(normKey);
 
-    const lecturePercent = round1(safeFloat(row.Lpercentage));
-    const tutorialPercent = round1(safeFloat(row.Tpercentage));
-    const practicalPercent = round1(safeFloat(row.Ppercentage));
+    const lecturePercent = percentage(row.Lpercentage);
+    const tutorialPercent = percentage(row.Tpercentage);
+    const practicalPercent = percentage(row.Ppercentage);
+    const combined = percentage(row.LTpercantage);
     const hasLT = Boolean(row.Lsubjectcomponentid || row.Tsubjectcomponentid);
-    const overallPercentage = hasLT
-      ? round1(safeFloat(row.LTpercantage))
-      : (practicalPercent > 0 ? practicalPercent : round1(safeFloat(row.LTpercantage)));
+    const overallPercentage = !hasLT && (row.Psubjectcomponentid || (practicalPercent ?? 0) > 0)
+      ? practicalPercent ?? combined : combined;
 
     records.push({
       subject,
@@ -288,7 +296,7 @@ export function mapAttendanceSummary(
         P: row.Psubjectcomponentid,
         subjectid: row.subjectid,
         individualsubjectcode: row.individualsubjectcode,
-        percentage: overallPercentage,
+        percentage: overallPercentage ?? undefined,
       }),
     });
   }
@@ -378,6 +386,18 @@ export function parseDetailLink(link: string | null | undefined): ParsedDetailRe
 // Log mapping
 // ---------------------------------------------------------------------------
 
+/** Resolve bookmarks against this student's saved overview, including after a percentage update. */
+export function resolveAttendanceRecord(records: AttendanceRecord[], name: string, link: string | null) {
+  const ref = parseDetailLink(link);
+  const matches = records.filter(record => {
+    if (!ref) return record.subject.toLowerCase() === name.toLowerCase();
+    const saved = parseDetailLink(record.detailLink);
+    return saved && saved.registrationid === ref.registrationid && saved.subjectid === ref.subjectid &&
+      saved.individualsubjectcode === ref.individualsubjectcode;
+  });
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 /**
  * Map one portal log row. Returns `null` for rows without a recognisable
  * Present/Absent status -- mirroring the WebKiosk parser, which skips duty
@@ -425,18 +445,12 @@ export async function fetchRegistrationsOrdered(
     await transport.postEncrypted(SEMESTERCODES_PATH, { instituteid }),
     SEMESTERCODES_PATH
   );
-  const list = Array.isArray(response.semestercode)
-    ? (response.semestercode as PortalRegistration[])
-    : [];
-  const withIds = list.filter((r) => r && (r.registrationid || r.registrationcode));
-  if (!withIds.length) {
-    throw new PortalError(
-      `The portal returned no semestercode registrations for ${SEMESTERCODES_PATH}.`,
-      502
-    );
-  }
+  if (!Array.isArray(response.semestercode)) throw new PortalError("Semester list missing from portal response.", 502);
+  const list = response.semestercode as PortalRegistration[];
+  const withIds = list.filter(r => r && r.registrationid);
+  if (list.length && !withIds.length) throw new PortalError("Semester list contains no registration IDs.", 502);
   return [...withIds].sort(
-    (a, b) => safeFloat(b.registrationdateto) - safeFloat(a.registrationdateto)
+    (a, b) => registrationTime(b.registrationdateto) - registrationTime(a.registrationdateto)
   );
 }
 
@@ -449,6 +463,7 @@ export async function fetchLatestRegistration(
   instituteid: string
 ): Promise<PortalRegistration> {
   const ordered = await fetchRegistrationsOrdered(transport, instituteid);
+  if (!ordered.length) throw new PortalError("No semester registration available.", 422);
   return ordered[0];
 }
 
@@ -487,9 +502,8 @@ export async function fetchAttendanceSummary(
   }
 
   const response = extractResponse(payload, SUBJECT_LIST_PATH);
-  const rows = Array.isArray(response.studentattendancelist)
-    ? (response.studentattendancelist as PortalSubjectRow[])
-    : [];
+  if (!Array.isArray(response.studentattendancelist)) throw new PortalError("Attendance summary missing from portal response.", 502);
+  const rows = response.studentattendancelist as PortalSubjectRow[];
   return mapAttendanceSummary(rows, ctx);
 }
 
@@ -556,20 +570,12 @@ export async function fetchAttendanceDetail(
       if (options?.signal?.aborted || err?.name === "AbortError") {
         throw err;
       }
-      if (err instanceof PortalError && err.httpStatus === 404) {
-        options?.componentCache?.set(compKey, []);
-        return [];
-      }
       if (isTransientNetworkError(err)) {
         try {
           payload = await makeRequest();
         } catch (retryErr: any) {
           if (options?.signal?.aborted || retryErr?.name === "AbortError") {
             throw retryErr;
-          }
-          if (retryErr instanceof PortalError && retryErr.httpStatus === 404) {
-            options?.componentCache?.set(compKey, []);
-            return [];
           }
           throw retryErr;
         }
@@ -579,10 +585,9 @@ export async function fetchAttendanceDetail(
     }
     // A component with no classes ever held comes back as a Failure, not an
     // empty list. That is zero attendance, not a broken request.
-    const response = isNoRecordsFailure(payload) ? {} : extractResponse(payload, CLASS_LOG_PATH);
-    const rows = Array.isArray(response.studentAttdsummarylist)
-      ? (response.studentAttdsummarylist as PortalLogRow[])
-      : [];
+    const response = isNoRecordsFailure(payload) ? { studentAttdsummarylist: [] } : extractResponse(payload, CLASS_LOG_PATH);
+    if (!Array.isArray(response.studentAttdsummarylist)) throw new PortalError("Attendance log missing from portal response.", 502);
+    const rows = response.studentAttdsummarylist as PortalLogRow[];
     const compLogs: AttendanceDetailItem[] = [];
     for (const row of rows) {
       const mapped = mapAttendanceLog(row, label);
@@ -595,13 +600,12 @@ export async function fetchAttendanceDetail(
   const results = await Promise.allSettled(componentPromises);
 
   const errors: any[] = [];
-  let successCount = 0;
+
 
   for (let i = 0; i < results.length; i++) {
     const res = results[i];
     if (res.status === "fulfilled") {
       logs.push(...res.value);
-      successCount++;
     } else {
       errors.push(res.reason);
       console.warn(
@@ -633,7 +637,7 @@ export async function fetchAttendanceDetail(
   const lectureOrTutorialLogs = logs.filter(
     (l) => l.type === "Lecture" || l.type === "Tutorial"
   );
-  const countedLogs = lectureOrTutorialLogs.length > 0 ? lectureOrTutorialLogs : logs;
+  const countedLogs = subject.components.L || subject.components.T ? lectureOrTutorialLogs : logs;
 
   const classesHeld = countedLogs.length;
   const classesAttended = countedLogs.filter((l) => l.status === "Present").length;
@@ -645,7 +649,7 @@ export async function fetchAttendanceDetail(
     ? subject.officialPercentage!
     : classesHeld > 0
       ? round1((classesAttended / classesHeld) * 100)
-      : 0;
+      : null;
 
   return {
     subject: subject.subject,

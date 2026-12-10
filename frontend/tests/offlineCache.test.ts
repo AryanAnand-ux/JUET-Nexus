@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { loadGradebook } from "../lib/gradebook.ts";
 import type { OfflineCacheRecord } from "../lib/offlineDb.ts";
 import {
   getCached,
@@ -16,6 +17,8 @@ import {
   _resetCacheCleanupStateForTests,
 } from "../lib/cacheCleanup.ts";
 
+let singleReads = 0;
+let enrollmentScans = 0;
 const sharedRows = new Map<string, OfflineCacheRecord>();
 const sharedLs = new Map<string, string>();
 const sharedListeners = new Map<string, Array<(e: unknown) => void>>();
@@ -53,7 +56,10 @@ function installMockIndexedDb() {
   const mockStore = (tx: { oncomplete: null | (() => void) }) => ({
     indexNames: { contains: () => true },
     createIndex: () => undefined,
-    get: (key: string) => makeReq(() => rows.get(key)),
+    get: (key: string) => makeReq(() => {
+      singleReads++;
+      return rows.get(key);
+    }),
     put: (record: OfflineCacheRecord) =>
       makeReq(() => {
         rows.set(record.key, record);
@@ -73,9 +79,10 @@ function installMockIndexedDb() {
       }),
     index: () => ({
       getAll: (range: { onlyValue: string }) =>
-        makeReq(() =>
-          Array.from(rows.values()).filter((r) => r.enrollment === range.onlyValue)
-        ),
+        makeReq(() => {
+          enrollmentScans++;
+          return Array.from(rows.values()).filter((r) => r.enrollment === range.onlyValue);
+        }),
       getAllKeys: (range: { onlyValue: string }) =>
         makeReq(() => {
           const keys = Array.from(rows.values())
@@ -232,8 +239,7 @@ test("offlineCache: persists to IndexedDB, hydrates per student on startup, and 
   setCached(sessionCacheKey("dashboard", "231B002"), { student: { name: "Bob" } });
   await new Promise((r) => setTimeout(r, 20));
 
-  invalidateCacheGeneration("231B001");
-  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(await invalidateCacheGeneration("231B001"), true);
 
   assert.equal(
     Array.from(rows.values()).filter((r) => r.enrollment === "231B001").length,
@@ -394,6 +400,17 @@ test("cacheCleanup: awaits delayed CacheStorage deletion and retries/blocks on d
   assert.equal(recoveredGuard, true);
   assert.equal(activeCaches.has("nexus-pages-v5"), false);
   assert.equal(activeCaches.has("nexus-rsc-v5"), false);
+});
+
+test("logout guard retries a failed academic-record purge before login", async () => {
+  _resetCacheCleanupStateForTests();
+  const { rows } = installMockIndexedDb();
+  const { idbSet } = await import("../lib/offlineDb.ts");
+  await idbSet("A.exam", "A", {}, Date.now());
+  assert.equal(await clearSessionCachesAsync("A", Promise.resolve(false)), false);
+  assert.equal(rows.has("A.exam"), true);
+  assert.equal(await ensureSessionCachesCleaned(), true);
+  assert.equal(rows.has("A.exam"), false);
 });
 
 test("offlineCache: hydrateCacheKeyFromIdb restores single key cleanly and enforces student isolation", async () => {
@@ -666,4 +683,40 @@ test("sw.js: valid syntax, precaches app shell & Next static chunks, serves rout
     headers: { rsc: "1" },
   });
   assert.equal(postLogoutRsc?.status, 503);
+});
+
+test("gradebook reads only its record offline and joins concurrent forced refreshes", async t => {
+  installMockIndexedDb();
+  const { idbSet } = await import("../lib/offlineDb.ts");
+  const now = Date.now();
+  await idbSet("GRADE1.grades", "GRADE1", [], now);
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis.navigator, "onLine");
+  Object.defineProperty(globalThis.navigator, "onLine", { configurable: true, value: false });
+  t.after(() => {
+    if (descriptor) Object.defineProperty(globalThis.navigator, "onLine", descriptor);
+    else Reflect.deleteProperty(globalThis.navigator, "onLine");
+  });
+  const fetcher = t.mock.fn(async () => { await Promise.resolve(); return []; });
+  const run = (id: string) => loadGradebook(id, true, () => true, fetcher, () => {});
+  singleReads = 0;
+  enrollmentScans = 0;
+  assert.deepEqual(await run("GRADE1"), { data: [], ts: now, offline: true });
+  assert.equal(singleReads, 1);
+  assert.equal(enrollmentScans, 0);
+  await assert.rejects(run("GRADE2"), /Reconnect/);
+  assert.equal(fetcher.mock.callCount(), 0);
+  assert.equal(await hydrateCacheKeyFromIdb(sessionCacheKey("grades", "GRADE1"), "GRADE2"), null);
+  Object.defineProperty(globalThis.navigator, "onLine", { configurable: true, value: true });
+  await Promise.all([run("GRADE1"), run("GRADE1")]);
+  assert.equal(fetcher.mock.callCount(), 1);
+});
+
+test("a slow gradebook disk read returns the newer in-memory snapshot", async () => {
+  installMockIndexedDb();
+  const { idbSet } = await import("../lib/offlineDb.ts");
+  const key = sessionCacheKey("grades", "RACE1");
+  await idbSet("RACE1.grades", "RACE1", ["old"], 1);
+  const pending = hydrateCacheKeyFromIdb(key, "RACE1");
+  setCached(key, ["new"]);
+  assert.deepEqual((await pending)?.data, ["new"]);
 });

@@ -25,10 +25,12 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
     };
   }, [isOpen]);
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-6 overflow-y-auto">
+    <div
+      inert={!isOpen}
+      aria-hidden={!isOpen}
+      className={`terms-overlay fixed inset-0 z-50 items-end sm:items-center justify-center sm:p-6 overflow-y-auto ${isOpen ? "flex" : "hidden"}`}
+    >
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm transition-opacity"
@@ -43,12 +45,12 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
         aria-modal="true"
         aria-labelledby="terms-modal-title"
         tabIndex={-1}
-        className="relative w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-[var(--surface-card)] border border-[var(--line-subtle)] shadow-2xl overflow-hidden z-10 max-h-[92vh] supports-[height:100dvh]:max-h-[92dvh] flex flex-col pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-0 focus:outline-none"
+        className="terms-dialog relative w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-[var(--surface-card)] border border-[var(--line-subtle)] shadow-2xl overflow-hidden z-10 max-h-[92vh] supports-[height:100dvh]:max-h-[92dvh] flex flex-col pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-0 focus:outline-none"
       >
         {/* Header */}
         <div className="flex items-start justify-between p-5 sm:p-6 pb-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#6355D8]/10 dark:bg-[#6355D8]/20 flex items-center justify-center text-[#6355D8] dark:text-brand-300 shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-[#6355D8]/10 dark:bg-[#6355D8]/20 flex items-center justify-center text-[var(--ink-strong)] shrink-0">
               <FileText aria-hidden="true" className="w-5 h-5" />
             </div>
             <div>
@@ -73,7 +75,7 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5 text-sm text-[var(--ink-body)] leading-relaxed">
           <div className="font-semibold text-slate-700 dark:text-slate-200 bg-[#6355D8]/5 dark:bg-[#6355D8]/10 border border-[#6355D8]/15 rounded-2xl p-3.5 text-xs">
-            By using <span className="font-bold text-[#6355D8] dark:text-brand-300">JUET Nexus</span>, you agree to the following:
+            By using <span className="font-bold text-[var(--ink-strong)]">JUET Nexus</span>, you agree to the following:
           </div>
 
           {/* Section 1: Data Usage */}
@@ -114,7 +116,7 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
           {/* Section 3: User Responsibility */}
           <div className="space-y-1.5 rounded-2xl p-3.5 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-2 text-slate-900 dark:text-white font-bold text-sm">
-              <Lock aria-hidden="true" className="w-4 h-4 text-[#6355D8] dark:text-brand-300 shrink-0" />
+              <Lock aria-hidden="true" className="w-4 h-4 text-[var(--ink-strong)] shrink-0" />
               <h3>User Responsibility</h3>
             </div>
             <ul className="list-disc pl-5 space-y-1 text-xs text-slate-600 dark:text-slate-300">
@@ -130,7 +132,7 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
           {/* Section 4: Consent */}
           <div className="space-y-1.5 rounded-2xl p-3.5 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-2 text-slate-900 dark:text-white font-bold text-sm">
-              <CheckCircle2 aria-hidden="true" className="w-4 h-4 text-[#6355D8] dark:text-brand-300 shrink-0" />
+              <CheckCircle2 aria-hidden="true" className="w-4 h-4 text-[var(--ink-strong)] shrink-0" />
               <h3>Consent</h3>
             </div>
             <ul className="list-disc pl-5 space-y-1 text-xs text-slate-600 dark:text-slate-300">

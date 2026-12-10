@@ -48,12 +48,12 @@ export default function GradesPage() {
     }
   }, [router, isHydrated]);
 
-  const { data: gradesData, isLoading, isRefreshing, cachedAt, error, refresh } = useGrades(
+  const { data: gradesData, isLoading, isRefreshing, cachedAt, offlineCopy, error, refresh } = useGrades(
     Boolean(activeEnrollment)
   );
 
   const studentName = isHydrated && typeof window !== "undefined"
-    ? localStorage.getItem("studentName") || "Student"
+    ? loadSession()?.name || "Student"
     : "Student";
 
   if (!activeEnrollment) return null;
@@ -70,22 +70,24 @@ export default function GradesPage() {
         <div>
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-2 text-xs font-semibold text-brand-600 dark:text-brand-100 hover:text-brand-700 transition-colors w-fit mb-2"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--ink-body)] hover:text-[var(--ink-strong)] transition-colors w-fit mb-2"
           >
             <ArrowLeft aria-hidden="true" className="w-4 h-4" />
             <span>Back to Dashboard</span>
           </Link>
           <h1 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)] flex items-center gap-2.5">
             Gradebook
-            <Award aria-hidden="true" className="w-5 h-5 text-brand-600" />
+            <Award aria-hidden="true" className="w-5 h-5 text-[var(--ink-strong)]" />
           </h1>
         </div>
+
+        {offlineCopy && <p role="status" className="text-sm text-[var(--ink-muted)]">You are offline. Showing your saved grade card.</p>}
 
         {error && (
           <ErrorBanner
             error={error}
             onRetry={() => refresh()}
-            onLogin={() => logoutAndRedirect(router)}
+            onLogin={error.code === "SESSION_EXPIRED" ? () => logoutAndRedirect(router) : undefined}
           />
         )}
 
@@ -93,7 +95,7 @@ export default function GradesPage() {
           <LoadingSkeleton />
         ) : gradesData ? (
           <GradeCard grades={gradesData} />
-        ) : (
+        ) : error ? null : (
           <div className="rounded-3xl border border-dashed border-[var(--line-subtle)] bg-[var(--surface-card)] p-12 text-center">
             <Award aria-hidden="true" className="w-12 h-12 text-[var(--ink-muted)] opacity-50 mx-auto mb-3" />
             <h2 className="text-base font-bold text-[var(--ink-strong)]">

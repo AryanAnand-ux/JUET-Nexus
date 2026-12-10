@@ -10,9 +10,9 @@ export interface AttendanceComponentDisplay {
 }
 
 interface AttendanceComponentSource {
-  lecturePercent: number;
-  tutorialPercent: number;
-  practicalPercent: number;
+  lecturePercent: number | null;
+  tutorialPercent: number | null;
+  practicalPercent: number | null;
   detailLink?: string | null;
 }
 
@@ -30,7 +30,7 @@ export function getDisplayableAttendanceComponents(
 
   const candidates: Array<{
     key: AttendanceComponentKey;
-    value: number;
+    value: number | null;
     present?: string;
   }> = [
     { key: "L", value: record.lecturePercent, present: components?.L },
@@ -43,5 +43,5 @@ export function getDisplayableAttendanceComponents(
       if (typeof value !== "number" || !Number.isFinite(value)) return false;
       return hasComponentMetadata ? Boolean(present) : value > 0;
     })
-    .map(({ key, value }) => ({ key, value }));
+    .map(({ key, value }) => ({ key, value: value! }));
 }

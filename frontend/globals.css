@@ -10,7 +10,8 @@
   --accent-primary-hover: #5842E3;
   --accent-primary-light: rgba(99, 85, 216, 0.10);
   --accent-text: #FFFFFF;
-  --surface-page: #121212;
+  --dashboard-background: #121212;
+  --surface-page: var(--dashboard-background);
   --surface-card: #1C1C1C;
   --surface-subtle: #242424;
   --ink-strong: #FFFFFF;
@@ -26,7 +27,7 @@
 
 /* Login-only light surface tokens (never an application theme). */
 html:not(.dark) {
-  --accent-text: #6355D8;
+  --accent-text: var(--ink-strong);
   --surface-page: #FFFFFF;
   --surface-card: #FFFFFF;
   --surface-subtle: #F7F7F8;
@@ -197,6 +198,67 @@ html:not(.dark) * {
 html:not(.dark) ::selection {
   background: #d9d0ff;
   color: #21164f;
+}
+
+/* Keep input feedback independent of route changes and ERP response times. */
+@media (prefers-reduced-motion: no-preference) {
+  button:enabled,
+  summary,
+  nav a[href] {
+    transition-property: background-color, border-color, color, opacity, box-shadow, transform, scale;
+    transition-duration: 140ms;
+    transition-timing-function: ease-out;
+  }
+
+  button:enabled:not([class*="active:scale-"]):active,
+  nav a[href]:active {
+    scale: .98;
+    transition-duration: 70ms;
+  }
+
+  @keyframes panel-appear {
+    from { opacity: .65; }
+    to { opacity: 1; }
+  }
+
+  .panel-enter:not([hidden]) {
+    animation: panel-appear 160ms ease-out;
+  }
+
+  /* Keep the native summary toggle and keyboard behavior on every browser. */
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    details::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      overflow: clip;
+      opacity: 0;
+      transition: block-size 180ms ease-out, opacity 140ms ease-out,
+        content-visibility 180ms allow-discrete;
+    }
+    details[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+    }
+  }
+
+  .terms-overlay {
+    transition: opacity 160ms ease-out, display 160ms allow-discrete;
+  }
+  .terms-overlay[inert] {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .terms-dialog {
+    transition: translate 160ms ease-out;
+  }
+  .terms-overlay[inert] .terms-dialog {
+    translate: 0 6px;
+  }
+
+  @starting-style {
+    .terms-overlay:not([inert]) { opacity: 0; }
+    .terms-overlay:not([inert]) .terms-dialog { translate: 0 6px; }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

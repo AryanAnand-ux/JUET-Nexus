@@ -20,7 +20,7 @@ function getGradeBadgeStyle(grade: string): string {
     return "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800";
   }
   if (["B+", "B"].includes(g)) {
-    return "bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 border-brand-200 dark:border-brand-800";
+    return "bg-brand-50 dark:bg-brand-950/60 text-[var(--ink-strong)] border-brand-200 dark:border-brand-800";
   }
   if (["C+", "C", "D", "P"].includes(g)) {
     return "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800";
@@ -41,11 +41,12 @@ const isSubjectPassed = (status?: string, grade?: string) => {
   if (isSubjectFailed(status, grade)) return false;
   const s = status?.toLowerCase().trim() || "";
   const g = grade?.toUpperCase().trim() || "";
-  return s === "pass" || (g !== "" && !["F", "FAIL", "AB"].includes(g));
+  return s ? s === "pass" : ["O", "A+", "A", "B+", "B", "C+", "C", "D", "P"].includes(g);
 };
 
 export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
-  const [selectedSemesterIndex, setSelectedSemesterIndex] = useState(0);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const selectedSemesterIndex = Math.max(0, grades.findIndex(card => (card.registrationid || card.semester) + ":" + card.semester === selectedKey));
   const [searchTerm, setSearchTerm] = useState("");
   const deferredSearch = useDeferredValue(searchTerm);
 
@@ -69,7 +70,7 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
       credits += s.credits || 0;
       if (isSubjectPassed(s.status, s.grade)) passed++;
     }
-    return { totalCredits: credits, passedSubjects: passed };
+    return { totalCredits: subjects.length && subjects.every(s => s.credits != null) ? credits : null, passedSubjects: passed };
   }, [subjects]);
 
   if (!grades || grades.length === 0 || !currentSemester) {
@@ -86,8 +87,10 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
     );
   }
 
+  const published = (value: number | null) => value === 0 && !currentSemester.publishedNumbers ? null : value;
   return (
     <div className="space-y-6">
+      {currentSemester.unavailable && <p role="status">Results for this semester could not be refreshed. Use Refresh to retry.</p>}
       {/* Semester Tab Switcher */}
       <div
         role="tablist"
@@ -101,7 +104,7 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
             role="tab"
             aria-selected={selectedSemesterIndex === idx}
             onClick={() => {
-              setSelectedSemesterIndex(idx);
+              setSelectedKey((sem.registrationid || sem.semester) + ":" + sem.semester);
               setSearchTerm("");
             }}
             onKeyDown={(e) => handleTabListKeyDown(e, "horizontal")}
@@ -132,21 +135,21 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
             <div className="px-4 py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/10">
               <p className="text-xs text-slate-400">Semester SGPA</p>
               <p className="text-xl sm:text-2xl font-black text-white mt-0.5">
-                {currentSemester.sgpa ? currentSemester.sgpa.toFixed(2) : "N/A"}
+                {published(currentSemester.sgpa)?.toFixed(2) ?? "N/A"}
               </p>
             </div>
 
             <div className="px-4 py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/10">
               <p className="text-xs text-slate-400">Cumulative CGPA</p>
               <p className="text-xl sm:text-2xl font-black text-white mt-0.5">
-                {currentSemester.cgpa ? currentSemester.cgpa.toFixed(2) : "N/A"}
+                {published(currentSemester.cgpa)?.toFixed(2) ?? "N/A"}
               </p>
             </div>
 
             <div className="px-4 py-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/10">
               <p className="text-xs text-slate-400">Total Credits</p>
               <p className="text-xl sm:text-2xl font-black text-white mt-0.5">
-                {totalCredits || "—"}
+                {(totalCredits == null ? null : published(totalCredits)) ?? "—"}
               </p>
             </div>
 
@@ -187,7 +190,7 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
       {/* Subjects View */}
       {subjects.length === 0 ? (
         <div className="rounded-2xl border border-[var(--line-subtle)] bg-[var(--surface-card)] p-8 text-center text-[var(--ink-muted)]">
-          No grade card records have been published yet.
+          {currentSemester.unavailable ? "Grade card unavailable." : "No grade card records have been published yet."}
         </div>
       ) : filteredSubjects.length === 0 ? (
         <div className="rounded-2xl border border-[var(--line-subtle)] bg-[var(--surface-card)] p-8 text-center text-[var(--ink-muted)]">
@@ -221,7 +224,7 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
                       {sub.subjectcode || "—"}
                     </td>
                     <td className="py-4 px-5 text-center font-semibold text-gray-700 dark:text-slate-300">
-                      {sub.credits || "—"}
+                      {published(sub.credits) ?? "—"}
                     </td>
                     <td className="py-4 px-5 text-center">
                       <span
@@ -233,7 +236,7 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
                       </span>
                     </td>
                     <td className="py-4 px-5 text-center font-semibold text-gray-700 dark:text-slate-300">
-                      {sub.gradepoint > 0 ? sub.gradepoint : (isSubjectFailed(sub.status, sub.grade) ? "0" : "—")}
+                      {published(sub.gradepoint) ?? "—"}
                     </td>
                     <td className="py-4 px-5 text-center">
                       {isSubjectPassed(sub.status, sub.grade) ? (
@@ -241,12 +244,12 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           Pass
                         </span>
-                      ) : (
+                      ) : isSubjectFailed(sub.status, sub.grade) ? (
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 dark:text-rose-400">
                           <XCircle className="w-3.5 h-3.5" />
                           Fail
                         </span>
-                      )}
+                      ) : "Pending"}
                     </td>
                   </tr>
                 ))}
@@ -277,10 +280,10 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
                 </div>
 
                 <div className="flex items-center justify-between text-xs text-gray-600 dark:text-slate-400 pt-1">
-                  <span>Credits: <strong className="text-gray-900 dark:text-slate-200">{sub.credits}</strong></span>
-                  <span>Point: <strong className="text-gray-900 dark:text-slate-200">{sub.gradepoint > 0 ? sub.gradepoint : (isSubjectFailed(sub.status, sub.grade) ? "0" : "—")}</strong></span>
+                  <span>Credits: <strong className="text-gray-900 dark:text-slate-200">{published(sub.credits) ?? "—"}</strong></span>
+                  <span>Point: <strong className="text-gray-900 dark:text-slate-200">{published(sub.gradepoint) ?? "—"}</strong></span>
                   <span className={`font-semibold ${isSubjectPassed(sub.status, sub.grade) ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
-                    {isSubjectPassed(sub.status, sub.grade) ? "Pass" : "Fail"}
+                    {isSubjectPassed(sub.status, sub.grade) ? "Pass" : isSubjectFailed(sub.status, sub.grade) ? "Fail" : "Pending"}
                   </span>
                 </div>
               </div>

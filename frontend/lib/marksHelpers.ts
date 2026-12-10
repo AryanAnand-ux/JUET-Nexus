@@ -55,8 +55,7 @@ export function summarizeMarks(items: readonly MarkItem[]): MarkSummary {
 }
 
 /** Compact display formatter; unavailable values render as an em dash. */
-export function formatMarkValue(value?: number | null): string {
+export function formatMarkValue(value?: number | null, precision: 1 | 2 = 1): string {
   if (typeof value !== "number" || !Number.isFinite(value)) return "—";
-  const rounded = Math.round(value * 10) / 10;
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  return String(Number(value.toFixed(precision)));
 }

@@ -119,7 +119,7 @@ export const ExamScheduleSection: React.FC<ExamScheduleSectionProps> = ({
         <ExamLoadingSkeleton />
       ) : examData ? (
         <ExamSchedule schedule={examData} courseMap={courseMap} />
-      ) : (
+      ) : error ? null : (
         <div className="rounded-3xl border border-dashed border-[var(--line-subtle)] bg-[var(--surface-card)] p-8 text-center sm:p-12">
           <h2 className="text-base font-bold text-[var(--ink-strong)]">
             No Exam Data Found

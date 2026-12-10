@@ -14,9 +14,8 @@ export function calculateBunkStatus(
     return { status: 'safe', count: Infinity };
   }
   
-  const percentage = held > 0 ? (attended / held) * 100 : 0;
-  
-  if (percentage >= target) {
+  // Compare integer class counts directly so exact target boundaries stay exact.
+  if (held > 0 && 100 * attended >= target * held) {
     // Math.floor gives maximum classes that could have been held
     const maxHeld = Math.floor((100 * attended) / target);
     const safeSkips = Math.max(0, maxHeld - held);
@@ -26,7 +25,7 @@ export function calculateBunkStatus(
     // "caution". (Previously hardcoded to 85/75, which mislabelled custom targets
     // -- e.g. target 60% at 70% was reported as "critical".)
     const status: 'safe' | 'caution' =
-      percentage >= Math.min(100, target + 10) ? 'safe' : 'caution';
+      100 * attended >= Math.min(100, target + 10) * held ? 'safe' : 'caution';
     return { status, count: safeSkips };
   } else {
     if (target >= 100) {

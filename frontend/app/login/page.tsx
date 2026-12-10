@@ -47,7 +47,7 @@ export default function LoginPage() {
     <div
       id="main-content"
       tabIndex={-1}
-      className="min-h-screen min-h-[100dvh] w-full bg-[#8ba5ec] flex flex-col items-center justify-center gap-6 p-4 sm:p-6 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))] focus:outline-none"
+      className="min-h-screen min-h-[100dvh] w-full bg-[var(--dashboard-background)] flex flex-col items-center justify-center gap-6 p-4 sm:p-6 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))] focus:outline-none"
     >
       <LoadingOverlay
         isVisible={isLoading}
@@ -82,7 +82,7 @@ export default function LoginPage() {
           <summary className="flex items-center justify-between gap-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
             <h2
               id="login-faq-heading"
-              className="text-sm sm:text-base font-bold text-[#172033] tracking-tight group-hover/faq:text-[#6246c7] transition-colors"
+              className="text-sm sm:text-base font-bold text-[var(--ink-body)] tracking-tight group-hover/faq:text-[var(--ink-strong)] transition-colors"
             >
               About JUET Nexus &amp; FAQs
             </h2>
@@ -91,7 +91,7 @@ export default function LoginPage() {
 
           <div className="mt-3 divide-y divide-[#e4e6e3]">
             <details className="group/item py-2.5">
-              <summary className="flex items-center justify-between gap-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden text-xs sm:text-sm font-semibold text-[#172033] hover:text-[#6246c7] transition-colors">
+              <summary className="flex items-center justify-between gap-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden text-xs sm:text-sm font-semibold text-[var(--ink-body)] hover:text-[var(--ink-strong)] transition-colors">
                 <span>What is JUET Nexus?</span>
                 <ChevronDown className="w-4 h-4 shrink-0 text-[#5e6878] transition-transform duration-200 group-open/item:rotate-180" aria-hidden="true" />
               </summary>
@@ -101,7 +101,7 @@ export default function LoginPage() {
             </details>
 
             <details className="group/item py-2.5">
-              <summary className="flex items-center justify-between gap-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden text-xs sm:text-sm font-semibold text-[#172033] hover:text-[#6246c7] transition-colors">
+              <summary className="flex items-center justify-between gap-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden text-xs sm:text-sm font-semibold text-[var(--ink-body)] hover:text-[var(--ink-strong)] transition-colors">
                 <span>Is this the official JUET WebKiosk / Student Portal?</span>
                 <ChevronDown className="w-4 h-4 shrink-0 text-[#5e6878] transition-transform duration-200 group-open/item:rotate-180" aria-hidden="true" />
               </summary>
@@ -111,7 +111,7 @@ export default function LoginPage() {
             </details>
 
             <details className="group/item py-2.5">
-              <summary className="flex items-center justify-between gap-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden text-xs sm:text-sm font-semibold text-[#172033] hover:text-[#6246c7] transition-colors">
+              <summary className="flex items-center justify-between gap-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden text-xs sm:text-sm font-semibold text-[var(--ink-body)] hover:text-[var(--ink-strong)] transition-colors">
                 <span>How does the JUET attendance &amp; safe-bunk calculator work?</span>
                 <ChevronDown className="w-4 h-4 shrink-0 text-[#5e6878] transition-transform duration-200 group-open/item:rotate-180" aria-hidden="true" />
               </summary>
@@ -121,7 +121,7 @@ export default function LoginPage() {
             </details>
 
             <details className="group/item py-2.5">
-              <summary className="flex items-center justify-between gap-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden text-xs sm:text-sm font-semibold text-[#172033] hover:text-[#6246c7] transition-colors">
+              <summary className="flex items-center justify-between gap-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden text-xs sm:text-sm font-semibold text-[var(--ink-body)] hover:text-[var(--ink-strong)] transition-colors">
                 <span>Are my JUET ERP login credentials safe?</span>
                 <ChevronDown className="w-4 h-4 shrink-0 text-[#5e6878] transition-transform duration-200 group-open/item:rotate-180" aria-hidden="true" />
               </summary>

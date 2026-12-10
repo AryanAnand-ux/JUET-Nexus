@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { postPortal, portalTransportFor, cancelRefresh } from "../lib/portalClient.ts";
 import { toPortalError, SessionExpiredError } from "../lib/errors.ts";
-import { saveCredentials, loadCredentials, clearCredentials } from "../lib/session.ts";
+import { watchDashboardEnrollment, saveCredentials, loadCredentials, clearCredentials } from "../lib/session.ts";
 
 test("toPortalError: extracts status.errors and maps auth strings to SessionExpiredError", () => {
   const errArr = toPortalError(
@@ -124,4 +125,62 @@ test("session: saveCredentials skips unrecoverable write when IDB fails and clea
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(ls.has("juet.credentials.v1"), false);
   assert.equal(keyStore.has("password"), false);
+});
+
+test("an account switch during a request cannot retry with the next student's token", async (t) => {
+  let session = { enrollment: "A", token: "first" };
+  const oldWindow = globalThis.window;
+  const store = { getItem: () => JSON.stringify(session) };
+  Object.defineProperty(globalThis, "window", { configurable: true, writable: true, value: { localStorage: store } });
+  t.after(() => { globalThis.window = oldWindow; });
+  const request = t.mock.method(globalThis, "fetch", async () => {
+    session = { enrollment: "B", token: "second" };
+    return new Response(null, { status: 401 });
+  });
+  await assert.rejects(postPortal("studentsgpacgpa/loadData", {}), SessionExpiredError);
+  assert.equal(request.mock.callCount(), 1);
+});
+
+test("multi-stage ERP work rejects a switched account and a superseded login", async t => {
+  let session = { enrollment: "A", token: "test" };
+  const previous = globalThis.window;
+  Object.defineProperty(globalThis, "window", {
+    configurable: true, writable: true, value: { localStorage: { getItem: () => JSON.stringify(session) } },
+  });
+  t.after(() => { globalThis.window = previous; });
+  const request = t.mock.method(globalThis, "fetch", async () => {
+    session = { enrollment: "B", token: "other" };
+    return Response.json({ response: {} });
+  });
+  const transport = portalTransportFor("A");
+  await assert.rejects(transport.postEncrypted("test", {}, { signal: AbortSignal.abort() }), { name: "AbortError" });
+  await assert.rejects(transport.getEncrypted("test"), SessionExpiredError);
+  await assert.rejects(transport.getBuffer("test"), SessionExpiredError);
+  session = { enrollment: "A", token: "new" };
+  cancelRefresh();
+  await assert.rejects(transport.postEncrypted("test", {}), SessionExpiredError);
+  assert.equal(request.mock.callCount(), 1);
+});
+
+test("dashboard observes account changes and ignores token rotations", t => {
+  let session = { enrollment: "A", token: "first" };
+  const events = new EventTarget();
+  const previous = globalThis.window;
+  Object.defineProperty(globalThis, "window", {
+    configurable: true, writable: true,
+    value: Object.assign(events, { localStorage: { getItem: () => JSON.stringify(session) } }),
+  });
+  t.after(() => { globalThis.window = previous; });
+  const changed = t.mock.fn();
+  const stop = watchDashboardEnrollment(changed);
+  const notify = () => events.dispatchEvent(Object.assign(new Event("storage"), { key: "juet.session" }));
+  session.token = "rotated";
+  notify();
+  assert.equal(changed.mock.callCount(), 0);
+  session = { enrollment: "B", token: "next" };
+  notify();
+  assert.equal(changed.mock.callCount(), 1);
+  stop();
+  events.dispatchEvent(new Event("pageshow"));
+  assert.equal(changed.mock.callCount(), 1);
 });

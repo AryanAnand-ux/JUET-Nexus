@@ -61,3 +61,24 @@ test("bunk status: safe skips and required classes follow the requested target",
   assert.deepEqual(calculateBunkStatus(80, 100, 75), { status: "caution", count: 6 });
   assert.deepEqual(calculateBunkStatus(85, 100, 75), { status: "safe", count: 13 });
 });
+
+test("attendance forecast counts satisfy the target at exact and fractional boundaries", () => {
+  for (const target of [50, 58, 60, 70, 75, 80, 85, 90, 99, 100]) {
+    for (let held = 1; held <= 100; held++) {
+      for (let attended = 0; attended <= held; attended++) {
+        const { status, count } = calculateBunkStatus(attended, held, target);
+        if (100 * attended >= target * held) {
+          assert.notEqual(status, "critical");
+          assert.ok(100 * attended >= target * (held + count));
+          assert.ok(100 * attended < target * (held + count + 1));
+        } else if (target === 100) {
+          assert.equal(count, Infinity);
+        } else {
+          assert.equal(status, "critical");
+          assert.ok(100 * (attended + count) >= target * (held + count));
+          assert.ok(100 * (attended + count - 1) < target * (held + count - 1));
+        }
+      }
+    }
+  }
+});

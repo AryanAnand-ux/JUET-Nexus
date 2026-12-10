@@ -76,7 +76,7 @@ export function MobileBottomNav({
           const isActive = isDashboardNavActive(item.id, pathname, activeTab);
 
           const className = `flex flex-col items-center justify-center py-1.5 px-1 min-h-[48px] rounded-xl transition-colors duration-150 relative touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-card)] ${isActive
-              ? "text-brand-600 dark:text-white font-bold"
+              ? "text-[var(--ink-strong)] dark:text-white font-bold"
               : "text-[var(--ink-muted)] hover:text-[var(--ink-strong)] font-medium"
             }`;
 
@@ -84,15 +84,13 @@ export function MobileBottomNav({
             <>
               <div
                 aria-hidden="true"
-                className={`p-1 rounded-lg transition-all ${isActive ? "bg-brand-50 dark:bg-neutral-800 scale-105" : ""
+                className={`p-1 rounded-lg transition-[background-color,transform] duration-150 ease-out ${isActive ? "bg-brand-50 dark:bg-neutral-800 scale-105" : ""
                   }`}
               >
                 {item.icon}
               </div>
               <span className="text-[10px] tracking-tight mt-0.5">{item.label}</span>
-              {isActive && (
-                <span className="absolute bottom-0 w-1.5 h-1.5 rounded-full bg-brand-600 dark:bg-white" />
-              )}
+              <span aria-hidden="true" className={`absolute bottom-0 size-1.5 rounded-full bg-brand-600 dark:bg-white transition-opacity duration-150 ${isActive ? "opacity-100" : "opacity-0"}`} />
             </>
           );
 

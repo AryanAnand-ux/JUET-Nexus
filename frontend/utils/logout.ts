@@ -10,7 +10,6 @@ import { clearSessionCachesAsync } from "@/lib/cacheCleanup";
 import { clearAttendanceDetailCache } from "@/utils/attendanceCache";
 import { clearSharedDashboard } from "@/hooks/useDashboard";
 import { clearExamCache } from "@/hooks/useExamSchedule";
-import { clearGradesCache } from "@/hooks/useGrades";
 import { clearPrefetchState } from "@/hooks/useAttendancePrefetch";
 import { resetKeepAliveState } from "@/hooks/useSessionKeepAlive";
 import { clearPortalDashboardSessionState } from "@/lib/portalDashboard";
@@ -23,9 +22,8 @@ export function clearStoredSession(): Promise<boolean> {
   clearPrefetchState();
   clearSession();
   clearCredentials();
-  invalidateCacheGeneration(currentEnrollment);
+  const academicCleanup = invalidateCacheGeneration(currentEnrollment);
   clearExamCache(currentEnrollment);
-  clearGradesCache(currentEnrollment);
   clearPortalDashboardSessionState(currentEnrollment ?? undefined);
   localStorage.removeItem("dob");
   localStorage.removeItem("studentName");
@@ -38,7 +36,7 @@ export function clearStoredSession(): Promise<boolean> {
     clearSharedDashboard();
   }
   clearAttendanceDetailCache(currentEnrollment);
-  return clearSessionCachesAsync();
+  return clearSessionCachesAsync(currentEnrollment, academicCleanup);
 }
 
 export async function logoutAndRedirect(router: { replace: (href: string) => void }): Promise<void> {

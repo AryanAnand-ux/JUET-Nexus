@@ -52,7 +52,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
               <button
                 type="button"
                 onClick={onLogin}
-                className="text-sm font-bold text-brand-700 dark:text-brand-300 underline underline-offset-2 hover:text-brand-900 dark:hover:text-brand-200 cursor-pointer"
+                className="text-sm font-bold text-[var(--ink-body)] underline underline-offset-2 hover:text-[var(--ink-strong)] cursor-pointer"
               >
                 Sign in again
               </button>

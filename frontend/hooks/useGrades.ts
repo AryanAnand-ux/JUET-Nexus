@@ -1,15 +1,14 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { postEncrypted } from "@/lib/portalClient";
+import { portalTransportFor } from "@/lib/portalClient";
+import { loadGradebook } from "@/lib/gradebook";
 import { fetchGradeCard } from "@/lib/portalGrades";
 import { loadSession } from "@/lib/session";
 import { isAuthError, toUiError } from "@/lib/errors";
 import {
   getCached,
-  hydrateFeatureCacheFromIdb,
   sessionCacheKey,
-  setCached,
 } from "@/lib/featureCache";
 import type { GradeCardResponse } from "@/types";
 
@@ -18,18 +17,8 @@ export interface GradesState {
   isLoading: boolean;
   isRefreshing: boolean;
   cachedAt: number | null;
+  offlineCopy?: boolean;
   error: { message: string; code?: string } | null;
-}
-
-const GRADES_CACHE_TTL_MS = 10 * 60 * 1000;
-const inFlightGradesByEnrollment = new Map<string, Promise<GradeCardResponse[]>>();
-
-export function clearGradesCache(enrollment?: string | null): void {
-  if (enrollment) {
-    inFlightGradesByEnrollment.delete(enrollment.trim().toUpperCase());
-    return;
-  }
-  inFlightGradesByEnrollment.clear();
 }
 
 export function useGrades(enabled = true) {
@@ -76,92 +65,31 @@ export function useGrades(enabled = true) {
       return;
     }
 
-    const key = sessionCacheKey("grades", session.enrollment);
-    let entry = getCached<GradeCardResponse[]>(key);
-    if (!entry) {
-      await hydrateFeatureCacheFromIdb(session.enrollment);
-      entry = getCached<GradeCardResponse[]>(key);
-    }
-
-    if (!force && entry && Date.now() - entry.ts < GRADES_CACHE_TTL_MS) {
-      setState({
-        data: entry.data,
-        isLoading: false,
-        isRefreshing: false,
-        cachedAt: entry.ts,
-        error: null,
-      });
-      return;
-    }
-
-    // When offline with cached data (even if stale), serve it without failing.
-    if (
-      !force &&
-      entry?.data &&
-      typeof navigator !== "undefined" &&
-      navigator.onLine === false
-    ) {
-      setState({
-        data: entry.data,
-        isLoading: false,
-        isRefreshing: false,
-        cachedAt: entry.ts,
-        error: null,
-      });
-      return;
-    }
-
+    const transport = portalTransportFor(session.enrollment);
+    const isCurrent = () => isMountedRef.current && transport.isCurrent();
+    let hasSnapshot = false;
     try {
-      setState((prev) => ({
-        ...prev,
-        data: prev.data ?? entry?.data ?? null,
-        cachedAt: prev.cachedAt ?? entry?.ts ?? null,
-        isLoading: !prev.data && !entry?.data,
-        isRefreshing: true,
-        error: null,
-      }));
-
-      const enrollmentKey = session.enrollment.trim().toUpperCase();
-      let promise = !force ? inFlightGradesByEnrollment.get(enrollmentKey) : undefined;
-      if (!promise) {
-        const nextPromise = fetchGradeCard(
-          { postEncrypted: (path, payload) => postEncrypted(path, payload) },
-          session
-        ).finally(() => {
-          if (inFlightGradesByEnrollment.get(enrollmentKey) === nextPromise) {
-            inFlightGradesByEnrollment.delete(enrollmentKey);
-          }
-        });
-        promise = nextPromise;
-        inFlightGradesByEnrollment.set(enrollmentKey, nextPromise);
-      }
-      const responseData = await promise;
-
-      if (!isMountedRef.current || loadSession()?.enrollment?.trim().toUpperCase() !== enrollmentKey) {
-        return;
-      }
-
-      setCached(key, responseData);
-
+      setState(prev => ({ ...prev, isRefreshing: true, error: null }));
+      const snapshot = await loadGradebook(
+        session.enrollment, force, isCurrent,
+        signal => fetchGradeCard({
+          postEncrypted: (path, payload) => transport.postEncrypted(path, payload, { signal }),
+        }, session),
+        (data, ts) => {
+          hasSnapshot = true;
+          setState(prev => ({ ...prev, data, cachedAt: ts, isLoading: false }));
+        }
+      );
+      if (!isCurrent()) return;
       setState({
-        data: responseData,
-        isLoading: false,
-        isRefreshing: false,
-        cachedAt: Date.now(),
-        error: null,
+        data: snapshot.data, cachedAt: snapshot.ts, isLoading: false,
+        isRefreshing: false, error: null, offlineCopy: snapshot.offline,
       });
     } catch (error: unknown) {
-      if (!isMountedRef.current) return;
-      const isOffline =
-        typeof navigator !== "undefined" && navigator.onLine === false;
-      if ((!force || isOffline) && entry?.data) {
-        setState({
-          data: entry.data,
-          isLoading: false,
-          isRefreshing: false,
-          cachedAt: entry.ts,
-          error: null,
-        });
+      if (!isCurrent()) return;
+      const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+      if (isOffline && !force && hasSnapshot) {
+        setState(prev => ({ ...prev, isLoading: false, isRefreshing: false, offlineCopy: isOffline }));
         return;
       }
 
@@ -203,8 +131,15 @@ export function useGrades(enabled = true) {
     const handleOnline = () => {
       void fetchGrades(false);
     };
+    const handleOffline = () => {
+      setState(prev => ({ ...prev, offlineCopy: Boolean(prev.data) }));
+    };
     window.addEventListener("online", handleOnline);
-    return () => window.removeEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
   }, [fetchGrades]);
 
   const syncEntry = (() => {

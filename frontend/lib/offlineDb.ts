@@ -156,9 +156,9 @@ export async function idbGetAllForEnrollment(enrollment: string): Promise<Offlin
   });
 }
 
-export async function idbDeleteForEnrollment(enrollment?: string | null): Promise<void> {
+export async function idbDeleteForEnrollment(enrollment?: string | null): Promise<boolean> {
   const db = await openOfflineDb();
-  if (!db) return;
+  if (!db) return !hasIndexedDb();
 
   const normalized = enrollment?.trim().toUpperCase();
 
@@ -180,11 +180,11 @@ export async function idbDeleteForEnrollment(enrollment?: string | null): Promis
         };
       }
 
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-      tx.onabort = () => resolve();
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
     } catch {
-      resolve();
+      resolve(false);
     }
   });
 }

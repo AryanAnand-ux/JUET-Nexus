@@ -95,7 +95,7 @@ export function CampusLynxLoginForm({
       <header className="text-center mb-7">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/apple-touch-icon.png" alt="JUET Nexus" className="mx-auto mb-4 rounded-2xl shadow-sm" width={72} height={72} />
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-[#6246c7] tracking-tight">
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-[var(--ink-strong)] tracking-tight">
           Sign In to JUET Nexus
         </h1>
       </header>
@@ -206,7 +206,7 @@ export function CampusLynxLoginForm({
               type="button"
               onClick={() => setShowPassword(!showPassword)}
               aria-label={showPassword ? "Hide password" : "Show password"}
-              className="p-1.5 min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center text-[#5e6878] hover:text-[#6246c7] transition-colors cursor-pointer touch-manipulation active:scale-95"
+              className="p-1.5 min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center text-[#5e6878] hover:text-[var(--ink-strong)] transition-colors cursor-pointer touch-manipulation active:scale-95"
             >
               {showPassword ? (
                 <EyeOff className="w-4 h-4" aria-hidden="true" />
@@ -278,7 +278,7 @@ export function CampusLynxLoginForm({
                 <button
                   type="button"
                   onClick={onRefreshCaptcha}
-                  className="font-bold underline text-[#6246c7] hover:text-[#5138ad] ml-1 cursor-pointer"
+                  className="font-bold underline text-[var(--ink-body)] hover:text-[var(--ink-strong)] ml-1 cursor-pointer"
                 >
                   Retry
                 </button>
@@ -291,7 +291,7 @@ export function CampusLynxLoginForm({
               disabled={isLoading || isFetchingCaptcha}
               title="Refresh Captcha"
               aria-label="Refresh Captcha"
-              className="shrink-0 p-2.5 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#5e6878] hover:text-[#6246c7] hover:bg-white rounded-lg border border-transparent hover:border-[#e4e6e3] transition-all cursor-pointer touch-manipulation active:scale-95 disabled:opacity-50"
+              className="shrink-0 p-2.5 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#5e6878] hover:text-[var(--ink-strong)] hover:bg-white rounded-lg border border-transparent hover:border-[#e4e6e3] transition-all cursor-pointer touch-manipulation active:scale-95 disabled:opacity-50"
             >
               <RotateCw className={`w-5 h-5 ${isFetchingCaptcha ? "animate-spin" : ""}`} />
             </button>
@@ -329,7 +329,7 @@ export function CampusLynxLoginForm({
             <button
               type="button"
               onClick={() => setIsTermsOpen(true)}
-              className="font-semibold text-[#6246c7] hover:underline underline-offset-2 cursor-pointer rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6246c7]"
+              className="font-semibold text-[var(--ink-strong)] underline hover:decoration-2 underline-offset-2 cursor-pointer rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6246c7]"
             >
               Terms &amp; Conditions
             </button>

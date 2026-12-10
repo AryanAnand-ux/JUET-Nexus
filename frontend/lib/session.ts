@@ -61,6 +61,23 @@ export function loadSession(): JuetSession | null {
   }
 }
 
+/** Discard mounted dashboard state when a sibling tab changes the active student. */
+export function watchDashboardEnrollment(onChange: () => void): () => void {
+  const enrollment = loadSession()?.enrollment;
+  const check = () => {
+    if (loadSession()?.enrollment !== enrollment) onChange();
+  };
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === SESSION_KEY || event.key === null) check();
+  };
+  window.addEventListener("storage", onStorage);
+  window.addEventListener("pageshow", check);
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener("pageshow", check);
+  };
+}
+
 export function saveSession(session: JuetSession): void {
   try {
     safeStorage()?.setItem(SESSION_KEY, JSON.stringify(session));

@@ -10,7 +10,9 @@
  */
 
 import https from "node:https";
-import { NextRequest } from "next/server";
+import type { IncomingMessage } from "node:http";
+import { exceedsProxyRateLimit } from "../../../../lib/proxyRateLimit.ts";
+import type { NextRequest } from "next/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -50,7 +52,41 @@ const DROP_HEADERS = new Set([
   "accept",
 ]);
 
-const rejectUnauthorized = process.env.PORTAL_REJECT_UNAUTHORIZED === "true";
+const rejectUnauthorized = !(
+  process.env.NODE_ENV === "development" &&
+  process.env.PORTAL_REJECT_UNAUTHORIZED === "false"
+);
+
+const postPaths = new Set([
+  "token/pretoken-check",
+  "token/generatewebtoken",
+  "token/refreshTokenRequest",
+  "studentsgpacgpa/loadData",
+  "studentsgpacgpa/checkIfstudentmasterexist",
+  "studentsgpacgpa/getallsemesterdata",
+  "studentsexamview/getstudent-exammarks",
+  "studentcommonsontroller/getstudentexamevents",
+  "studentcommonsontroller/getsemestercode-exammarks",
+  "studentcommonsontroller/getsemestercode-withstudentexamevents",
+  "StudentClassAttendance/getstudentattendancedetail",
+  "StudentClassAttendance/getstudentsubjectpersentage",
+  "studentgradecard/getstudentinfo",
+  "studentgradecard/getregistrationList",
+  "studentgradecard/showstudentgradecard",
+  "studentgradecard/getstudentgradecard",
+  "studentsttattview/getstudent-examschedule",
+]);
+
+function isSupportedPath(method: string, segments: string[]): boolean {
+  const path = segments.join("/");
+  if (method === "POST") return postPaths.has(path);
+  return method === "GET" && (
+    path === "token/getcaptcha" ||
+    path === "token/marqeelist" ||
+    (segments.length === 5 && segments[0] === "studentsexamview" &&
+      segments[1] === "printstudent-exammarks")
+  );
+}
 
 const upstreamAgent = new https.Agent({
   keepAlive: true,
@@ -80,7 +116,7 @@ function forwardUpstream(
 ): Promise<{
   statusCode: number;
   headers: Record<string, string | string[] | undefined>;
-  stream: NodeJS.ReadableStream;
+  stream: IncomingMessage;
   isTimedOut: () => boolean;
 }> {
   return new Promise((resolve, reject) => {
@@ -162,6 +198,12 @@ async function handleProxy(
   }
 
   const method = req.method.toUpperCase();
+  if (!isSupportedPath(method, path)) {
+    return Response.json({ message: "Unsupported portal endpoint" }, { status: 404 });
+  }
+  if (await exceedsProxyRateLimit(req.headers, path[0] === "token" && path[1] !== "marqeelist")) {
+    return Response.json({ message: "Too many requests" }, { status: 429, headers: { "Retry-After": "60" } });
+  }
   const headers: Record<string, string> = {
     Origin: PORTAL_ORIGIN,
     Referer: PORTAL_REFERER,
@@ -257,101 +299,29 @@ async function handleProxy(
 
     // Wait for the first body byte or clean EOF before committing Response headers,
     // so a pre-body upstream timeout/abort still delivers a clean 504/502 JSON.
-    const { firstChunk, ended } = await new Promise<{
-      firstChunk: Buffer | null;
-      ended: boolean;
-    }>((resolve, reject) => {
-      const s = upstream.stream;
-      const cleanup = () => {
-        s.removeListener("data", onData);
-        s.removeListener("end", onEnd);
-        s.removeListener("error", onError);
-        s.removeListener("close", onClose);
-        req.signal.removeEventListener("abort", onAbort);
-      };
-      const onData = (chunk: Buffer) => {
-        if (!chunk?.length) return;
-        s.pause();
-        cleanup();
-        resolve({ firstChunk: chunk, ended: false });
-      };
-      const onEnd = () => {
-        cleanup();
-        resolve({ firstChunk: null, ended: true });
-      };
-      const onError = (err: Error) => {
-        cleanup();
-        reject(err);
-      };
-      const onClose = () => {
-        cleanup();
-        if (upstream.isTimedOut()) {
-          reject(Object.assign(new Error("Upstream timeout"), { code: "UPSTREAM_TIMEOUT" }));
-          return;
-        }
-        reject(Object.assign(new Error("Premature close"), { code: "ERR_STREAM_PREMATURE_CLOSE" }));
-      };
-      const onAbort = () => {
-        cleanup();
-        reject(Object.assign(new Error("Aborted"), { name: "AbortError" }));
-      };
-      if (req.signal.aborted) {
-        onAbort();
-        return;
+    const iterator = upstream.stream[Symbol.asyncIterator]();
+    const first = await iterator.next().catch((err) => {
+      if (upstream.isTimedOut()) {
+        throw Object.assign(new Error("Upstream timeout"), { code: "UPSTREAM_TIMEOUT" });
       }
-      s.on("data", onData);
-      s.once("end", onEnd);
-      s.once("error", onError);
-      s.once("close", onClose);
-      req.signal.addEventListener("abort", onAbort, { once: true });
+      throw err;
     });
 
-    const streamObj = upstream.stream as NodeJS.ReadableStream & {
-      readableEnded?: boolean;
-      destroyed?: boolean;
-    };
-
-    if (ended || streamObj.readableEnded) {
-      return new Response(firstChunk ? new Uint8Array(firstChunk) : null, {
-        status: upstream.statusCode,
-        headers: outHeaders,
-      });
+    if (first.done) {
+      return new Response(null, { status: upstream.statusCode, headers: outHeaders });
     }
 
     const webStream = new ReadableStream<Uint8Array>({
       start(controller) {
-        let closed = false;
-        const safeClose = () => {
-          if (closed) return;
-          closed = true;
-          controller.close();
-        };
-        if (firstChunk) {
-          controller.enqueue(new Uint8Array(firstChunk));
-        }
-        if (streamObj.readableEnded) {
-          safeClose();
-          return;
-        }
-        upstream.stream.on("data", (chunk: Buffer) => {
-          if (!closed && chunk?.length) {
-            controller.enqueue(new Uint8Array(chunk));
-          }
-        });
-        upstream.stream.once("end", safeClose);
-        upstream.stream.once("close", safeClose);
-        upstream.stream.once("error", (err) => {
-          if (!closed) {
-            closed = true;
-            controller.error(err);
-          }
-        });
-        upstream.stream.resume();
+        controller.enqueue(first.value);
+      },
+      async pull(controller) {
+        const chunk = await iterator.next();
+        if (chunk.done) controller.close();
+        else controller.enqueue(chunk.value);
       },
       cancel() {
-        if ("destroy" in upstream.stream && typeof upstream.stream.destroy === "function") {
-          upstream.stream.destroy();
-        }
+        upstream.stream.destroy();
       },
     });
 
@@ -384,20 +354,6 @@ export async function GET(
 }
 
 export async function POST(
-  req: NextRequest,
-  context: { params: Promise<{ path: string[] }> }
-) {
-  return handleProxy(req, context);
-}
-
-export async function PUT(
-  req: NextRequest,
-  context: { params: Promise<{ path: string[] }> }
-) {
-  return handleProxy(req, context);
-}
-
-export async function DELETE(
   req: NextRequest,
   context: { params: Promise<{ path: string[] }> }
 ) {

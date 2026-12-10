@@ -73,6 +73,7 @@ export function useAttendanceDetails(
         return;
       }
 
+      if (inFlightRef.current && !isRetry) return;
       const reqId = ++requestIdRef.current;
       const enrollment =
         loadSession()?.enrollment ??
@@ -143,6 +144,7 @@ export function useAttendanceDetails(
           isRetry
         );
 
+        if (!mountedRef.current || reqId !== requestIdRef.current || controller.signal.aborted || loadSession()?.enrollment !== enrollment) return;
         setState({
           data: responseData,
           cachedAt: Date.now(),
@@ -152,7 +154,7 @@ export function useAttendanceDetails(
         });
       } catch (error: unknown) {
         const e = error as { name?: string; code?: string; message?: string };
-        if (e?.name === "AbortError" || controller.signal.aborted) {
+        if (!mountedRef.current || reqId !== requestIdRef.current || e?.name === "AbortError" || controller.signal.aborted) {
           return;
         }
 

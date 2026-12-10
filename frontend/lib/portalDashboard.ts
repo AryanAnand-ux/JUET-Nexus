@@ -60,7 +60,7 @@ import {
   parseDetailLink,
   type PortalRegistration,
 } from "./portalAttendance.ts";
-import { normalizeExamEvents } from "./portalExam.ts";
+import { normalizeExamEvents, registrationTime } from "./portalExam.ts";
 
 // ---------------------------------------------------------------------------
 // Endpoints
@@ -72,15 +72,13 @@ const ALL_SEMESTERS_PATH = "/studentsgpacgpa/getallsemesterdata";
 const EXAM_MARKS_PATH = "/studentsexamview/getstudent-exammarks";
 const MARQUEE_PATH = "/token/marqeelist";
 
-const unsupportedAllSemesters = new Set<string>();
-const preferredRegistrationByEnrollment = new Map<string, string>();
+const preferredRegistrationByEnrollment = new Map<string, { id: string; newest: string; checkedAt: number }>();
 
 export function clearPortalDashboardSessionState(enrollment?: string): void {
   if (enrollment) {
     preferredRegistrationByEnrollment.delete(enrollment.trim().toUpperCase());
     return;
   }
-  unsupportedAllSemesters.clear();
   preferredRegistrationByEnrollment.clear();
 }
 
@@ -148,12 +146,12 @@ function optionalNum(value: unknown): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
-function firstNumber(...values: unknown[]): number {
+function firstNumber(...values: unknown[]): number | null {
   for (const value of values) {
-    const n = num(value);
-    if (n !== 0 || value === 0) return n;
+    const n = optionalNum(value);
+    if (n !== undefined) return n;
   }
-  return 0;
+  return null;
 }
 
 /**
@@ -232,8 +230,8 @@ export async function fetchStudentProfile(
 export function mapSemesterRow(row: PortalSemesterRow): SemesterRecord {
   return {
     semester: Math.trunc(num(row.stynumber)),
-    sgpa: num(row.sgpa),
-    cgpa: num(row.cgpa),
+    sgpa: optionalNum(row.sgpa) ?? null,
+    cgpa: optionalNum(row.cgpa) ?? null,
     credits: firstNumber(row.course_credits, row.coursecredits, row.credits),
     earnedCredits: firstNumber(row.earned_credit, row.earnedcredits, row.earned),
   };
@@ -249,9 +247,6 @@ export async function fetchSemesters(
   transport: DashboardTransport,
   args: { instituteid: string; studentid: string; name: string; enrollmentno: string }
 ): Promise<{ semesters: SemesterRecord[]; currentStynumber: string } | null> {
-  if (args.studentid && unsupportedAllSemesters.has(args.studentid)) {
-    return null;
-  }
 
   let master: Record<string, unknown>;
   try {
@@ -281,15 +276,11 @@ export async function fetchSemesters(
       }),
       ALL_SEMESTERS_PATH
     );
-  } catch (err) {
-    if (err instanceof PortalError && err.httpStatus && err.httpStatus >= 500 && args.studentid) {
-      unsupportedAllSemesters.add(args.studentid);
-    }
+  } catch {
     return null;
   }
-  const rows = Array.isArray(list.semesterList)
-    ? (list.semesterList as PortalSemesterRow[])
-    : [];
+  if (!Array.isArray(list.semesterList)) return null;
+  const rows = list.semesterList as PortalSemesterRow[];
   return {
     semesters: rows.map(mapSemesterRow).filter((r) => r.semester > 0),
     currentStynumber,
@@ -698,7 +689,7 @@ function findMarkRowsDeep(payload: unknown): PortalMarkRow[] {
         if (objects.length > 0) {
           const score = (o: Record<string, unknown>) =>
             (o.subjectcode || o.subjectCode || o.subjectdesc || o.subjectDesc || o.subject ? 1 : 0) +
-            (o.obtainedmarks || o.obtainedMarks || o.marks || o.obtained ? 1 : 0) +
+            (markScore(o).obtained !== undefined ? 1 : 0) +
             (o.eventcode || o.eventCode || o.exameventid || o.examEventId || o.event ? 1 : 0);
           const plausible = objects.filter((o) => score(o) >= 2);
           if (plausible.length > 0) out.push(...(plausible as unknown as PortalMarkRow[]));
@@ -721,6 +712,11 @@ function findMarkRowsDeep(payload: unknown): PortalMarkRow[] {
 }
 
 function extractMarkRowsFromPayload(rawResponse: unknown, path: string): PortalMarkRow[] {
+  if (!rawResponse || typeof rawResponse !== "object") throw new PortalError("Missing marks response.", 502);
+  if ((rawResponse as any).status?.responseStatus === "Failure") {
+    extractDashboardResponse(rawResponse, path, true);
+    return [];
+  }
   try {
     const response = extractDashboardResponse(rawResponse, path, true);
     const direct = (response as any).viewmarksbystudent;
@@ -731,7 +727,10 @@ function extractMarkRowsFromPayload(rawResponse: unknown, path: string): PortalM
     // fall through to deep scan on raw payload
   }
   const deepRaw = findMarkRowsDeep(rawResponse);
-  return deepRaw;
+  if (deepRaw.length || Object.keys(rawResponse as object).length === 0) return deepRaw;
+  const body = (rawResponse as any).response ?? rawResponse;
+  if (["viewmarksbystudent", "studentMarks", "studentmarks", "marks", "subjectMarks", "exammarks"].some(key => Array.isArray(body[key]))) return [];
+  throw new PortalError("Marks list missing from portal response.", 502);
 }
 
 export async function fetchMarkRows(
@@ -742,6 +741,7 @@ export async function fetchMarkRows(
     companyid: string;
     registrationcode?: string;
     enrollment?: string;
+    onIncomplete?: () => void;
     onEventsDiscovered?: (events: ExamEvent[]) => void;
   }
 ): Promise<PortalMarkRow[]> {
@@ -781,6 +781,7 @@ export async function fetchMarkRows(
     }
   }
 
+  let marksError: unknown = baseJsonSettled.status === "rejected" ? baseJsonSettled.reason : null;
   if (baseJsonSettled.status === "fulfilled" && baseJsonSettled.value) {
     try {
       const baseRows = extractMarkRowsFromPayload(baseJsonSettled.value, EXAM_MARKS_PATH);
@@ -788,13 +789,14 @@ export async function fetchMarkRows(
         jsonRows.push(...baseRows);
       }
     } catch {
-      // Tolerant
+      marksError = new PortalError("Invalid marks response.", 502);
     }
   }
 
   // Strategy 3: Multi-event query.
   const knownEventIds = new Set<string>();
-  const seenEventKeys = new Set<string>();
+  const eventNames = new Map<string, string>();
+  const seenEventKeys = new Set<object>();
 
   const addEventId = (id: unknown) => {
     const s = String(id ?? "").trim();
@@ -804,9 +806,8 @@ export async function fetchMarkRows(
   const collectEventIdsDeep = (payload: unknown, depth = 0) => {
     if (!payload || depth > 6) return;
     if (typeof payload !== "object") return;
-    const key = payload as any;
-    if (seenEventKeys.has(key)) return;
-    seenEventKeys.add(key);
+    if (seenEventKeys.has(payload)) return;
+    seenEventKeys.add(payload);
 
     if (Array.isArray(payload)) {
       for (const item of payload) collectEventIdsDeep(item, depth + 1);
@@ -822,9 +823,14 @@ export async function fetchMarkRows(
     }
   };
 
+  let eventsResolved = false;
   const consumeEventResponse = (eventRes: any) => {
+    eventsResolved = true;
     const normalizedEvents = normalizeExamEvents(eventRes);
     if (normalizedEvents.length > 0) {
+      for (const event of normalizedEvents) {
+        eventNames.set(event.exameventid, event.exameventdesc);
+      }
       args.onEventsDiscovered?.(normalizedEvents);
     }
 
@@ -862,41 +868,42 @@ export async function fetchMarkRows(
     }
   }
 
+  if (!eventsResolved && primaryEventSettled.status === "rejected") marksError ??= primaryEventSettled.reason;
+
   // 3b: Track events already returned in baseJson so Step 3c avoids duplicate EXAM_MARKS_PATH calls
   const alreadyQueriedEventIds = new Set<string>();
+  const incompleteEventIds = new Set<string>();
   for (const row of jsonRows) {
     const id = String(
       (row as any).exameventid ?? (row as any).examEventId ?? (row as any).eventid ?? ""
     ).trim();
     if (id) {
-      alreadyQueriedEventIds.add(id);
+      if (markScore(row as Record<string, unknown>).obtained === undefined) incompleteEventIds.add(id);
+      else alreadyQueriedEventIds.add(id);
       addEventId(id);
     }
   }
 
   // 3c: For each remaining event ID not yet covered by baseJson, query marks
-  // Cap to at most 8 events to prevent request storms against CampusLynx.
-  const pendingEventIds = [...knownEventIds].filter((id) => !alreadyQueriedEventIds.has(id)).slice(0, 8);
-  if (pendingEventIds.length > 0) {
-    const perEventPromises = pendingEventIds.map(async (exameventid) => {
-      try {
-        const rawRes = await transport.postEncrypted(EXAM_MARKS_PATH, {
-          instituteid: args.instituteid,
-          registrationid: args.registrationid,
-          companyid: args.companyid,
-          exameventid,
-        });
-        return extractMarkRowsFromPayload(rawRes, EXAM_MARKS_PATH);
-      } catch {
-        return [] as PortalMarkRow[];
-      }
-    });
-
-    const perEventResults = await Promise.allSettled(perEventPromises);
-    for (const res of perEventResults) {
-      if (res.status === "fulfilled" && res.value.length > 0) {
-        jsonRows.push(...res.value);
-      }
+  // Limit concurrent requests while allowing newly added events beyond the first batch.
+  let eventMarksError: unknown;
+  const pendingEventIds = [...knownEventIds].filter(id => !alreadyQueriedEventIds.has(id) || incompleteEventIds.has(id));
+  for (let offset = 0; offset < pendingEventIds.length; offset += 3) {
+    const results = await Promise.allSettled(pendingEventIds.slice(offset, offset + 3).map(async exameventid => {
+      const response = await transport.postEncrypted(EXAM_MARKS_PATH, {
+        instituteid: args.instituteid,
+        registrationid: args.registrationid,
+        companyid: args.companyid,
+        exameventid,
+      });
+      return extractMarkRowsFromPayload(response, EXAM_MARKS_PATH).map(row => ({
+        ...row,
+        exameventid: row.exameventid ?? exameventid,
+      }));
+    }));
+    for (const result of results) {
+      if (result.status === "fulfilled") jsonRows.push(...result.value);
+      else eventMarksError = result.reason;
     }
   }
 
@@ -904,11 +911,13 @@ export async function fetchMarkRows(
   // (which may lack parenthesized subject codes) normalize to the same code.
   const norm = (s: unknown) => String(s ?? "").trim().toUpperCase().replace(/\s+/g, " ");
   const descToCode = new Map<string, string>();
+  const ambiguousDescriptions = new Set<string>();
   for (const row of jsonRows) {
     const r = row as Record<string, unknown>;
     const code = norm(r.subjectcode || r.subjectCode || r.code);
     const desc = norm(r.subjectdesc || r.subjectDesc || r.subjectname || r.subjectName || r.subject);
     if (code && desc && code !== desc) {
+      if (descToCode.has(desc) && descToCode.get(desc) !== code) ambiguousDescriptions.add(desc);
       descToCode.set(desc, code);
     }
   }
@@ -918,7 +927,8 @@ export async function fetchMarkRows(
     const r = row as Record<string, unknown>;
     const code = norm(r.subjectcode);
     const desc = norm(r.subjectdesc);
-    const mappedCode = descToCode.get(desc) || descToCode.get(code);
+    const mappedCode = !ambiguousDescriptions.has(desc) && (descToCode.get(desc) || descToCode.get(code));
+    if (ambiguousDescriptions.has(desc) && (!code || code === desc)) return null;
     if (mappedCode && (!code || code === desc)) {
       return { ...row, subjectcode: mappedCode };
     }
@@ -931,22 +941,30 @@ export async function fetchMarkRows(
   const seenKeys = new Set<string>();
   const deduped: PortalMarkRow[] = [];
   for (const row of [...jsonRows, ...enrichedPdfRows]) {
+    if (!row) continue;
     const r = row as Record<string, unknown>;
     const code = norm(r.subjectcode || r.subjectCode || r.code);
     const desc = norm(r.subjectdesc || r.subjectDesc || r.subjectname || r.subjectName || r.subject);
-    const ev = norm(r.eventcode || r.eventCode || r.eventdesc || r.eventDesc || r.event || r.exameventid);
+    if (markScore(r).obtained === undefined) continue;
+    const eventId = text(getMarkField(r, "exameventid", "eventid"));
+    const event = markEvent(r) || eventNames.get(eventId);
+    const ev = norm(event || eventId);
     if (!code && !desc && !ev) continue;
 
     const codeKey = code ? `C:${code}:::${ev}` : "";
-    const descKey = desc ? `D:${desc}:::${ev}` : "";
+    const descKey = desc && !ambiguousDescriptions.has(desc) ? `D:${desc}:::${ev}` : "";
     if ((codeKey && seenKeys.has(codeKey)) || (descKey && seenKeys.has(descKey))) {
       continue;
     }
     if (codeKey) seenKeys.add(codeKey);
     if (descKey) seenKeys.add(descKey);
-    deduped.push(row);
+    deduped.push(event && !markEvent(r) ? { ...row, eventcode: event } : row);
   }
 
+  const failure = eventMarksError ?? marksError;
+  if (!deduped.length && failure) throw failure;
+  // A fallback can supply published marks even if the base or metadata request failed.
+  if (eventMarksError && deduped.length) args.onIncomplete?.();
   return deduped;
 }
 
@@ -963,6 +981,25 @@ function getMarkField(row: Record<string, unknown>, ...keys: string[]): unknown 
   return undefined;
 }
 
+function markEvent(row: Record<string, unknown>): string {
+  return text(getMarkField(
+    row, "eventcode", "eventdesc", "exameventdesc", "exameventcode",
+    "examevent", "event", "eventname", "test", "testname", "assessment"
+  ));
+}
+
+function markScore(row: Record<string, unknown>) {
+  const raw = getMarkField(row, "obtainedmarks", "marks", "obtained");
+  const obtained = optionalNum(raw);
+  if (obtained !== undefined || text(raw)) {
+    return { obtained, max: optionalNum(getMarkField(row, "fullmarks", "maxmarks")) };
+  }
+  return {
+    obtained: optionalNum(getMarkField(row, "obtainedWeightage")),
+    max: optionalNum(getMarkField(row, "weightage")),
+  };
+}
+
 /** Group per-event rows into one entry per subject, preserving portal order. */
 export function mapDetailedMarks(rows: PortalMarkRow[]): DetailedCourseMarks[] {
   const bySubject = new Map<string, DetailedCourseMarks>();
@@ -971,7 +1008,8 @@ export function mapDetailedMarks(rows: PortalMarkRow[]): DetailedCourseMarks[] {
     const rawCode = text(getMarkField(row, "subjectcode", "subjectCode", "code"));
     const rawSubject = text(getMarkField(row, "subjectdesc", "subjectDesc", "subjectname", "subjectName", "subject"));
     const displayKey = rawCode || rawSubject;
-    if (!displayKey) continue;
+    const { obtained, max } = markScore(row);
+    if (!displayKey || obtained === undefined) continue;
     const key = displayKey.toUpperCase();
 
     let entry = bySubject.get(key);
@@ -986,50 +1024,18 @@ export function mapDetailedMarks(rows: PortalMarkRow[]): DetailedCourseMarks[] {
       entry = newEntry;
     }
 
-    const eventName = text(
-      getMarkField(
-        row,
-        "eventcode",
-        "eventCode",
-        "eventdesc",
-        "eventDesc",
-        "exameventdesc",
-        "exameventcode",
-        "examevent",
-        "event",
-        "eventName",
-        "eventname",
-        "examEvent",
-        "test",
-        "testname",
-        "assessment"
-      )
-    ) || "Marks";
-
-    const rawObtained = optionalNum(
-      getMarkField(row, "obtainedmarks", "obtainedMarks", "marks", "obtained")
-    );
-    const rawMax = optionalNum(
-      getMarkField(row, "fullmarks", "fullMarks", "maxmarks", "maxMarks")
-    );
-    const wtObtained = optionalNum(getMarkField(row, "obtainedWeightage"));
-    const wtMax = optionalNum(getMarkField(row, "weightage"));
-
-    const obtained = rawObtained ?? wtObtained;
-    if (obtained === undefined) continue;
-    const max = rawMax ?? wtMax ?? 0;
-
+    const eventName = markEvent(row) || "Marks";
     entry.components.push({
       name: eventName,
       obtained,
-      max,
+      max: max ?? 0,
     });
-    entry.total = Math.round((entry.total + obtained) * 10) / 10;
+    entry.total += obtained;
   }
   return [...bySubject.values()];
 }
 
-/** First ten mark rows, mirroring the WebKiosk parser's `recentMarks[0..10]`. */
+/** Map published scores for clients using the compact marks view. */
 export function mapRecentMarks(rows: PortalMarkRow[]): Array<{
   subject: string;
   marks: number;
@@ -1051,37 +1057,9 @@ export function mapRecentMarks(rows: PortalMarkRow[]): Array<{
       text(getMarkField(row, "subjectdesc", "subjectDesc", "subjectname", "subjectName", "subject")) ||
       text(getMarkField(row, "subjectcode", "subjectCode", "code"));
     const code = text(getMarkField(row, "subjectcode", "subjectCode", "code"));
-    const event = text(
-      getMarkField(
-        row,
-        "eventcode",
-        "eventCode",
-        "eventdesc",
-        "eventDesc",
-        "exameventdesc",
-        "exameventcode",
-        "examevent",
-        "event",
-        "eventName",
-        "eventname",
-        "examEvent",
-        "test",
-        "testname",
-        "assessment"
-      )
-    );
-    const rawObtained = optionalNum(
-      getMarkField(row, "obtainedmarks", "obtainedMarks", "marks", "obtained")
-    );
-    const rawMax = optionalNum(
-      getMarkField(row, "fullmarks", "fullMarks", "maxmarks", "maxMarks")
-    );
-    const wtObtained = optionalNum(getMarkField(row, "obtainedWeightage"));
-    const wtMax = optionalNum(getMarkField(row, "weightage"));
-
-    const marks = rawObtained ?? wtObtained;
+    const event = markEvent(row);
+    const { obtained: marks, max } = markScore(row);
     if (marks === undefined) continue;
-    const max = rawMax ?? wtMax ?? 0;
 
     mapped.push({
       subject,
@@ -1157,16 +1135,25 @@ export interface CampusLynxDashboardArgs {
   instituteid: string;
   companyid: string;
   username: string;
+  enrollment?: string;
 }
 
 function orderCandidates(
   registrations: PortalRegistration[],
   enrollment?: string
 ): PortalRegistration[] {
-  const candidates = registrations.slice(0, 2).filter((r) => r.registrationid);
+  const now = Date.now();
+  const current = registrations.find(reg => registrationTime(reg.registrationdatefrom) > 0 &&
+    registrationTime(reg.registrationdatefrom) <= now && now <= registrationTime(reg.registrationdateto));
+  if (current) return [current];
+  const candidates = registrations.filter(reg => reg.registrationid && registrationTime(reg.registrationdatefrom) <= now);
   const key = enrollment?.trim().toUpperCase();
-  const preferredId = key ? preferredRegistrationByEnrollment.get(key) : undefined;
-  if (!preferredId) return candidates;
+  const saved = key ? preferredRegistrationByEnrollment.get(key) : undefined;
+  if (!saved || saved.newest !== candidates[0]?.registrationid || now - saved.checkedAt >= 300_000) {
+    if (key) preferredRegistrationByEnrollment.delete(key);
+    return candidates;
+  }
+  const preferredId = saved.id;
   const idx = candidates.findIndex((r) => r.registrationid === preferredId);
   if (idx <= 0) return candidates;
   return [candidates[idx], ...candidates.slice(0, idx), ...candidates.slice(idx + 1)];
@@ -1183,41 +1170,31 @@ async function fetchMarkRowsWithFallback(
     ) => void;
   },
   registrations: PortalRegistration[]
-): Promise<PortalMarkRow[]> {
-  const candidates = orderCandidates(registrations, args.enrollment);
-  const key = args.enrollment?.trim().toUpperCase();
+): Promise<{ rows: PortalMarkRow[]; semester?: string; partial?: boolean }> {
+  // Check the newest semester again on every refresh, even after an older one had marks.
+  const candidates = orderCandidates(registrations);
   for (const reg of candidates) {
-    try {
-      const rows = await fetchMarkRows(transport, {
-        instituteid: args.instituteid,
-        registrationid: reg.registrationid!,
-        companyid: args.companyid,
-        registrationcode: reg.registrationcode,
-        enrollment: args.enrollment,
-        onEventsDiscovered: (availableEvents) => {
-          if (reg.registrationid && availableEvents.length > 0) {
-            args.onEventsDiscovered?.({
-              registrationid: reg.registrationid,
-              semester: reg.registrationdesc || reg.registrationcode || reg.registrationid,
-              availableEvents,
-            });
-          }
-        },
-      });
-      if (rows.length > 0) {
-        if (key && reg.registrationid) {
-          preferredRegistrationByEnrollment.set(key, reg.registrationid);
+    let partial = false;
+    const rows = await fetchMarkRows(transport, {
+      onIncomplete: () => { partial = true; },
+      instituteid: args.instituteid,
+      registrationid: reg.registrationid!,
+      companyid: args.companyid,
+      registrationcode: reg.registrationcode,
+      enrollment: args.enrollment,
+      onEventsDiscovered: (availableEvents) => {
+        if (reg.registrationid && availableEvents.length > 0) {
+          args.onEventsDiscovered?.({
+            registrationid: reg.registrationid,
+            semester: reg.registrationdesc || reg.registrationcode || reg.registrationid,
+            availableEvents,
+          });
         }
-        return rows;
-      }
-    } catch (err) {
-      if (isAuthError(err)) {
-        throw err;
-      }
-      // Try next registration
-    }
+      },
+    });
+    if (rows.length > 0) return { rows, partial, semester: reg.registrationdesc || reg.registrationcode || reg.registrationid };
   }
-  return [];
+  return { rows: [], semester: candidates[0]?.registrationdesc || candidates[0]?.registrationcode };
 }
 
 export async function fetchAttendanceWithFallback(
@@ -1231,61 +1208,27 @@ export async function fetchAttendanceWithFallback(
   const key = enrollment?.trim().toUpperCase();
   const hasPreferred = Boolean(key && preferredRegistrationByEnrollment.get(key));
 
-  // When a preferred registration is already cached, probe sequentially so it finishes in 1 RTT.
-  // On a cold session with multiple candidates (e.g. inactive future semester sorted first),
-  // probe candidates concurrently so empty registrations never add sequential blocking delay.
-  if (!hasPreferred && candidates.length > 1) {
-    const settled = await Promise.allSettled(
-      candidates.map((reg) =>
-        fetchAttendanceSummary(transport, {
-          instituteid,
-          stynumber,
-          registrationid: reg.registrationid!,
-          registrationcode: reg.registrationcode ?? "",
-        })
-      )
-    );
-    let lastError: unknown;
-    for (let i = 0; i < settled.length; i++) {
-      const result = settled[i];
-      if (result.status === "fulfilled" && result.value.length > 0) {
-        const reg = candidates[i];
-        if (key && reg.registrationid) {
-          preferredRegistrationByEnrollment.set(key, reg.registrationid);
+  const batchSize = hasPreferred ? 1 : 2;
+  for (let offset = 0; offset < candidates.length; offset += batchSize) {
+    const batch = candidates.slice(offset, offset + batchSize);
+    const settled = await Promise.allSettled(batch.map(reg => fetchAttendanceSummary(transport, {
+      instituteid, stynumber, registrationid: reg.registrationid!, registrationcode: reg.registrationcode ?? "",
+    })));
+    for (const result of settled) {
+      if (result.status === "rejected" && isAuthError(result.reason)) throw result.reason;
+    }
+    for (const [index, result] of settled.entries()) {
+      if (result.status === "rejected") throw result.reason;
+      if (result.value.length) {
+        if (key && !hasPreferred) {
+          preferredRegistrationByEnrollment.set(key, {
+            id: batch[index].registrationid!, newest: candidates[0].registrationid!, checkedAt: Date.now(),
+          });
         }
         return result.value;
       }
-      if (result.status === "rejected") {
-        if (isAuthError(result.reason)) {
-          throw result.reason;
-        }
-        lastError = result.reason;
-      }
-    }
-    if (lastError) throw lastError;
-    return [];
-  }
-
-  let lastError: unknown;
-  for (const reg of candidates) {
-    try {
-      const rows = await fetchAttendanceSummary(transport, {
-        instituteid,
-        stynumber,
-        registrationid: reg.registrationid!,
-        registrationcode: reg.registrationcode ?? "",
-      });
-      if (rows.length > 0) {
-        if (key && reg.registrationid) {
-          preferredRegistrationByEnrollment.set(key, reg.registrationid);
-        }
-        return rows;
-      }
-    } catch (err) {
-      lastError = err;
     }
   }
-  if (lastError) throw lastError;
   return [];
 }
 
@@ -1315,15 +1258,15 @@ export async function fetchAttendanceOverview(
     throw profileSettled.reason;
   }
   const profile = profileSettled.value;
+  if (args.enrollment && profile.enrollment.toUpperCase() !== args.enrollment.trim().toUpperCase()) {
+    throw new PortalError("The portal returned a different student profile. Please sign in again.", 401);
+  }
 
   if (regSettled.status === "rejected") {
     throw regSettled.reason;
   }
   const registrations = regSettled.value;
-  const registration = registrations[0];
-  if (!registration?.registrationid) {
-    throw new PortalError("The portal returned no usable registration.", 502);
-  }
+  const registration = orderCandidates(registrations)[0];
 
   const notices = noticesSettled.status === "fulfilled" ? noticesSettled.value : [];
   const attendance = await fetchAttendanceWithFallback(
@@ -1334,25 +1277,30 @@ export async function fetchAttendanceOverview(
     profile.enrollment
   );
 
+  const attendanceId = attendance.length ? parseDetailLink(attendance[0].detailLink)?.registrationid : registration?.registrationid;
+  const attendanceRegistration = registrations.find(reg => reg.registrationid === attendanceId);
   return {
     profile,
     registrations,
     dashboard: {
+      registrationId: registration?.registrationid,
+      attendanceSemester: attendanceRegistration?.registrationdesc || attendanceRegistration?.registrationcode || attendanceId,
       student: {
         name: profile.name,
         enrollment: profile.enrollment,
         branch: profile.branch,
         semester:
           profile.stynumber ||
-          registration.registrationdesc ||
-          registration.registrationcode ||
+          registration?.registrationdesc ||
+          registration?.registrationcode ||
           undefined,
       },
       attendance,
       performance: {
-        currentSgpa: 0,
-        cgpa: 0,
+        currentSgpa: null,
+        cgpa: null,
         semesters: [],
+        marksStatus: "loading",
         recentMarks: [],
       },
       notices,
@@ -1371,6 +1319,7 @@ export async function fetchPerformanceExtras(
   profile: CampusLynxProfile,
   registrations: PortalRegistration[]
 ): Promise<{
+  semestersAvailable: boolean;
   performance: PerformanceData;
   detailedMarks: DetailedCourseMarks[];
   examEvents: Array<{
@@ -1410,7 +1359,7 @@ export async function fetchPerformanceExtras(
     semesterPromise,
   ]);
 
-  const markRows = marksSettled.status === "fulfilled" ? marksSettled.value : [];
+  const markRows = marksSettled.status === "fulfilled" ? marksSettled.value.rows : [];
   const semesterInfo =
     semestersSettled.status === "fulfilled" ? semestersSettled.value : null;
 
@@ -1420,9 +1369,12 @@ export async function fetchPerformanceExtras(
     semesters[semesters.length - 1];
 
   return {
+    semestersAvailable: semesterInfo !== null,
     performance: {
-      currentSgpa: current?.sgpa ?? 0,
-      cgpa: current?.cgpa ?? 0,
+      marksSemester: marksSettled.status === "fulfilled" ? marksSettled.value.semester : undefined,
+      marksStatus: marksSettled.status === "rejected" ? "unavailable" : marksSettled.value.partial ? "partial" : undefined,
+      currentSgpa: current?.sgpa ?? null,
+      cgpa: current?.cgpa ?? null,
       semesters,
       recentMarks: mapRecentMarks(markRows),
     },

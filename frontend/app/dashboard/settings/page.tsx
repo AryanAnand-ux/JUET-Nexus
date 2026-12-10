@@ -52,7 +52,7 @@ export default function SettingsPage() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[var(--surface-page)] font-nunito">
         <div className="flex flex-col items-center gap-3 text-center">
-          <Typing size="lg" duration={0.85} className="text-accent-primary" />
+          <Typing size="lg" duration={0.85} className="text-[var(--ink-strong)]" />
           <p className="text-sm font-semibold text-[var(--ink-muted)]">Checking session...</p>
         </div>
       </div>

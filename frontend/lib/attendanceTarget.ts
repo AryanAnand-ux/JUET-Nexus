@@ -3,6 +3,13 @@
 export const DEFAULT_ATTENDANCE_TARGET = 75;
 export const ATTENDANCE_TARGET_STORAGE_KEY = "juet.attendance.target.v1";
 
+export function isBelowAttendanceTarget(percentage: number | null | undefined, target: number, classesHeld: number | undefined): boolean {
+  // The ERP summary has no class count. A positive percentage implies a class,
+  // but a reported zero needs the subject log to distinguish absence from no classes.
+  return typeof percentage === "number" && percentage < target &&
+    (classesHeld === undefined ? percentage > 0 : classesHeld > 0);
+}
+
 const MIN_TARGET = 1;
 const MAX_TARGET = 100;
 
