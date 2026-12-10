@@ -228,7 +228,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     ];
 
   return (
-    <div className="flex h-screen bg-[var(--surface-page)] font-nunito overflow-hidden transition-colors duration-200">
+    <div className="flex h-screen supports-[height:100dvh]:h-[100dvh] bg-[var(--surface-page)] font-nunito overflow-hidden transition-colors duration-200">
 
       {/* Sidebar Panel */}
       <aside

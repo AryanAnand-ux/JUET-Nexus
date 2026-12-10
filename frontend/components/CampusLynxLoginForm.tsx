@@ -22,7 +22,7 @@ interface CampusLynxLoginFormProps {
 }
 
 const inputBase = [
-  "w-full bg-transparent border-0 p-0 text-sm text-[#172033] placeholder:text-[#5e6878] focus:ring-0 focus:outline-none focus:shadow-none disabled:opacity-60",
+  "min-w-0 flex-1 bg-transparent border-0 p-0 text-base md:text-sm text-[#172033] placeholder:text-[#5e6878] focus:ring-0 focus:outline-none focus:shadow-none disabled:opacity-60",
 ].join(" ");
 
 const fieldShell = [
@@ -264,7 +264,7 @@ export function CampusLynxLoginForm({
               <img
                 src={captchaImage}
                 alt="Captcha"
-                className="h-16 max-w-[240px] w-auto object-contain rounded filter contrast-125 select-none"
+                className="h-16 min-w-0 max-w-[240px] w-auto object-contain object-left rounded filter contrast-125 select-none"
               />
             ) : isFetchingCaptcha ? (
               <div className="flex items-center justify-center gap-2 w-full text-xs text-[#5e6878] font-medium animate-pulse h-16">
@@ -291,7 +291,7 @@ export function CampusLynxLoginForm({
               disabled={isLoading || isFetchingCaptcha}
               title="Refresh Captcha"
               aria-label="Refresh Captcha"
-              className="p-2.5 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#5e6878] hover:text-[#6246c7] hover:bg-white rounded-lg border border-transparent hover:border-[#e4e6e3] transition-all cursor-pointer touch-manipulation active:scale-95 disabled:opacity-50"
+              className="shrink-0 p-2.5 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#5e6878] hover:text-[#6246c7] hover:bg-white rounded-lg border border-transparent hover:border-[#e4e6e3] transition-all cursor-pointer touch-manipulation active:scale-95 disabled:opacity-50"
             >
               <RotateCw className={`w-5 h-5 ${isFetchingCaptcha ? "animate-spin" : ""}`} />
             </button>

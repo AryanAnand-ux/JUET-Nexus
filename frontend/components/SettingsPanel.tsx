@@ -165,7 +165,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   step={1}
                   value={draftTarget}
                   onChange={(event) => setDraftTarget(event.target.value)}
-                  className="w-20 rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-subtle)] px-3 py-2 pr-7 text-sm font-bold text-[var(--ink-strong)] tabular-nums focus:outline-none"
+                  className="w-20 min-h-11 md:min-h-0 rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-subtle)] px-3 py-2 pr-7 text-base md:text-sm font-bold text-[var(--ink-strong)] tabular-nums focus:outline-none"
                 />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[var(--ink-muted)] pointer-events-none">
                   %
@@ -174,7 +174,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               <button
                 type="button"
                 onClick={handleSaveTarget}
-                className="rounded-xl bg-accent-primary px-4 py-2 text-xs font-bold text-white shadow-card transition hover:bg-accent-hover active:scale-95 cursor-pointer"
+                className="min-h-11 md:min-h-0 rounded-xl bg-accent-primary px-4 py-2 text-xs font-bold text-white shadow-card transition hover:bg-accent-hover active:scale-95 cursor-pointer"
               >
                 Save
               </button>

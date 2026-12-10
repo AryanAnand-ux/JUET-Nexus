@@ -218,7 +218,7 @@ const ScoreCard: React.FC<ScoreCardProps> = ({ title, meta, obtained, max, child
       <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
         <div className="min-w-0">
           <h2
-            className="truncate text-sm font-extrabold uppercase tracking-[0.08em] text-[var(--ink-strong)]"
+            className="break-words sm:truncate text-sm font-extrabold uppercase tracking-[0.08em] text-[var(--ink-strong)]"
             title={title}
           >
             {title}

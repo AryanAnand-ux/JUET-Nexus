@@ -65,7 +65,7 @@ export const ExamScheduleSection: React.FC<ExamScheduleSectionProps> = ({
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end justify-between gap-3">
         <div>
           {backLink}
           <HeadingTag className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
@@ -74,7 +74,7 @@ export const ExamScheduleSection: React.FC<ExamScheduleSectionProps> = ({
         </div>
 
         {availableSemesters.length > 1 ? (
-          <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+          <div className="flex min-w-0 max-w-full items-center gap-2 self-start sm:self-auto">
             <label
               htmlFor="exam-semester-select"
               className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]"
@@ -87,7 +87,7 @@ export const ExamScheduleSection: React.FC<ExamScheduleSectionProps> = ({
               value={activeSemesterId}
               disabled={isLoading}
               onChange={(e) => onSelectSemester(e.target.value)}
-              className="rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-strong)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)] disabled:opacity-60 cursor-pointer"
+              className="min-w-0 min-h-11 md:min-h-0 rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-strong)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)] disabled:opacity-60 cursor-pointer"
             >
               {availableSemesters.map((sem) => (
                 <option key={sem.registrationid} value={sem.registrationid}>
@@ -97,7 +97,7 @@ export const ExamScheduleSection: React.FC<ExamScheduleSectionProps> = ({
             </select>
           </div>
         ) : availableSemesters.length === 1 ? (
-          <span className="inline-flex items-center rounded-full border border-[var(--line-subtle)] bg-[var(--surface-card)] px-3 py-1 text-[11px] font-semibold text-[var(--ink-muted)] self-start sm:self-auto">
+          <span className="inline-flex max-w-full break-words rounded-full border border-[var(--line-subtle)] bg-[var(--surface-card)] px-3 py-1 text-[11px] font-semibold text-[var(--ink-muted)] self-start sm:self-auto">
             {availableSemesters[0].registrationdesc ||
               availableSemesters[0].registrationid}
           </span>

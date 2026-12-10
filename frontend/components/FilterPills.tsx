@@ -44,7 +44,7 @@ export function FilterPills<T extends string = string>({
             title={option.title}
             disabled={isLoading}
             aria-pressed={isActive}
-            className={`shrink-0 rounded-full border px-3.5 py-1.5 text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+            className={`min-h-11 md:min-h-0 shrink-0 rounded-full border px-3.5 py-1.5 text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
               isActive
                 ? "border-[var(--ink-strong)] bg-[var(--ink-strong)] text-[var(--surface-page)]"
                 : "border-[var(--line-subtle)] bg-[var(--surface-card)] text-[var(--ink-muted)] hover:text-[var(--ink-strong)]"
