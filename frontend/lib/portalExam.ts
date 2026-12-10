@@ -417,6 +417,7 @@ function mapScheduleItems(rawItems: unknown, codeToNameMap?: Record<string, stri
       subject: selectedSubject,
       datetime: normalizeDateString(rawDate),
       datetimeupto: rawTime,
+      endTime: toTime || getFieldCI(row, "datetimeupto"),
       roomcode,
       seatno,
     });

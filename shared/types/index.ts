@@ -116,6 +116,7 @@ export interface ExamScheduleItem {
   subject: string;
   datetime: string;       // e.g. "2026-11-10T09:30:00"
   datetimeupto: string;
+  endTime?: string;
   roomcode: string;
   seatno: string;
 }

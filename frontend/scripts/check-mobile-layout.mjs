@@ -22,7 +22,12 @@ function fixture(path) {
   if (path.endsWith("/getstudentexamevents")) {
     return { eventcode: { examevent: [{ exameventid: "t1", exameventdesc: "Test 1" }, { exameventid: "t2", exameventdesc: "Test 2" }] } };
   }
-  if (path.endsWith("/getstudent-examschedule")) return { subjectinfo: [] };
+  if (path.endsWith("/getstudent-examschedule")) {
+    return { subjectinfo: [
+      { subjectname: "Morning Paper", examdate: "10/12/2026", fromtime: "09:00", totime: "12:00" },
+      { subjectname: "Afternoon Paper", examdate: "10/12/2026", examtime: "14:00 to 15:00" },
+    ] };
+  }
   return {};
 }
 
@@ -61,6 +66,8 @@ async function checkViewport(browser, width) {
       }));
       localStorage.setItem("enrollment", student);
     });
+    await page.clock.install({ time: new Date("2026-12-10T11:59:00+05:30") });
+    await page.clock.pauseAt(new Date("2026-12-10T11:59:59+05:30"));
     await page.goto(origin + "/dashboard/exam");
     await page.getByRole("combobox", { name: "Semester" }).selectOption("A");
     const event = page.getByRole("button", { name: "Test 1", exact: true });
@@ -70,6 +77,27 @@ async function checkViewport(browser, width) {
     const fits = await page.locator("main").evaluate(element => element.scrollWidth <= element.clientWidth + 1);
     assert.ok(fits, `Timetable overflows at ${width}px`);
     if (width < 768) assert.ok((await event.boundingBox()).height >= 44, `Small touch target at ${width}px`);
+    const morning = page.getByRole("heading", { name: "Morning Paper" });
+    const afternoon = page.getByRole("heading", { name: "Afternoon Paper" });
+    const summary = page.locator("summary").filter({ hasText: "Completed exams" });
+    await morning.waitFor();
+    assert.equal(await summary.count(), 0);
+    await page.getByText("In progress", { exact: true }).waitFor();
+    await page.clock.fastForward(1000);
+    await summary.filter({ hasText: "(1)" }).waitFor();
+    await morning.waitFor({ state: "hidden" });
+    assert.ok(await afternoon.isVisible());
+    await page.getByText("Next exam", { exact: true }).waitFor();
+    await summary.click();
+    await morning.waitFor();
+    await summary.press("Enter");
+    await morning.waitFor({ state: "hidden" });
+    await page.clock.fastForward(3 * 60 * 60 * 1000);
+    await summary.filter({ hasText: "(2)" }).waitFor();
+    await afternoon.waitFor({ state: "hidden" });
+    await summary.click();
+    await morning.waitFor();
+    await afternoon.waitFor();
     console.log(`Passed at ${width}px`);
   } finally {
     await context.close();
