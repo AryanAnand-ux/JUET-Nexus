@@ -1,8 +1,8 @@
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { postPortal, portalTransportFor, cancelRefresh } from "../lib/portalClient.ts";
-import { toPortalError, SessionExpiredError } from "../lib/errors.ts";
-import { watchDashboardEnrollment, saveCredentials, loadCredentials, clearCredentials } from "../lib/session.ts";
+import { postPortal, portalTransportFor, cancelRefresh, recoverPortalSession } from "../lib/portalClient.ts";
+import { toPortalError, SessionExpiredError, PortalError, NetworkError, isAuthError, toUiError } from "../lib/errors.ts";
+import { watchDashboardEnrollment, saveCredentials, loadCredentials, clearCredentials, loadSession, clearSession } from "../lib/session.ts";
 
 test("toPortalError: extracts status.errors and maps auth strings to SessionExpiredError", () => {
   const errArr = toPortalError(
@@ -25,7 +25,7 @@ test("toPortalError: extracts status.errors and maps auth strings to SessionExpi
   assert.equal(errNonAuth instanceof SessionExpiredError, false);
 });
 
-test("session: saveCredentials skips unrecoverable write when IDB fails and clearCredentials removes IDB key", async () => {
+function installCredentialStorage(t: TestContext) {
   const ls = new Map<string, string>();
   const keyStore = new Map<string, CryptoKey>();
   let failIdb = false;
@@ -92,28 +92,43 @@ test("session: saveCredentials skips unrecoverable write when IDB fails and clea
     },
   };
 
-  (globalThis as unknown as Record<string, unknown>).indexedDB = idbMock;
-  (globalThis as unknown as Record<string, unknown>).window = {
-    localStorage: {
-      getItem: (k: string) => ls.get(k) ?? null,
-      setItem: (k: string, v: string) => {
-        ls.set(k, v);
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const previousIdb = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
+  Object.defineProperty(globalThis, "indexedDB", {
+    configurable: true, writable: true, value: idbMock,
+  });
+  Object.defineProperty(globalThis, "window", {
+    configurable: true, writable: true,
+    value: {
+      localStorage: {
+        getItem: (k: string) => ls.get(k) ?? null,
+        setItem: (k: string, v: string) => { ls.set(k, v); },
+        removeItem: (k: string) => { ls.delete(k); },
       },
-      removeItem: (k: string) => {
-        ls.delete(k);
-      },
+      crypto: globalThis.crypto,
+      indexedDB: idbMock,
     },
-    crypto: globalThis.crypto,
-    indexedDB: idbMock,
-  };
+  });
+  cancelRefresh();
+  t.after(() => {
+    cancelRefresh();
+    if (previousWindow) Object.defineProperty(globalThis, "window", previousWindow);
+    else Reflect.deleteProperty(globalThis, "window");
+    if (previousIdb) Object.defineProperty(globalThis, "indexedDB", previousIdb);
+    else Reflect.deleteProperty(globalThis, "indexedDB");
+  });
+  return { ls, keyStore, setFailIdb: (value: boolean) => { failIdb = value; } };
+}
 
+test("session: saveCredentials skips unrecoverable write when IDB fails and clearCredentials removes IDB key", async (t) => {
+  const { ls, keyStore, setFailIdb } = installCredentialStorage(t);
   // 1. When IndexedDB fails, ciphertext must NOT be stored without a persistent key
-  failIdb = true;
+  setFailIdb(true);
   await saveCredentials("231B001", "secret123");
   assert.equal(ls.has("juet.credentials.v1"), false);
 
   // 2. When IndexedDB works, credentials encrypt, decrypt, and clear removes both localStorage and IDB key
-  failIdb = false;
+  setFailIdb(false);
   await saveCredentials("231B001", "secret123");
   assert.equal(ls.has("juet.credentials.v1"), true);
   assert.equal(keyStore.has("password"), true);
@@ -183,4 +198,87 @@ test("dashboard observes account changes and ignores token rotations", t => {
   stop();
   events.dispatchEvent(new Event("pageshow"));
   assert.equal(changed.mock.callCount(), 1);
+});
+
+test("session: saved credentials cannot be loaded for another enrollment or relabeled", async (t) => {
+  const { ls } = installCredentialStorage(t);
+  await saveCredentials("TEST001", "fixture-password");
+  const raw = ls.get("juet.credentials.v1");
+  assert.ok(raw);
+  assert.deepEqual(await loadCredentials("test001"), {
+    enrollment: "TEST001", password: "fixture-password",
+  });
+  assert.equal(await loadCredentials("TEST002"), null);
+
+  // Even rewriting the enrollment in the stored record cannot decrypt it for a different account.
+  ls.set("juet.credentials.v1", JSON.stringify({ ...JSON.parse(raw), enrollment: "TEST002" }));
+  assert.equal(await loadCredentials("TEST002"), null);
+});
+
+test("session: ignores malformed records and clears legacy session keys", (t) => {
+  const { ls } = installCredentialStorage(t);
+  for (const raw of ["{", "null", '{"enrollment":"TEST001"}', '{"enrollment":"TEST001","token":""}']) {
+    ls.set("juet.session", raw);
+    assert.equal(loadSession(), null);
+  }
+  ls.set("juet.session", JSON.stringify({ enrollment: "TEST001", token: "fixture-token" }));
+  for (const key of ["enrollment", "role", "sessionToken"]) ls.set(key, "fixture");
+  assert.equal(loadSession()?.token, "fixture-token");
+  clearSession();
+  assert.equal(loadSession(), null);
+  assert.equal(ls.size, 0);
+});
+
+for (const [refreshStatus, expectedPaths] of [
+  [401, ["/api/proxy/token/refreshTokenRequest", "/api/proxy/token/getcaptcha"]],
+  [503, ["/api/proxy/token/refreshTokenRequest"]],
+] as const) {
+  test(`portalClient: refresh HTTP ${refreshStatus} handles silent recovery without retrying an unavailable service`, async (t) => {
+    const { ls } = installCredentialStorage(t);
+    ls.set("juet.session", JSON.stringify({ enrollment: "TEST001", token: "fixture-token", tokenExpiry: 0 }));
+    await saveCredentials("TEST001", "fixture-password");
+    assert.ok(await loadCredentials("TEST001"));
+    const paths: string[] = [];
+    t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+      const path = String(input);
+      paths.push(path);
+      // Reject the refresh or rate-limit captcha retrieval; no real authentication requests.
+      if (path === expectedPaths[0]) return new Response(null, { status: refreshStatus });
+      return new Response(null, { status: 429 });
+    });
+
+    assert.equal(await recoverPortalSession(true), false);
+    assert.deepEqual(paths, expectedPaths);
+    assert.equal(loadSession()?.token, "fixture-token");
+    assert.deepEqual(await loadCredentials("TEST001"), {
+      enrollment: "TEST001", password: "fixture-password",
+    });
+  });
+}
+
+test("portalClient: rejected refresh cannot silently log in with another student's credentials", async (t) => {
+  const { ls } = installCredentialStorage(t);
+  ls.set("juet.session", JSON.stringify({ enrollment: "TEST002", token: "fixture-token", tokenExpiry: 0 }));
+  await saveCredentials("TEST001", "fixture-password");
+  assert.ok(await loadCredentials("TEST001"));
+  const paths: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    paths.push(String(input));
+    return new Response(null, { status: 401 });
+  });
+  assert.equal(await recoverPortalSession(true), false);
+  assert.deepEqual(paths, ["/api/proxy/token/refreshTokenRequest"]);
+  assert.equal(loadSession()?.enrollment, "TEST002");
+});
+
+test("errors: classify auth failures separately from network errors and unknown values", () => {
+  const unauthorized = toPortalError(null, 401);
+  const forbidden = new PortalError("Forbidden", { httpStatus: 403 });
+  const offline = new NetworkError("Offline");
+  assert.equal(isAuthError(unauthorized), true);
+  assert.equal(isAuthError(new PortalError("Unauthorized", 401)), true);
+  assert.equal(isAuthError(forbidden), false);
+  assert.equal(isAuthError(offline), false);
+  assert.deepEqual(toUiError(offline, "Fallback"), { message: "Offline", code: "NETWORK_ERROR" });
+  assert.deepEqual(toUiError("unknown", "Fallback"), { message: "Fallback", code: undefined });
 });
