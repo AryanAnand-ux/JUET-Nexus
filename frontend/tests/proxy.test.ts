@@ -5,6 +5,17 @@ import type { NextRequest } from "next/server";
 import { GET, POST } from "../app/api/proxy/[...path]/route.ts";
 
 test("proxy rejects malformed path segments before forwarding", async (t) => {
+  const priorUrl = process.env.PROXY_RATE_LIMIT_REST_API_URL;
+  const priorToken = process.env.PROXY_RATE_LIMIT_REST_API_TOKEN;
+  process.env.PROXY_RATE_LIMIT_REST_API_URL = "https://counter.invalid";
+  process.env.PROXY_RATE_LIMIT_REST_API_TOKEN = "test";
+  t.after(() => {
+    if (priorUrl === undefined) delete process.env.PROXY_RATE_LIMIT_REST_API_URL;
+    else process.env.PROXY_RATE_LIMIT_REST_API_URL = priorUrl;
+    if (priorToken === undefined) delete process.env.PROXY_RATE_LIMIT_REST_API_TOKEN;
+    else process.env.PROXY_RATE_LIMIT_REST_API_TOKEN = priorToken;
+  });
+
   const counter = t.mock.method(globalThis, "fetch", async () =>
     Response.json({ result: 1 })
   );
