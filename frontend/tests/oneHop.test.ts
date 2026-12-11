@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { jwtExpiry, isTokenExpired } from "../lib/portalCrypto.ts";
+import crypto from "node:crypto";
+import {
+  generateValue,
+  encrypt,
+  makeLocalName,
+  jwtExpiry,
+  isTokenExpired,
+  IV,
+} from "../lib/portalCrypto.ts";
 import {
   getCached,
   setCached,
@@ -10,6 +18,39 @@ import {
 } from "../lib/featureCache.ts";
 import { fetchGradeCard } from "../lib/portalGrades.ts";
 import type { JuetSession } from "../lib/session.ts";
+
+test("portalCrypto: generateValue & encrypt match Node AES-128-CBC byte-for-byte", async () => {
+  const fixedDate = new Date("2026-11-26T18:30:00.000Z"); // 2026-11-27 00:00 IST (Fri=5)
+  const key = generateValue(fixedDate);
+  assert.equal(key.length, 16);
+
+  const payload = JSON.stringify({ username: "221B001", usertype: "S" });
+  const subtleCipher = await encrypt(payload, { now: fixedDate });
+
+  const cipher = crypto.createCipheriv(
+    "aes-128-cbc",
+    Buffer.from(key, "utf8"),
+    Buffer.from(IV, "utf8")
+  );
+  const nodeCipher = Buffer.concat([
+    cipher.update(payload, "utf8"),
+    cipher.final(),
+  ]).toString("base64");
+
+  assert.equal(subtleCipher, nodeCipher);
+});
+
+test("portalCrypto: makeLocalName produces 16-char plain & valid base64 ciphertext", async () => {
+  const { plain, encrypted } = await makeLocalName({
+    now: new Date("2026-11-26T18:30:00.000Z"),
+  });
+  assert.equal(plain.length, 16);
+  assert.ok(encrypted.length > 0);
+  const expected = await encrypt(plain, {
+    now: new Date("2026-11-26T18:30:00.000Z"),
+  });
+  assert.equal(encrypted, expected);
+});
 
 test("portalCrypto: jwtExpiry & isTokenExpired", () => {
   const futureExp = Math.floor(Date.now() / 1000) + 600;
