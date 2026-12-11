@@ -78,6 +78,17 @@ test("proxy preserves streamed PDF bytes and empty 204 responses", async (t) => 
 });
 
 test("proxy rejects malformed path segments before forwarding", async (t) => {
+  const priorUrl = process.env.PROXY_RATE_LIMIT_REST_API_URL;
+  const priorToken = process.env.PROXY_RATE_LIMIT_REST_API_TOKEN;
+  process.env.PROXY_RATE_LIMIT_REST_API_URL = "https://counter.invalid";
+  process.env.PROXY_RATE_LIMIT_REST_API_TOKEN = "test";
+  t.after(() => {
+    if (priorUrl === undefined) delete process.env.PROXY_RATE_LIMIT_REST_API_URL;
+    else process.env.PROXY_RATE_LIMIT_REST_API_URL = priorUrl;
+    if (priorToken === undefined) delete process.env.PROXY_RATE_LIMIT_REST_API_TOKEN;
+    else process.env.PROXY_RATE_LIMIT_REST_API_TOKEN = priorToken;
+  });
+
   const counter = t.mock.method(globalThis, "fetch", async () =>
     Response.json({ result: 1 })
   );
