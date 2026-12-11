@@ -8,7 +8,7 @@ const identity = { clientid: "client", instituteid: "institute" } as any;
 test("exam schedule: parses room/seat/time and sorts papers by date", async () => {
   const requests: string[] = [];
   const transport = {
-    async postEncrypted(path: string) {
+    async postPortal(path: string) {
       requests.push(path);
       if (path.includes("getsemestercode")) {
         return {
@@ -71,7 +71,7 @@ test("exam schedule: parses room/seat/time and sorts papers by date", async () =
 test("exam schedule: exposes every ERP exam type and fetches the selected one", async () => {
   const schedulePayloads: Record<string, unknown>[] = [];
   const transport = {
-    async postEncrypted(path: string, payload: Record<string, unknown>) {
+    async postPortal(path: string, payload: Record<string, unknown>) {
       if (path.includes("getsemestercode")) {
         return {
           response: {
@@ -136,7 +136,7 @@ test("exam schedule: uses the selected semester's exam events", async () => {
   const scheduleRequests: Array<Record<string, unknown>> = [];
 
   const transport = {
-    async postEncrypted(path: string, payload: Record<string, unknown>) {
+    async postPortal(path: string, payload: Record<string, unknown>) {
       if (path.includes("getsemestercode")) {
         return {
           response: {
@@ -202,7 +202,7 @@ test("exam schedule: uses the selected semester's exam events", async () => {
 
 test("exam schedule: distinguishes no exam types from an empty timetable", async () => {
   const transport = {
-    async postEncrypted(path: string) {
+    async postPortal(path: string) {
       if (path.includes("getsemestercode")) {
         return {
           response: {
@@ -249,7 +249,7 @@ test("exam schedule: fetches semesters, events, and timetable concurrently when 
   const calledPaths: string[] = [];
 
   const transport = {
-    async postEncrypted(path: string, payload: Record<string, unknown>) {
+    async postPortal(path: string, payload: Record<string, unknown>) {
       active += 1;
       maxConcurrent = Math.max(maxConcurrent, active);
       calledPaths.push(path.split("/").pop() ?? path);
@@ -308,7 +308,7 @@ test("exam schedule: fetches semesters, events, and timetable concurrently when 
 
   // Speculative error on an actually stale registration/event ID does not block fallback
   const errorTransport = {
-    async postEncrypted(path: string, payload: Record<string, unknown>) {
+    async postPortal(path: string, payload: Record<string, unknown>) {
       if (path.includes("getsemestercode")) {
         return {
           response: {
@@ -352,7 +352,7 @@ test("exam schedule: fetches semesters, events, and timetable concurrently when 
 
 test("exam schedule reports an ERP failure and accepts an explicit empty result", async () => {
   const failure = (message: string) => ({
-    postEncrypted: async () => ({ status: { responseStatus: "Failure", errors: [message] } }),
+    postPortal: async () => ({ status: { responseStatus: "Failure", errors: [message] } }),
   });
   await assert.rejects(fetchExamSchedule(failure("Service unavailable"), identity), /Service unavailable/);
   const empty = await fetchExamSchedule(failure("No records found"), identity);

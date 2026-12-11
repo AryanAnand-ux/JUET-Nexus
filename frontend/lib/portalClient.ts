@@ -5,11 +5,10 @@
  * Handles:
  *  - Plain JSON request bodies + Authorization: Bearer headers
  *  - Anonymous login endpoints (getCaptcha, preTokenCheck, generateWebToken)
- *  - Authenticated endpoints (postEncrypted, getEncrypted, getBuffer)
+ *  - Authenticated endpoints (postPortal, getPortal, getBuffer)
  *  - Transparent 401/expired recovery safeguards:
  *      * cancelRefresh() aborts in-flight recovery on logout / explicit login
  *      * cross-tab token-changed detection reuses tokens refreshed by sibling tabs
- *      * session status emitter ("recovering" | "authenticated" | "expired")
  */
 
 "use client";
@@ -36,22 +35,6 @@ import {
 const PROXY_BASE = "/api/proxy";
 const DEFAULT_TIMEOUT_MS = 45_000;
 const STUDENT_MODULE = "STUDENTMODULE";
-
-export type SessionStatus = "recovering" | "authenticated" | "expired";
-const statusListeners = new Set<(status: SessionStatus) => void>();
-let currentStatus: SessionStatus | null = null;
-
-function setSessionStatus(status: SessionStatus) {
-  if (currentStatus === status) return;
-  currentStatus = status;
-  for (const cb of statusListeners) {
-    try {
-      cb(status);
-    } catch {
-      /* observers must not break transport */
-    }
-  }
-}
 
 export interface PortalCaptcha {
   captcha: string;
@@ -396,7 +379,6 @@ async function authenticateWebToken(
     cancelRefresh();
   }
   saveSession(session);
-  setSessionStatus("authenticated");
   return session;
 }
 
@@ -431,10 +413,8 @@ if (typeof window !== "undefined") {
       if (event.newValue) {
         failedAuthorization = null;
         lastRefreshAt = Date.now();
-        setSessionStatus("authenticated");
       } else {
         cancelRefresh();
-        setSessionStatus("expired");
       }
     }
   });
@@ -450,7 +430,6 @@ export function cancelRefresh(): void {
   }
   inFlightRecovery = null;
   failedAuthorization = null;
-  currentStatus = null;
 }
 
 /**
@@ -617,7 +596,6 @@ export function recoverPortalSession(
   // Another tab or concurrent request already installed a newer token
   if (usedToken && liveSession.token !== usedToken) {
     failedAuthorization = null;
-    setSessionStatus("authenticated");
     return Promise.resolve(true);
   }
 
@@ -653,7 +631,6 @@ export function recoverPortalSession(
   const controller = new AbortController();
   recoveryController = controller;
   const tokenAtStart = liveSession.token;
-  setSessionStatus("recovering");
 
   inFlightRecovery = (async () => {
     // Tier 1: Fast JWT slide (no captcha)
@@ -661,11 +638,9 @@ export function recoverPortalSession(
     if (controller.signal.aborted || gen !== refreshGeneration) return false;
     if (tier1.ok) {
       failedAuthorization = null;
-      setSessionStatus("authenticated");
       return true;
     }
     if (tier1.networkError) {
-      setSessionStatus("expired");
       return false;
     }
 
@@ -673,7 +648,6 @@ export function recoverPortalSession(
     const mid = loadSession();
     if (mid?.token && mid.token !== tokenAtStart) {
       failedAuthorization = null;
-      setSessionStatus("authenticated");
       return true;
     }
 
@@ -682,23 +656,19 @@ export function recoverPortalSession(
     if (controller.signal.aborted || gen !== refreshGeneration) return false;
     if (tier2.ok) {
       failedAuthorization = null;
-      setSessionStatus("authenticated");
       return true;
     }
     if (tier2.networkError) {
-      setSessionStatus("expired");
       return false;
     }
 
     const after = loadSession();
     if (after?.token && after.token !== tokenAtStart) {
       failedAuthorization = null;
-      setSessionStatus("authenticated");
       return true;
     }
 
     failedAuthorization = { token: tokenAtStart, failedAt: Date.now() };
-    setSessionStatus("expired");
     return false;
   })().finally(() => {
     if (recoveryController === controller) {
@@ -877,12 +847,6 @@ export async function getPortal<T = unknown>(
   });
 }
 
-/** @deprecated Use `postPortal`. */
-export const postEncrypted = postPortal;
-
-/** @deprecated Use `getPortal`. */
-export const getEncrypted = getPortal;
-
 export async function getBuffer(
   endpoint: string,
   opts?: { timeout?: number; signal?: AbortSignal }
@@ -920,9 +884,9 @@ export function portalTransportFor(enrollment: string, signal?: AbortSignal) {
   }
   return {
     isCurrent,
-    postEncrypted: (path: string, payload: Record<string, unknown>, opts?: { timeout?: number; signal?: AbortSignal }) =>
+    postPortal: (path: string, payload: Record<string, unknown>, opts?: { timeout?: number; signal?: AbortSignal }) =>
       scoped(() => postPortal(path, payload, { ...opts, signal: opts?.signal ?? signal }), opts?.signal),
-    getEncrypted: (path: string) => scoped(() => getPortal(path, { signal })),
+    getPortal: (path: string) => scoped(() => getPortal(path, { signal })),
     getBuffer: (path: string) => scoped(() => getBuffer(path, { signal })),
   };
 }

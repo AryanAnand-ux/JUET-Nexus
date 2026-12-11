@@ -446,8 +446,8 @@ export async function fetchAttendanceDetailDirect(
       const transport = portalTransportFor(user, internalController.signal);
       const responseData = await fetchAttendanceDetail(
         {
-          postEncrypted: (path, payload, options) =>
-            transport.postEncrypted(path, payload, {
+          postPortal: (path, payload, options) =>
+            transport.postPortal(path, payload, {
               timeout: timeoutMs ?? options?.timeout,
               signal: options?.signal ?? internalController.signal,
             }),

@@ -36,7 +36,7 @@ import type { JuetSession } from "./session";
 type PortalIdentity = JuetSession;
 
 export interface ExamTransport {
-  postEncrypted(
+  postPortal(
     path: string,
     payload: Record<string, unknown>,
     options?: { signal?: AbortSignal }
@@ -453,7 +453,7 @@ export async function fetchExamSchedule(
   const needSemesters = semesters.length === 0;
 
   const fetchExamData = async (path: string, payload: Record<string, unknown>) => {
-    const result = await transport.postEncrypted(path, payload) as Record<string, any> | null;
+    const result = await transport.postPortal(path, payload) as Record<string, any> | null;
     if (result?.status?.responseStatus === "Failure") {
       const error = toPortalError(result, 200);
       if (!/^(?:no (?:records?|data|events?|exam schedule|timetable)(?: found| available)?)[.!]?$/i.test(error.message.trim())) {

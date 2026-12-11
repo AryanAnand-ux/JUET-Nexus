@@ -171,7 +171,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     enablePrefetch
   );
   const sidebarRef = React.useRef<HTMLDivElement>(null);
-  const contentRef = React.useRef<HTMLDivElement>(null);
 
   // Helper to get initials for avatar
   const getInitials = (name: string) => {
@@ -396,7 +395,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
         {/* Content body */}
         <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto bg-[var(--surface-page)] p-4 md:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-6 touch-scroll-momentum transition-colors duration-200">
-          <div ref={contentRef} className={clsx("max-w-7xl mx-auto", !onTabChange && "panel-enter")}>
+          <div className={clsx("max-w-7xl mx-auto", !onTabChange && "panel-enter")}>
             <OfflineBanner enrollment={enrollment} lastSyncedAt={lastSyncedAt} />
             <PwaInstallBanner />
             {children}

@@ -20,8 +20,6 @@ import {
 } from "./offlineDb.ts";
 
 const STORAGE_PREFIX = "juet.cache.v1.";
-/** Default stale time before a cached entry triggers a background revalidation. */
-export const DEFAULT_STALE_MS = 5 * 60 * 1000; // 5 minutes
 
 interface CacheEntry<T> {
   data: T;
@@ -362,9 +360,4 @@ export function invalidateCacheGeneration(enrollment?: string | null): Promise<b
     }
   }
   return idbDeleteForEnrollment();
-}
-
-/** True if the cache entry is fresh (within staleMs). */
-export function isFresh(entry: CacheEntry<unknown>, staleMs = DEFAULT_STALE_MS): boolean {
-  return Date.now() - entry.ts < staleMs;
 }

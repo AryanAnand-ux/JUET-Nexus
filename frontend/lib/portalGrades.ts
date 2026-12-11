@@ -29,7 +29,7 @@ import type { JuetSession } from "./session";
 type PortalIdentity = JuetSession;
 
 export interface GradeTransport {
-  postEncrypted(path: string, payload: Record<string, unknown>): Promise<unknown>;
+  postPortal(path: string, payload: Record<string, unknown>): Promise<unknown>;
 }
 
 const GET_STUDENT_INFO_PATH = "/studentgradecard/getstudentinfo";
@@ -216,10 +216,10 @@ export async function fetchGradeCard(
   let registrations: Array<Record<string, unknown>> = [];
 
   const [infoResult, regResult] = await Promise.allSettled([
-    transport.postEncrypted(GET_STUDENT_INFO_PATH, {
+    transport.postPortal(GET_STUDENT_INFO_PATH, {
       instituteid: identity.instituteid,
     }),
-    transport.postEncrypted(GET_REGISTRATIONS_PATH, {
+    transport.postPortal(GET_REGISTRATIONS_PATH, {
       instituteid: identity.instituteid,
     }),
   ]);
@@ -271,7 +271,7 @@ export async function fetchGradeCard(
               const fallbackSem = text(
                 reg.registrationdesc || reg.registrationcode || "Semester"
               );
-              const cardRes = (await transport.postEncrypted(SHOW_GRADECARD_PATH, {
+              const cardRes = (await transport.postPortal(SHOW_GRADECARD_PATH, {
                 instituteid: identity.instituteid,
                 registrationid,
                 branchid,
@@ -325,7 +325,7 @@ export async function fetchGradeCard(
   // Fallback to loadData if student info wasn't resolved
   if (!studentid || !stynumber) {
     try {
-      const loadRes = (await transport.postEncrypted(LOAD_DATA_PATH, {
+      const loadRes = (await transport.postPortal(LOAD_DATA_PATH, {
         instituteid: identity.instituteid,
       })) as any;
 
@@ -350,7 +350,7 @@ export async function fetchGradeCard(
     throw new PortalError("Student or semester information unavailable for the grade card.", 502);
   }
   // Step 3 (fallback): fetch grade card via legacy endpoint
-  const gradeRes = (await transport.postEncrypted(GET_GRADECARD_PATH, {
+  const gradeRes = (await transport.postPortal(GET_GRADECARD_PATH, {
     instituteid: identity.instituteid,
     stynumber,
     studentid,

@@ -19,10 +19,10 @@ test("fetchMarkRows skips duplicate per-event EXAM_MARKS_PATH calls already retu
   let baseCallCount = 0;
 
   const mockTransport: DashboardTransport = {
-    async getEncrypted() {
+    async getPortal() {
       return {};
     },
-    async postEncrypted(path: string, payload: Record<string, unknown>) {
+    async postPortal(path: string, payload: Record<string, unknown>) {
       if (path === "/studentsexamview/getstudent-exammarks") {
         if ("exameventid" in payload) {
           const id = String(payload.exameventid);
@@ -115,7 +115,7 @@ test("fetchGradeCard caps concurrent showstudentgradecard requests to at most 3"
   }));
 
   const mockTransport = {
-    async postEncrypted(path: string, payload: Record<string, unknown>) {
+    async postPortal(path: string, payload: Record<string, unknown>) {
       if (path === "/studentgradecard/getstudentinfo") {
         return {
           status: { responseStatus: "Success" },
@@ -182,7 +182,7 @@ test("fetchAttendanceDetail forwards AbortSignal and skips network retry once ab
   let requestAttempts = 0;
 
   const mockTransport = {
-    async postEncrypted(
+    async postPortal(
       _path: string,
       _payload: Record<string, unknown>,
       options?: { timeout?: number; signal?: AbortSignal }
@@ -227,10 +227,10 @@ test("fetchAttendanceWithFallback probes cold registration candidates concurrent
   const calledRegs: string[] = [];
 
   const mockTransport: DashboardTransport = {
-    async getEncrypted() {
+    async getPortal() {
       return {};
     },
-    async postEncrypted(_path: string, payload: Record<string, unknown>) {
+    async postPortal(_path: string, payload: Record<string, unknown>) {
       const regId = String(payload.registrationid ?? "");
       calledRegs.push(regId);
       active += 1;
@@ -281,7 +281,7 @@ test("fetchAttendanceDetail caches succeeded components across partial timeout r
   const calledComponents: string[] = [];
 
   const mockTransport = {
-    async postEncrypted(_path: string, payload: Record<string, unknown>) {
+    async postPortal(_path: string, payload: Record<string, unknown>) {
       const compId = String((payload.cmpidkey as Array<{ subjectcomponentid: string }>)[0].subjectcomponentid);
       calledComponents.push(compId);
       if (compId === "CMP_L" && failLecture) {
