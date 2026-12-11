@@ -1,12 +1,13 @@
-### Give It a Try
-
-**[Open JUET Nexus](https://juetnexus.vercel.app)**
-
 # JUET Nexus 
 
 If you've ever opened CampusLynx just to check your attendance and somehow ended up clicking through five different pages, you know the struggle.
 
 That's pretty much why I built **JUET Nexus** — a simple dashboard that brings your attendance, marks, grades, and exam schedule together in one place. No unnecessary clicks, no portal headache. Just the stuff you actually want to check.
+
+### Give It a Try
+
+**[Open JUET Nexus](https://juetnexus.vercel.app)**
+
 
 ### What can it do?
 
