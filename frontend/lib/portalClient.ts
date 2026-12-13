@@ -386,6 +386,9 @@ async function authenticateWebToken(
     issuedAt: Date.now(),
   };
 
+  if (opts?.skipCancelRefresh && (signal?.aborted || loadSession()?.enrollment !== session.enrollment)) {
+    throw new SessionExpiredError();
+  }
   if (!opts?.skipCancelRefresh) {
     // Explicit login supersedes any background recovery or failed-token state.
     cancelRefresh();
@@ -728,9 +731,10 @@ async function executeAuthenticated<T>(
     didRecover = true;
     const ok = await recoverPortalSession(force, activeToken);
     if (!ok) return null;
-    const updated = loadSession()?.token ?? null;
-    if (updated) activeToken = updated;
-    return updated;
+    const updated = loadSession();
+    if (updated?.enrollment !== session.enrollment) throw new SessionExpiredError();
+    activeToken = updated.token;
+    return activeToken;
   };
 
   // Pre-emptively recover if the local JWT is already expired (avoids a doomed 401 round-trip)

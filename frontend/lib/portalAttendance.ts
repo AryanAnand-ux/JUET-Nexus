@@ -11,6 +11,7 @@
  *   - `detailLink` uses an internal `campuslynx://attendance/detail?...` ref resolved by `attendanceCache.ts`.
  */
 
+import { parseExamDateTime } from "./portalExam.ts";
 import type {
   AttendanceRecord,
   AttendanceDetailItem,
@@ -55,7 +56,7 @@ export interface PortalRegistration {
   registrationcode?: string;
   registrationdesc?: string;
   registrationdatefrom?: number;
-  registrationdateto?: number;
+  registrationdateto?: number | string;
   [key: string]: unknown;
 }
 
@@ -428,16 +429,19 @@ export async function fetchRegistrationsOrdered(
   const list = Array.isArray(response.semestercode)
     ? (response.semestercode as PortalRegistration[])
     : [];
-  const withIds = list.filter((r) => r && (r.registrationid || r.registrationcode));
+  const withIds = list.filter((r) => r?.registrationid);
   if (!withIds.length) {
     throw new PortalError(
       `The portal returned no semestercode registrations for ${SEMESTERCODES_PATH}.`,
       502
     );
   }
-  return [...withIds].sort(
-    (a, b) => safeFloat(b.registrationdateto) - safeFloat(a.registrationdateto)
-  );
+  const endTime = (reg: PortalRegistration) => {
+    const value = reg.registrationdateto;
+    if (!value) return 0;
+    return Number(value) || parseExamDateTime(String(value))?.getTime() || 0;
+  };
+  return withIds.sort((a, b) => endTime(b) - endTime(a));
 }
 
 /**

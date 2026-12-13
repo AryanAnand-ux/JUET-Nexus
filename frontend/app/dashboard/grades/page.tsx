@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { useHydrated } from "@/hooks/useHydrated";
+import { readCachedDashboard } from "@/hooks/useDashboard";
 import { useGrades } from "@/hooks/useGrades";
 import { loadSession } from "@/lib/session";
 import { GradeCard } from "@/components/GradeCard";
@@ -52,11 +53,8 @@ export default function GradesPage() {
     Boolean(activeEnrollment)
   );
 
-  const studentName = isHydrated && typeof window !== "undefined"
-    ? localStorage.getItem("studentName") || "Student"
-    : "Student";
-
   if (!activeEnrollment) return null;
+  const studentName = readCachedDashboard(activeEnrollment)?.data.student.name || "Student";
 
   return (
     <DashboardLayout

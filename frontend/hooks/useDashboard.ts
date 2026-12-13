@@ -27,7 +27,7 @@ import {
   sessionCacheKey,
   setCached,
 } from "@/lib/featureCache";
-import { SessionExpiredError, isAuthError, toUiError } from "@/lib/errors";
+import { PortalError, SessionExpiredError, isAuthError, toUiError } from "@/lib/errors";
 import type { DashboardResponse } from "@/types";
 
 export interface DashboardState {
@@ -63,12 +63,22 @@ let sharedData: {
   fetchedAt: Date;
 } | null = null;
 
-let inFlightDashboardPromise: Promise<{ data: any; cacheHeader: any; fetchedAt: Date; ttl: number }> | null = null;
+interface DashboardFetchResult {
+  marks: Promise<boolean>;
+  data: DashboardResponse;
+  cacheHeader: string;
+  fetchedAt: Date;
+  ttl: number;
+}
+
+let inFlightDashboardPromise: Promise<DashboardFetchResult> | null = null;
 let inFlightEnrollment: string | null = null;
-let inFlightExtrasEnrollment: string | null = null;
+let dashboardGeneration = 0;
+const inFlightExtras = new Map<string, Promise<boolean>>();
 
 /** Clears the cross-page snapshot (used on manual cache invalidation and logout). */
 export function clearSharedDashboard(enrollment?: string | null) {
+  dashboardGeneration++;
   if (sharedData && (!enrollment || sharedData.enrollment === enrollment.toUpperCase())) {
     sharedData = null;
   }
@@ -96,11 +106,8 @@ export function readCachedDashboard(
   const featureEntry = getCached<DashboardResponse>(
     sessionCacheKey("dashboard", key)
   );
-  if (featureEntry?.data) {
+  if (featureEntry?.data.student?.enrollment?.trim().toUpperCase() === key) {
     const fetchedAt = new Date(featureEntry.ts);
-    if (shouldUpdateShared) {
-      sharedData = { enrollment: key, data: featureEntry.data, fetchedAt };
-    }
     return { data: featureEntry.data, fetchedAt };
   }
 
@@ -109,16 +116,11 @@ export function readCachedDashboard(
     const raw = localStorage.getItem(legacyKey);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed?.data) {
+      if (parsed?.data?.student?.enrollment?.trim().toUpperCase() === key) {
         const fetchedAt = parsed.fetchedAt ? new Date(parsed.fetchedAt) : new Date();
         if (shouldUpdateShared) {
           setCached(sessionCacheKey("dashboard", key), parsed.data as DashboardResponse);
           localStorage.removeItem(legacyKey);
-          sharedData = {
-            enrollment: key,
-            data: parsed.data,
-            fetchedAt,
-          };
         }
         return { data: parsed.data, fetchedAt };
       }
@@ -140,7 +142,7 @@ function writeCachedDashboard(
   sharedData = { enrollment: key, data, fetchedAt };
 }
 
-export function useDashboard(enrollment: string | null): UseDashboardReturn {
+export function useDashboard(enrollment: string | null, waitForMarks = false): UseDashboardReturn {
   /** Tracks silent 401 retries so we don't immediately show the error banner. */
   const silentRetryCount = useRef(0);
   const silentRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -152,7 +154,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
   const hasDataRef = useRef(false);
 
   const [state, setState] = useState<DashboardState>(() => {
-    const cached = readCachedDashboard(enrollment);
+    const cached = readCachedDashboard(enrollment, { updateShared: false });
     if (cached) {
       hasDataRef.current = true;
       return {
@@ -184,7 +186,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
   // Hydrate immediately when enrollment becomes available after initial render
   useEffect(() => {
     if (enrollment && !state.data) {
-      const cached = readCachedDashboard(enrollment);
+      const cached = readCachedDashboard(enrollment, { updateShared: false });
       if (cached) {
         setState((prev) => ({
           ...prev,
@@ -208,7 +210,15 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
   const fetchDashboard = useCallback(async (_isRetry = false, isSilent = false, forceFresh = false) => {
     // No-op when enrollment isn't loaded yet — the parent component sets it
     // asynchronously from localStorage, so null is the expected initial value.
-    if (!enrollment) return;
+    if (!enrollment) return false;
+    const key = enrollment.trim().toUpperCase();
+    const generation = dashboardGeneration;
+    const cacheKey = `${generation}:${key}`;
+    const active = () => loadSession()?.enrollment?.trim().toUpperCase() === key &&
+      generation === dashboardGeneration;
+    if (!active()) return false;
+    const pendingMarks = inFlightExtras.get(cacheKey);
+    if (waitForMarks && pendingMarks) return pendingMarks;
 
     try {
       // Show loading skeleton if no data yet; otherwise mark as background refreshing
@@ -218,18 +228,17 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
         setState((prev) => ({ ...prev, isRefreshing: true }));
       }
 
-      const key = enrollment.toUpperCase();
-      let responsePayload: { data: any; cacheHeader: any; fetchedAt: Date; ttl: number };
+      let responsePayload: DashboardFetchResult;
 
       // In-flight promise deduplication: avoid duplicate network requests if a fetch is already running
-      // unless forceFresh is requested (e.g. after manual cache invalidation).
-      if (!forceFresh && inFlightDashboardPromise && inFlightEnrollment === key) {
+      // A manual refresh joins the same live request for this enrollment.
+      if (inFlightDashboardPromise && inFlightEnrollment === cacheKey) {
         responsePayload = await inFlightDashboardPromise;
       } else {
         if (forceFresh) {
           clearPortalDashboardSessionState(key);
         }
-        inFlightEnrollment = key;
+        inFlightEnrollment = cacheKey;
         const currentPromise = (async () => {
           const session = loadSession();
           if (!session?.token || !session?.instituteid) {
@@ -244,46 +253,42 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
 
           // Phase 1 (Fast Path): fetch profile + attendance overview immediately (~700ms)
           const overview = await fetchAttendanceOverview(transport, args);
+          if (!active() || overview.profile.enrollment.trim().toUpperCase() !== key) throw new SessionExpiredError();
           const fetchedAt = new Date();
 
           // Preserve previously cached performance/marks while background extras load
           const existing = readCachedDashboard(key);
+          const latest = overview.dashboard.marksRegistrations[0];
+          const sameSemester = existing?.data.performance.marksRegistrationId === latest.registrationid;
           const initialData: DashboardResponse = {
             ...overview.dashboard,
-            performance:
-              existing?.data?.performance?.semesters?.length ||
-              existing?.data?.performance?.recentMarks?.length
-                ? existing.data.performance
-                : overview.dashboard.performance,
-            detailedMarks: existing?.data?.detailedMarks?.length
+            performance: sameSemester && existing ? existing.data.performance : overview.dashboard.performance,
+            detailedMarks: sameSemester && existing?.data?.detailedMarks?.length
               ? existing.data.detailedMarks
               : overview.dashboard.detailedMarks,
           };
 
           // Phase 2 (Deferred): fetch marks & semester SGPA in background without blocking Attendance
-          if (inFlightExtrasEnrollment !== key) {
-            inFlightExtrasEnrollment = key;
+          if (!inFlightExtras.has(cacheKey)) {
             try {
               window.dispatchEvent(
                 new CustomEvent("juet:dashboard-extras-start", { detail: { enrollment: key } })
               );
             } catch {}
-            void fetchPerformanceExtras(
+            const pending = fetchPerformanceExtras(
               transport,
               args,
               overview.profile,
-              overview.registrations
+              latest
             )
               .then((extras) => {
-                if (loadSession()?.enrollment?.trim().toUpperCase() !== key) {
-                  return;
-                }
+                if (!active()) return false;
                 if (extras.examEvents?.length) {
                   seedExamEventsCache(key, extras.examEvents);
                 }
                 const merged: DashboardResponse = {
                   ...overview.dashboard,
-                  performance: extras.performance,
+                  performance: { ...extras.performance, marksFetchedAt: Date.now() },
                   detailedMarks: extras.detailedMarks,
                 };
                 const updatedAt = new Date();
@@ -300,24 +305,29 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
                     })
                   );
                 } catch {}
+                return !extras.performance.marksPartial;
               })
-              .catch(() => {
-                // Non-fatal: attendance is already rendered
+              .catch((cause: unknown) => {
+                if (!active()) return false;
+                const status = cause instanceof PortalError ? cause.httpStatus : undefined;
+                const error = cause instanceof PortalError && (isAuthError(cause) ||
+                  cause.code === "NETWORK_ERROR" || cause.code === "REQUEST_TIMEOUT")
+                  ? toUiError(cause, "Could not refresh marks.")
+                  : { message: status
+                    ? `The marks request failed (HTTP ${status}). Please try again.`
+                    : "Could not retrieve marks for the available registrations. Please try again." };
                 try {
                   window.dispatchEvent(
-                    new CustomEvent("juet:dashboard-extras-done", { detail: { enrollment: key } })
+                    new CustomEvent("juet:dashboard-extras-done", { detail: { enrollment: key, error } })
                   );
                 } catch {}
+                return false;
               })
-              .finally(() => {
-                if (inFlightExtrasEnrollment === key) {
-                  inFlightExtrasEnrollment = null;
-                }
-                setState((prev) => ({ ...prev, isRefreshing: false }));
-              });
+              .finally(() => { inFlightExtras.delete(cacheKey); });
+            inFlightExtras.set(cacheKey, pending);
           }
 
-          return { data: initialData, cacheHeader: "miss", fetchedAt, ttl: 300 };
+          return { marks: inFlightExtras.get(cacheKey)!, data: initialData, cacheHeader: "miss", fetchedAt, ttl: 300 };
         })();
         inFlightDashboardPromise = currentPromise;
 
@@ -331,6 +341,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
         }
       }
 
+      if (!active()) return false;
       const { data, cacheHeader, fetchedAt, ttl } = responsePayload;
 
       if (typeof window !== "undefined" && enrollment && data) {
@@ -353,8 +364,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
         ttl: ttl || 0,
         cachedAt: fetchedAt,
         isLoading: false,
-        // Attendance overview is complete; keep Phase 2 extras quiet without keeping attendance cards spinning.
-        isRefreshing: false,
+        isRefreshing: waitForMarks,
         error: null,
       }));
 
@@ -363,7 +373,9 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
           `[Dashboard] Fetched (${cacheHeader === "hit" ? "cached" : "fresh"})`
         );
       }
+      return waitForMarks ? await responsePayload.marks : true;
     } catch (error: unknown) {
+      if (!active()) return false;
       if (isAuthError(error)) {
         if (
           hasDataRef.current &&
@@ -428,7 +440,8 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
         isRefreshing: false,
       }));
     }
-  }, [enrollment]);
+    return false;
+  }, [enrollment, waitForMarks]);
 
   /**
    * Manually invalidate cache & re-fetch fresh data directly from CampusLynx
@@ -438,8 +451,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
 
     try {
       setState((prev) => ({ ...prev, isLoading: !prev.data, isRefreshing: true, error: null }));
-      await fetchDashboard(false, false, true);
-      return true;
+      return (await fetchDashboard(false, false, true)) === true;
     } catch (error: unknown) {
       console.error("[Dashboard] Cache invalidation error:", error);
       setState((prev) => ({
@@ -471,7 +483,8 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
     if (
       sharedData &&
       sharedData.enrollment === key &&
-      Boolean(sharedData.data)
+      (!waitForMarks || (sharedData.data.marksRegistrations?.length && sharedData.data.performance.marksFetchedAt) ||
+        inFlightExtras.has(`${dashboardGeneration}:${key}`))
     ) {
       const fresh = sharedData;
       setState((prev) => ({
@@ -526,7 +539,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
       );
       if (cancelled) return;
 
-      if (idbDash?.data) {
+      if (idbDash?.data.student?.enrollment?.trim().toUpperCase() === key) {
         if (loadSession()?.enrollment?.trim().toUpperCase() !== key) return;
         const fetchedAt = new Date(idbDash.ts);
         if (
@@ -561,7 +574,7 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
     return () => {
       cancelled = true;
     };
-  }, [fetchDashboard, enrollment]);
+  }, [fetchDashboard, enrollment, waitForMarks]);
 
   /**
    * Auto-refresh when the app/tab becomes visible again or connectivity returns
@@ -589,10 +602,11 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
     };
 
     const handleExtrasDone = (e: Event) => {
-      const detail = (e as CustomEvent<{ enrollment?: string; data?: DashboardResponse; fetchedAt?: Date }>).detail;
+      const detail = (e as CustomEvent<{ enrollment?: string; data?: DashboardResponse; fetchedAt?: Date; error?: DashboardState["error"] }>).detail;
       if (detail?.enrollment && detail.enrollment !== enrollment.toUpperCase()) return;
       setState((prev) => ({
         ...prev,
+        error: waitForMarks ? detail?.error ?? null : prev.error,
         data: detail?.data ?? prev.data,
         cachedAt: detail?.fetchedAt ?? prev.cachedAt,
         isRefreshing: false,
@@ -612,20 +626,23 @@ export function useDashboard(enrollment: string | null): UseDashboardReturn {
         silentRetryTimerRef.current = null;
       }
     };
-  }, [enrollment, fetchDashboard]);
+  }, [enrollment, fetchDashboard, waitForMarks]);
 
+  const refresh = useCallback(async () => { await fetchDashboard(); }, [fetchDashboard]);
+  const ownedData = state.data?.student.enrollment?.trim().toUpperCase() === enrollment?.trim().toUpperCase() ? state.data : null;
   const syncCached =
-    !state.data && enrollment
+    !ownedData && enrollment
       ? readCachedDashboard(enrollment, { updateShared: false })
       : null;
 
   return {
     ...state,
-    data: state.data ?? syncCached?.data ?? null,
-    cached: state.data ? state.cached : Boolean(syncCached),
+    data: ownedData ?? syncCached?.data ?? null,
+    cached: ownedData ? state.cached : Boolean(syncCached),
     cachedAt: state.cachedAt ?? syncCached?.fetchedAt ?? null,
-    isLoading: state.data || syncCached ? false : state.isLoading,
-    refresh: fetchDashboard,
+    isLoading: ownedData || syncCached ? false : state.isLoading,
+    isRefreshing: state.isRefreshing || Boolean(waitForMarks && enrollment && inFlightExtras.has(`${dashboardGeneration}:${enrollment.trim().toUpperCase()}`)),
+    refresh,
     invalidateCache,
   };
 }

@@ -47,7 +47,17 @@ export interface SemesterRecord {
   earnedCredits: number;
 }
 
+export interface MarksRegistration {
+  registrationid: string;
+  registrationcode?: string;
+  registrationdesc?: string;
+}
+
 export interface PerformanceData {
+  marksRegistrationId?: string;
+  marksSemester?: string;
+  marksPartial?: boolean;
+  marksFetchedAt?: number;
   currentSgpa: number;
   cgpa: number;
   semesters: SemesterRecord[];
@@ -90,6 +100,7 @@ export interface DetailedCourseMarks {
 
 // Complete Dashboard Response
 export interface DashboardResponse {
+  marksRegistrations?: MarksRegistration[];
   student: StudentInfo;
   attendance: AttendanceRecord[];
   performance: PerformanceData;
@@ -101,6 +112,7 @@ export interface DashboardResponse {
 // Exam Schedule
 export interface ExamSemester {
   registrationid: string;
+  registrationcode?: string;
   registrationdesc: string;
   /** Raw ERP date bounds, preserved so the newest semester can be resolved. */
   registrationdateto?: string | number;

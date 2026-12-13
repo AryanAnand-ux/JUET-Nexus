@@ -11,11 +11,14 @@
 import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
+import type { MarksRegistration } from "@/types";
 import type { DashboardTabId } from "@/components/MobileBottomNav";
 import { AttendanceTracker } from "@/components/AttendanceTracker";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { ExamScheduleSection } from "@/components/ExamScheduleSection";
+import { SemesterHeading } from "@/components/SemesterHeading";
 import { PerformanceHub } from "@/components/PerformanceHub";
+import { usePerformanceSemester } from "@/hooks/usePerformanceSemester";
 import { useDashboard } from "@/hooks/useDashboard";
 import { useExamSchedule } from "@/hooks/useExamSchedule";
 import { useHydrated } from "@/hooks/useHydrated";
@@ -54,10 +57,12 @@ const LoadingSkeleton: React.FC<{ label?: string }> = ({
 
 /** Lazy-mounted Exam tab panel (only fetches when Exam tab is first visited). */
 const ExamTabPanel: React.FC<{
+  currentSemester?: string;
+  currentRegistration?: MarksRegistration;
   courseMap: Record<string, string>;
   onLogin: () => void;
   isActive?: boolean;
-}> = ({ courseMap, onLogin, isActive = false }) => {
+}> = ({ currentSemester, currentRegistration, courseMap, onLogin, isActive = false }) => {
   const {
     data: examData,
     isLoading,
@@ -72,6 +77,8 @@ const ExamTabPanel: React.FC<{
 
   return (
     <ExamScheduleSection
+      currentSemester={currentSemester}
+      currentRegistration={currentRegistration}
       examData={examData}
       isLoading={isLoading}
       isRefreshing={isRefreshing}
@@ -147,6 +154,7 @@ export default function DashboardPage() {
     ? enrollment || loadSession()?.enrollment || null
     : null;
 
+  const dashboard = useDashboard(activeEnrollment, activeTab === "performance");
   const {
     data,
     isLoading,
@@ -155,8 +163,11 @@ export default function DashboardPage() {
     refresh,
     invalidateCache,
     cachedAt,
-  } = useDashboard(activeEnrollment);
+    registrations, selectedId, selectSemester,
+  } = usePerformanceSemester(dashboard, activeEnrollment, activeTab === "performance");
 
+  const hasMarksSnapshot = Boolean(data?.performance.marksFetchedAt || data?.performance.recentMarks?.length || data?.detailedMarks?.length);
+  const loadingMarks = (isLoading || isRefreshing) && !hasMarksSnapshot;
   const [isRefreshingData, setIsRefreshingData] = useState(false);
 
   const handleRefresh = async () => {
@@ -174,12 +185,6 @@ export default function DashboardPage() {
       router.replace("/login");
     }
   }, [router]);
-
-  useEffect(() => {
-    if (data?.student?.name) {
-      localStorage.setItem("studentName", data.student.name);
-    }
-  }, [data]);
 
   const handleLogout = () => logoutAndRedirect(router);
 
@@ -219,7 +224,9 @@ export default function DashboardPage() {
       isRefreshing={isRefreshingData || isLoading || isRefreshing}
       activeTab={activeTab}
       onTabChange={handleTabChange}
-      lastSyncedAt={cachedAt}
+      lastSyncedAt={activeTab === "performance"
+        ? (data?.performance.marksFetchedAt ? new Date(data.performance.marksFetchedAt) : null)
+        : cachedAt}
     >
       {/* Tab 1: Attendance (always mounted) */}
       <div hidden={activeTab !== "attendance"}>
@@ -304,24 +311,29 @@ export default function DashboardPage() {
       {visited.has("performance") && (
         <div hidden={activeTab !== "performance"}>
           <div className="mb-8">
-            {activeTab === "performance" ? (
-              <h1 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
-                Academic Performance
-              </h1>
-            ) : (
-              <h2 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
-                Academic Performance
-              </h2>
-            )}
-          </div>
-          {isLoading && !data ? (
-            <LoadingSkeleton label="Loading performance data…" />
-          ) : data ? (
-            <PerformanceHub
-              performance={data.performance}
-              detailedMarks={data.detailedMarks}
+            <SemesterHeading
+              title="Academic Performance"
+              currentSemester={data?.student.semester}
+              currentRegistration={registrations?.[0]}
+              registrations={registrations}
+              selectedId={selectedId}
+              selectSemester={selectSemester}
+              as={activeTab === "performance" ? "h1" : "h2"}
             />
-          ) : (
+          </div>
+          {error && <ErrorBanner error={error} onRetry={refresh} onLogin={() => logoutAndRedirect(router)} />}
+          {loadingMarks && (
+            <LoadingSkeleton label="Loading performance data…" />
+          )}
+          {data && (
+            <div hidden={loadingMarks || Boolean(error && !hasMarksSnapshot)}>
+              <PerformanceHub
+                performance={data.performance}
+                detailedMarks={data.detailedMarks}
+              />
+            </div>
+          )}
+          {!data && !loadingMarks && !error && (
             <div className="border border-[var(--line-subtle)] rounded-[24px] bg-[var(--surface-card)] p-12 text-center shadow-card">
               <p className="text-sm text-[var(--ink-muted)]">
                 No academic performance data available for this semester.
@@ -335,6 +347,8 @@ export default function DashboardPage() {
       {visited.has("exam") && (
         <div hidden={activeTab !== "exam"}>
           <ExamTabPanel
+            currentSemester={data?.student.semester}
+            currentRegistration={data?.marksRegistrations?.[0]}
             courseMap={courseMap}
             onLogin={() => logoutAndRedirect(router)}
             isActive={activeTab === "exam"}

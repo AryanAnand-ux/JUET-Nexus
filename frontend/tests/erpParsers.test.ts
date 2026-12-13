@@ -6,15 +6,178 @@ import {
   parsePdfMarks,
   mapDetailedMarks,
   mapRecentMarks,
+  fetchPerformanceExtras,
+  fetchSemesterMarks,
+  marksRegistrations,
+  fetchMarkRows,
+  type DashboardTransport,
 } from "../lib/portalDashboard.ts";
 import {
   mapAttendanceSummary,
   fetchAttendanceDetail,
   fetchAttendanceSummary,
+  fetchRegistrationsOrdered,
 } from "../lib/portalAttendance.ts";
 import { fetchGradeCard } from "../lib/portalGrades.ts";
 import { NetworkError, RequestTimeoutError, SessionExpiredError } from "../lib/errors.ts";
 import type { JuetSession } from "../lib/session.ts";
+import { deflateSync } from "node:zlib";
+import { matchesAssessment, summarizeMarks } from "../lib/marksHelpers.ts";
+
+test("semester options retain ERP identifiers, prefer the latest started term and skip duplicate IDs", () => {
+  const now = Date.parse("2026-12-10T00:00:00Z");
+  const registrations = [
+    { registrationid: "future", registrationdatefrom: now + 86400000 },
+    { registrationid: "current", registrationcode: "CURRENT", registrationdatefrom: now - 86400000 },
+    { registrationid: "older" },
+    { registrationid: "current" },
+    { registrationdesc: "Missing registration ID" },
+  ];
+  assert.deepEqual(marksRegistrations(registrations, now).map(reg => reg.registrationid),
+    ["current", "older", "future"]);
+});
+
+test("selecting a semester scopes marks and empty results to its registration, including on refresh", async () => {
+  let published = false;
+  let newestFailure: Error | undefined;
+  const queried: string[] = [];
+  const envelope = (response: object) => ({ status: { responseStatus: "Success" }, response });
+  const transport: DashboardTransport = {
+    async getEncrypted() { return {}; },
+    async postEncrypted(path, payload) {
+      if (path.endsWith("getsemestercode-exammarks")) return envelope({ semestercode: [
+        { registrationid: "old", registrationdesc: "Semester 3", registrationdateto: "31/01/2026" },
+        { registrationid: "new", registrationdesc: "Semester 4", registrationdateto: "01/02/2026" },
+      ] });
+      if (!path.endsWith("getstudent-exammarks")) return envelope({});
+      queried.push(String(payload.registrationid));
+      if (newestFailure && payload.registrationid === "new") throw newestFailure;
+      const marks = payload.registrationid === "old" ? 12 : published ? 0 : undefined;
+      return envelope({ viewmarksbystudent: [{ subjectcode: "CS1", eventcode: "TEST-1", obtainedmarks: marks, fullmarks: 20 }] });
+    },
+  };
+  const regs = await fetchRegistrationsOrdered(transport, "INST");
+  const options = marksRegistrations(regs);
+  assert.deepEqual(options.map(reg => reg.registrationid), ["new", "old"]);
+  const fetch = () => fetchPerformanceExtras(transport, { instituteid: "INST", companyid: "CO", username: "student" },
+    { enrollment: "student", name: "Student", studentid: "ID", stynumber: "4", branchcode: "", branch: "" }, options[0]);
+  const empty = await fetch();
+  assert.equal(empty.performance.marksSemester, "Semester 4");
+  assert.deepEqual(empty.detailedMarks, []);
+  const older = await fetchSemesterMarks(transport, { instituteid: "INST", companyid: "CO" }, options[1]);
+  assert.equal(older.marksRegistrationId, "old");
+  assert.equal(older.detailedMarks[0].components[0].obtained, 12);
+  published = true;
+  const latest = await fetch();
+  assert.deepEqual(queried, ["new", "old", "new"]);
+  assert.deepEqual(latest.detailedMarks[0].components, [{ name: "TEST-1", obtained: 0, max: 20 }]);
+  newestFailure = new SessionExpiredError();
+  queried.length = 0;
+  await assert.rejects(fetch, SessionExpiredError);
+  assert.deepEqual(queried, ["new"]);
+});
+
+test("an event request reporting an expired session preserves marks from a successful base request", async () => {
+  let partial = false;
+  const rows = await fetchMarkRows({
+    async getEncrypted() { return {}; },
+    async postEncrypted(path, data) {
+      if (path.endsWith("getstudentexamevents")) return { response: { events: [{ eventid: "extra" }] } };
+      if (data.exameventid) throw new SessionExpiredError();
+      return { response: { viewmarksbystudent: [{ subjectcode: "S", eventcode: "TEST-1", marks: 0, fullmarks: 15 }] } };
+    },
+  }, { instituteid: "I", companyid: "C", registrationid: "R", onIncomplete: () => { partial = true; } });
+  assert.equal(partial, true);
+  assert.equal(mapRecentMarks(rows)[0].marks, 0);
+});
+
+test("compressed PDF and JSON merge by subject code and assessment, with one-word titles and absent cells", async () => {
+  const lines = ["Subject Code", "T1", "P1", "OM/FM", "OW/WT", "Physics", "(PH1)", "18/20", "9/10", "AB/20", "-",
+    "Physics (PH2)", "-", "3/5", "-", "-"];
+  const stream = lines.map(line => "(" + line.replace(/[()]/g, "\\$&") + ") Tj").join("\n");
+  const pdf = Buffer.concat([Buffer.from("stream\n"), deflateSync("BT\n" + stream + "\nET"), Buffer.from("\nendstream")]);
+  const rows = await fetchMarkRows({
+    async getEncrypted() { return {}; },
+    async getBuffer() { return pdf; },
+    async postEncrypted(path) {
+      return path.endsWith("getstudent-exammarks") ? { response: { viewmarksbystudent: [
+        { subjectcode: "PH1", subjectdesc: "Physics", eventcode: "TEST-1", obtainedmarks: 19, fullmarks: 20 },
+      ] } } : {};
+    },
+  }, { instituteid: "I", companyid: "C", registrationid: "R", registrationcode: "S" });
+  assert.deepEqual(mapRecentMarks(rows).map(m => [m.code, m.subject, m.marks, m.max]),
+    [["PH1", "Physics", 19, 20], ["PH2", "Physics", 3, 5]]);
+});
+
+test("a failed event request only warns if the printed report cannot cover that assessment", async () => {
+  const args = { instituteid: "I", companyid: "C", registrationid: "R", registrationcode: "S" };
+  for (const [event, complete, expectedWarning] of [
+    ["TEST-1", true, false], ["P1", true, true], ["TEST-1", false, true],
+  ] as const) {
+    let partial = false;
+    const lines = ["Subject Code", "T1", "OM/FM", "OW/WT", "Physics", "18/20"];
+    if (complete) lines.push("9/10");
+    const stream = lines.map(line => "(" + line + ") Tj").join("\n");
+    const rows = await fetchMarkRows({
+      async getEncrypted() { return {}; },
+      async getBuffer() { return Buffer.from("stream\nBT\n" + stream + "\nET\nendstream"); },
+      async postEncrypted(path) {
+        if (path.endsWith("getstudentexamevents")) return { response: { eventcode: {
+          examevent: [{ exameventid: "evt", exameventdesc: event }],
+        } } };
+        throw new RequestTimeoutError();
+      },
+    }, { ...args, onIncomplete: () => { partial = true; } });
+    assert.equal(rows.length, 1);
+    assert.equal(partial, expectedWarning);
+  }
+});
+
+test("marks use matching units and exclude absence, malformed values and unknown maxima from totals", () => {
+  const input = [
+    { eventcode: "TEST-1", obtainedmarks: 18, weightage: 10 },
+    { eventcode: "P1", obtainedWeightage: 3, fullmarks: 50, weightage: 5 },
+    { eventcode: "T2", obtainedmarks: "AB", obtainedWeightage: 0, weightage: 5 },
+    { eventcode: "T3", obtainedmarks: "12abc", fullmarks: 20 },
+  ].map(row => ({ ...row, subjectcode: "S" }));
+  const marks = mapRecentMarks(input);
+  assert.deepEqual(marks.map(m => [m.marks, m.max]), [[18, undefined], [3, 5]]);
+  assert.deepEqual(summarizeMarks(marks.map(m => ({ ...m, obtained: m.marks }))),
+    { scored: 3, maximum: 5, percentage: 60, counted: 1 });
+  for (const name of ["Marks", "Test", "Viva", "TEST-10"]) assert.equal(matchesAssessment(name, "T1"), false);
+  assert.equal(matchesAssessment("TEST-II", "T2"), true);
+  assert.equal(matchesAssessment("PRACTICAL-1", "P1"), true);
+  assert.equal(matchesAssessment("Viva", "ALL"), true);
+});
+
+test("printed reports retain subject and event alignment across wrapped scores and repeated page headers", () => {
+  const header = ["Subject Code", "TEST-3", "ATTEN", "TEST-1", "OM/FM", "OW/WT"];
+  const body = ["SOFTWARE", "ENGINEERING", "(CS105)", "18.0/", "35.0", "18.0/35.0",
+    "-", "-", "12.0/", "15.0", "12.0/15.0"];
+  const rows = parsePdfMarks([...header, ...body, "Page 1", ...header,
+    "SECOND COURSE (S2)", "AB/35", "-", "-", "-", "0/15", "0/15"].join("\n"));
+  assert.deepEqual(rows.map(r => [r.subjectcode, r.eventcode, r.obtainedmarks, r.fullmarks]), [
+    ["CS105", "TEST-3", 18, 35], ["CS105", "TEST-1", 12, 15], ["S2", "TEST-1", 0, 15],
+  ]);
+});
+
+test("event fetch visits events beyond eight, keeps their labels, and distinguishes failure from empty", async () => {
+  const events = Array.from({ length: 9 }, (_, i) => ({ exameventid: String(i), exameventdesc: "Event " + i }));
+  const args = { instituteid: "I", companyid: "C", registrationid: "R" };
+  let partial = false;
+  const transport: DashboardTransport = {
+    async getEncrypted() { return {}; },
+    async postEncrypted(path, data) {
+      if (path.endsWith("getstudentexamevents")) return { response: { eventcode: { examevent: events } } };
+      if (data.exameventid === "7") throw new Error("unavailable");
+      return { response: { viewmarksbystudent: data.exameventid === "8" ? [{ subjectcode: "S", marks: 0, fullmarks: 10 }] : [] } };
+    },
+  };
+  const rows = await fetchMarkRows(transport, { ...args, onIncomplete: () => { partial = true; } });
+  assert.equal(partial, true);
+  assert.equal(mapRecentMarks(rows)[0].event, "Event 8");
+  await assert.rejects(fetchMarkRows({ ...transport, async postEncrypted() { throw new Error("offline"); } }, args), /offline/);
+});
 
 test("portalExam: normalizeDateString preserves space before time and parses in IST", () => {
   const normalized = normalizeDateString("20/11/2026 09:30 AM");
