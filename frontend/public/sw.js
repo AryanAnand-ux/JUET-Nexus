@@ -42,7 +42,7 @@ const OFFLINE_HTML = `<!doctype html>
     .card { max-width:360px; padding:28px 24px; border-radius:20px; background:#18181B; border:1px solid #27272A; }
     h1 { font-size:18px; margin:0 0 8px; }
     p { font-size:14px; color:#A1A1AA; margin:0 0 20px; line-height:1.5; }
-    button { background:#6246C7; color:#fff; border:0; border-radius:12px; padding:10px 18px;
+    button { background:#F4F4F5; color:#0F0F10; border:0; border-radius:12px; padding:10px 18px;
              font-size:14px; font-weight:600; cursor:pointer; }
   </style>
 </head>
