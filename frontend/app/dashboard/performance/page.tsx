@@ -10,7 +10,9 @@ import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { logoutAndRedirect } from "@/utils/logout";
+import { SemesterHeading } from "@/components/SemesterHeading";
 import { PerformanceHub } from "@/components/PerformanceHub";
+import { usePerformanceSemester } from "@/hooks/usePerformanceSemester";
 import { useDashboard } from "@/hooks/useDashboard";
 import { useHydrated } from "@/hooks/useHydrated";
 import { loadSession } from "@/lib/session";
@@ -48,8 +50,9 @@ export default function PerformancePage() {
     }
   }, [router, isHydrated]);
 
-  const { data, isLoading, isRefreshing, error, invalidateCache, cachedAt } =
-    useDashboard(activeEnrollment);
+  const dashboard = useDashboard(activeEnrollment, true);
+  const { data, isLoading, isRefreshing, error, invalidateCache, registrations, selectedId, selectSemester } =
+    usePerformanceSemester(dashboard, activeEnrollment, true);
   const toast = useToast();
   const [isSyncing, setIsSyncing] = React.useState(false);
 
@@ -67,6 +70,9 @@ export default function PerformancePage() {
 
   if (!activeEnrollment) return null;
 
+  const hasResults = Boolean(data?.performance.marksFetchedAt || data?.performance.recentMarks?.length || data?.detailedMarks?.length);
+  const loadingMarks = (isLoading || isRefreshing) && !hasResults;
+
   return (
     <DashboardLayout
       studentName={data?.student.name || "Loading..."}
@@ -74,21 +80,26 @@ export default function PerformancePage() {
       attendanceRecords={data?.attendance}
       onRefresh={handleSync}
       isRefreshing={isSyncing || isLoading || isRefreshing}
-      lastSyncedAt={cachedAt}
+      lastSyncedAt={data?.performance.marksFetchedAt ? new Date(data.performance.marksFetchedAt) : null}
     >
       {/* Header bar and Navigation */}
+      <div className="flex items-center gap-2 mb-2">
+        <Link
+          href="/dashboard"
+          className="text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink-strong)] flex items-center gap-1 transition-colors"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" /> Back to Attendance
+        </Link>
+      </div>
       <div className="mb-8">
-        <div className="flex items-center gap-2 mb-2">
-          <Link
-            href="/dashboard"
-            className="text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink-strong)] flex items-center gap-1 transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to Attendance
-          </Link>
-        </div>
-        <h1 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
-          Academic Performance
-        </h1>
+        <SemesterHeading
+          title="Academic Performance"
+          currentSemester={data?.student.semester}
+          currentRegistration={registrations?.[0]}
+          registrations={registrations}
+          selectedId={selectedId}
+          selectSemester={selectSemester}
+        />
       </div>
 
       {error && (
@@ -99,11 +110,15 @@ export default function PerformancePage() {
         />
       )}
 
-      {isLoading && !data ? (
+      {loadingMarks && (
         <LoadingSkeleton />
-      ) : data ? (
-        <PerformanceHub performance={data.performance} detailedMarks={data.detailedMarks} />
-      ) : (
+      )}
+      {data && (
+        <div hidden={loadingMarks || Boolean(error && !hasResults)}>
+          <PerformanceHub performance={data.performance} detailedMarks={data.detailedMarks} />
+        </div>
+      )}
+      {!data && !loadingMarks && !error && (
         <div className="border border-[var(--line-subtle)] rounded-[24px] bg-[var(--surface-card)] p-12 text-center shadow-card">
           <p className="text-sm text-[var(--ink-muted)]">
             No academic performance data available for this semester.

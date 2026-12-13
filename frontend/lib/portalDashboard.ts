@@ -4,8 +4,7 @@
  * Assembles the shared `DashboardResponse` contract from the portal's JSON
  * endpoints so the frontend never knows which backend served it. Every request
  * shape below was taken from the portal's own Angular bundle
- * (`/studentportal/main.*.js`), not guessed, and every response shape is pinned
- * by a captured live fixture in `tests/fixtures/`.
+ * (`/studentportal/main.*.js`), not guessed, and the parser tests exercise representative response shapes.
  *
  * Endpoint map (all POST unless noted):
  *   studentInfo     /studentsgpacgpa/loadData
@@ -48,6 +47,7 @@ import type {
   DetailedCourseMarks,
   ExamEvent,
   NoticeRecord,
+  MarksRegistration,
   PerformanceData,
   RegisteredCourse,
   SemesterRecord,
@@ -60,7 +60,7 @@ import {
   parseDetailLink,
   type PortalRegistration,
 } from "./portalAttendance.ts";
-import { normalizeExamEvents } from "./portalExam.ts";
+import { normalizeExamEvents, parseExamDateTime } from "./portalExam.ts";
 
 // ---------------------------------------------------------------------------
 // Endpoints
@@ -116,7 +116,7 @@ interface PortalSemesterRow {
   earned?: unknown;
 }
 
-export interface PortalMarkRow {
+export interface PortalMarkRow extends Record<string, unknown> {
   subjectcode?: unknown;
   subjectdesc?: unknown;
   eventcode?: unknown;
@@ -143,9 +143,9 @@ function num(value: unknown): number {
 }
 
 function optionalNum(value: unknown): number | undefined {
-  if (value === null || value === undefined || value === "") return undefined;
-  const n = typeof value === "number" ? value : parseFloat(String(value));
-  return Number.isFinite(n) ? n : undefined;
+  if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
 }
 
 function firstNumber(...values: unknown[]): number {
@@ -487,16 +487,11 @@ export async function extractTextFromPdf(pdfBuffer: Uint8Array): Promise<string>
     const streamEnd = indexOfAscii(pdfBuffer, "endstream", dataStart);
     if (streamEnd === -1) break;
 
-    let rawData = pdfBuffer.subarray(dataStart, streamEnd);
-    while (
-      rawData.length > 0 &&
-      (rawData[rawData.length - 1] === 0x0a ||
-        rawData[rawData.length - 1] === 0x0d ||
-        rawData[rawData.length - 1] === 0x20 ||
-        rawData[rawData.length - 1] === 0x00)
-    ) {
-      rawData = rawData.subarray(0, rawData.length - 1);
-    }
+    // Strip only the PDF stream delimiter. A compressed checksum may itself end in whitespace or NUL.
+    let dataEnd = streamEnd;
+    if (pdfBuffer[dataEnd - 1] === 0x0a) dataEnd--;
+    if (pdfBuffer[dataEnd - 1] === 0x0d) dataEnd--;
+    const rawData = pdfBuffer.subarray(dataStart, dataEnd);
 
     if (rawData.length >= 2 && rawData[0] === 0x78) {
       try {
@@ -523,9 +518,11 @@ export async function extractTextFromPdf(pdfBuffer: Uint8Array): Promise<string>
   return allText.join("\n");
 }
 
-export function parsePdfMarks(rawText: string): PortalMarkRow[] {
+export function parsePdfMarks(rawText: string, onTable?: (events: string[], complete: boolean) => void): PortalMarkRow[] {
   if (!rawText) return [];
   const lines = rawText
+    // Narrow OM/FM columns can wrap "18.0/" and "35.0" onto separate PDF text lines.
+    .replace(/^(\s*(?:-?\d+(?:\.\d+)?|AB|Absent)\s*\/)\s*\n\s*(-?\d+(?:\.\d+)?)\s*$/gim, "$1$2")
     .split("\n")
     .map((l) => l.replace(/\\([()])/g, "$1").trim())
     .filter((l) => l.length > 0 && l !== "\u00a0");
@@ -534,7 +531,7 @@ export function parsePdfMarks(rawText: string): PortalMarkRow[] {
     /^-?\d+(?:\.\d+)?\s*\/\s*-?\d+(?:\.\d+)?$/.test(line) ||
     line === "-" ||
     line === "--" ||
-    /^(?:ab|absent|na|n\/a)$/i.test(line);
+    /^(?:ab|absent|na|n\/a)(?:\s*\/\s*\d+(?:\.\d+)?)?$/i.test(line);
   const isMarker = (line: string) => /om\s*\/\s*fm/i.test(line) || /ow\s*\/\s*wt/i.test(line) || /^obtained/i.test(line) || /^max/i.test(line) || /^weight/i.test(line);
   const isFooter = (line: string) => /^legend$/i.test(line) || /^description/i.test(line) || /^note[:\s]/i.test(line) || /^page\s+\d+/i.test(line);
 
@@ -544,6 +541,12 @@ export function parsePdfMarks(rawText: string): PortalMarkRow[] {
   }
   if (subjCodeIdx === -1) return [];
 
+  // A printed report can repeat the table header after each page footer.
+  const headers = lines.flatMap((line, index) => line === lines[subjCodeIdx] ? [index] : []);
+  if (headers.length > 1) {
+    return headers.flatMap((start, i) => parsePdfMarks(lines.slice(start, headers[i + 1]).join("\n"), onTable));
+  }
+
   // Event labels appear after subject header and before score/header markers.
   const events: string[] = [];
   let idx = subjCodeIdx + 1;
@@ -551,7 +554,7 @@ export function parsePdfMarks(rawText: string): PortalMarkRow[] {
     const line = lines[idx];
     if (isMarker(line) || isScoreCell(line)) break;
     if (isFooter(line)) return [];
-    if (!/^subject$/i.test(line) && !/^course$/i.test(line)) events.push(line);
+    if (!/^(?:subject|course)(?:\s+name)?$/i.test(line)) events.push(line);
     idx++;
   }
   if (events.length === 0) return [];
@@ -562,9 +565,11 @@ export function parsePdfMarks(rawText: string): PortalMarkRow[] {
   const blocks: SubjectBlock[] = [];
   let current: SubjectBlock | null = null;
   const cellsNeeded = events.length * 2;
+  let complete = true;
 
   const flush = () => {
     if (!current) return;
+    if (current.cells.length !== cellsNeeded) complete = false;
     if (current.cells.length > 0) {
       while (current.cells.length < cellsNeeded) current.cells.push("-");
       blocks.push(current);
@@ -579,6 +584,7 @@ export function parsePdfMarks(rawText: string): PortalMarkRow[] {
 
     if (isScoreCell(line)) {
       if (!current) {
+        complete = false;
         // orphan score cell; ignore
         continue;
       }
@@ -623,7 +629,7 @@ export function parsePdfMarks(rawText: string): PortalMarkRow[] {
 
       const onlyCode = trimmed.match(/^\(([A-Z0-9_./-]+)\)$/i);
       if (onlyCode) {
-        subjectcode = subjectcode || onlyCode[1].trim();
+        subjectcode = onlyCode[1].trim();
         continue;
       }
 
@@ -636,7 +642,7 @@ export function parsePdfMarks(rawText: string): PortalMarkRow[] {
         continue;
       }
 
-      if (!subjectcode && /^[A-Z0-9]{2,}[A-Z0-9._/-]*$/i.test(trimmed) && trimmed.length <= 20 && !/\s/.test(trimmed)) {
+      if (!subjectcode && /^[A-Z0-9]{2,}[A-Z0-9._/-]*$/i.test(trimmed) && trimmed.length <= 20 && /\d/.test(trimmed) && !/\s/.test(trimmed)) {
         subjectcode = trimmed;
         continue;
       }
@@ -651,21 +657,9 @@ export function parsePdfMarks(rawText: string): PortalMarkRow[] {
     for (let e = 0; e < events.length; e++) {
       const omFm = block.cells[e * 2] ?? "-";
       const owWt = block.cells[e * 2 + 1] ?? "-";
-      if (!omFm || omFm === "-" || omFm === "--" || !omFm.includes("/")) continue;
-
-      const parts = omFm.split("/").map((p) => parseFloat(p.trim()));
-      const obtained = Number.isFinite(parts[0]) ? parts[0] : 0;
-      const max = Number.isFinite(parts[1]) ? parts[1] : 0;
-
-      const wtParts = owWt && owWt !== "-" && owWt !== "--" && owWt.includes("/")
-        ? owWt.split("/").map((p) => parseFloat(p.trim()))
-        : [];
-      const hasWt =
-        wtParts.length >= 2 &&
-        Number.isFinite(wtParts[0]) &&
-        Number.isFinite(wtParts[1]);
-      const obtainedWeightage = hasWt ? wtParts[0] : undefined;
-      const weightage = hasWt ? wtParts[1] : undefined;
+      const [obtained, max] = omFm.split("/").map(optionalNum);
+      const [obtainedWeightage, weightage] = owWt.split("/").map(optionalNum);
+      if (obtained === undefined && (!/^--?$/.test(omFm) || obtainedWeightage === undefined)) continue;
 
       rows.push({
         subjectcode: subjectcode || subjectdesc,
@@ -679,6 +673,7 @@ export function parsePdfMarks(rawText: string): PortalMarkRow[] {
     }
   }
 
+  onTable?.(events, complete && blocks.length > 0);
   return rows;
 }
 
@@ -698,7 +693,7 @@ function findMarkRowsDeep(payload: unknown): PortalMarkRow[] {
         if (objects.length > 0) {
           const score = (o: Record<string, unknown>) =>
             (o.subjectcode || o.subjectCode || o.subjectdesc || o.subjectDesc || o.subject ? 1 : 0) +
-            (o.obtainedmarks || o.obtainedMarks || o.marks || o.obtained ? 1 : 0) +
+            (getMarkField(o, "obtainedmarks", "marks", "obtained", "obtainedWeightage") != null ? 1 : 0) +
             (o.eventcode || o.eventCode || o.exameventid || o.examEventId || o.event ? 1 : 0);
           const plausible = objects.filter((o) => score(o) >= 2);
           if (plausible.length > 0) out.push(...(plausible as unknown as PortalMarkRow[]));
@@ -721,10 +716,14 @@ function findMarkRowsDeep(payload: unknown): PortalMarkRow[] {
 }
 
 function extractMarkRowsFromPayload(rawResponse: unknown, path: string): PortalMarkRow[] {
+  if ((rawResponse as { status?: { responseStatus?: string } })?.status?.responseStatus === "Failure") {
+    extractDashboardResponse(rawResponse, path, true);
+    return [];
+  }
   try {
     const response = extractDashboardResponse(rawResponse, path, true);
     const direct = (response as any).viewmarksbystudent;
-    if (Array.isArray(direct)) return direct as PortalMarkRow[];
+    if (Array.isArray(direct)) return direct.filter(row => row && typeof row === "object");
     const deep = findMarkRowsDeep(response);
     if (deep.length > 0) return deep;
   } catch {
@@ -732,6 +731,12 @@ function extractMarkRowsFromPayload(rawResponse: unknown, path: string): PortalM
   }
   const deepRaw = findMarkRowsDeep(rawResponse);
   return deepRaw;
+}
+
+function assessmentKey(value: string): string {
+  return value.trim().toUpperCase().replace(/\s+/g, " ")
+    .replace(/^(?:TEST|T)[ _-]*(\d+)$/, "T$1")
+    .replace(/^(?:PRACTICAL|P)[ _-]*(\d+)$/, "P$1");
 }
 
 export async function fetchMarkRows(
@@ -742,10 +747,13 @@ export async function fetchMarkRows(
     companyid: string;
     registrationcode?: string;
     enrollment?: string;
+    onIncomplete?: () => void;
     onEventsDiscovered?: (events: ExamEvent[]) => void;
   }
 ): Promise<PortalMarkRow[]> {
   const pdfRows: PortalMarkRow[] = [];
+  const reportEvents = new Set<string>();
+  let reportIntact = true;
   const jsonRows: PortalMarkRow[] = [];
 
   // Strategy 1 (PDF), Strategy 2 (base JSON), and Strategy 3a primary events query
@@ -772,7 +780,10 @@ export async function fetchMarkRows(
   if (pdfSettled.status === "fulfilled" && pdfSettled.value && pdfSettled.value.length > 0) {
     try {
       const rawText = await extractTextFromPdf(pdfSettled.value);
-      const reportRows = parsePdfMarks(rawText);
+      const reportRows = parsePdfMarks(rawText, (events, complete) => {
+        if (!complete) reportIntact = false;
+        for (const event of events) reportEvents.add(assessmentKey(event));
+      });
       if (reportRows.length > 0) {
         pdfRows.push(...reportRows);
       }
@@ -781,20 +792,24 @@ export async function fetchMarkRows(
     }
   }
 
+  // An unavailable report cannot confirm an empty marks table when JSON is also empty.
+  const reportError = pdfSettled.status === "rejected" ? pdfSettled.reason : undefined;
+  let marksError: unknown = baseJsonSettled.status === "rejected" ? baseJsonSettled.reason : undefined;
   if (baseJsonSettled.status === "fulfilled" && baseJsonSettled.value) {
     try {
       const baseRows = extractMarkRowsFromPayload(baseJsonSettled.value, EXAM_MARKS_PATH);
       if (baseRows.length > 0) {
         jsonRows.push(...baseRows);
       }
-    } catch {
-      // Tolerant
+    } catch (error) {
+      marksError = error;
     }
   }
 
   // Strategy 3: Multi-event query.
   const knownEventIds = new Set<string>();
-  const seenEventKeys = new Set<string>();
+  const eventNames = new Map<string, string>();
+  const seenEventKeys = new Set<object>();
 
   const addEventId = (id: unknown) => {
     const s = String(id ?? "").trim();
@@ -825,6 +840,7 @@ export async function fetchMarkRows(
   const consumeEventResponse = (eventRes: any) => {
     const normalizedEvents = normalizeExamEvents(eventRes);
     if (normalizedEvents.length > 0) {
+      for (const ev of normalizedEvents) eventNames.set(ev.exameventid, ev.exameventdesc);
       args.onEventsDiscovered?.(normalizedEvents);
     }
 
@@ -851,49 +867,55 @@ export async function fetchMarkRows(
   // Fallback variants only if the primary events query rejected (e.g. schema mismatch),
   // not when it succeeded with 200/204 and simply had no events for this semester.
   if (knownEventIds.size === 0 && primaryEventSettled.status === "rejected") {
+    let eventsAvailable = false;
     for (let i = 1; i < eventPayloadVariants.length; i++) {
       try {
         const eventRes = (await transport.postEncrypted(GET_EVENTS_PATH, eventPayloadVariants[i])) as any;
         consumeEventResponse(eventRes);
+        eventsAvailable = true;
         if (knownEventIds.size > 0) break;
       } catch {
         // Tolerant
       }
     }
+    if (!eventsAvailable) marksError ??= primaryEventSettled.reason;
   }
 
   // 3b: Track events already returned in baseJson so Step 3c avoids duplicate EXAM_MARKS_PATH calls
   const alreadyQueriedEventIds = new Set<string>();
+  const incompleteEventIds = new Set<string>();
   for (const row of jsonRows) {
     const id = String(
       (row as any).exameventid ?? (row as any).examEventId ?? (row as any).eventid ?? ""
     ).trim();
     if (id) {
-      alreadyQueriedEventIds.add(id);
+      if (readScore(row)) alreadyQueriedEventIds.add(id);
+      else incompleteEventIds.add(id);
       addEventId(id);
     }
   }
 
   // 3c: For each remaining event ID not yet covered by baseJson, query marks
-  // Cap to at most 8 events to prevent request storms against CampusLynx.
-  const pendingEventIds = [...knownEventIds].filter((id) => !alreadyQueriedEventIds.has(id)).slice(0, 8);
-  if (pendingEventIds.length > 0) {
-    const perEventPromises = pendingEventIds.map(async (exameventid) => {
-      try {
-        const rawRes = await transport.postEncrypted(EXAM_MARKS_PATH, {
-          instituteid: args.instituteid,
-          registrationid: args.registrationid,
-          companyid: args.companyid,
-          exameventid,
-        });
-        return extractMarkRowsFromPayload(rawRes, EXAM_MARKS_PATH);
-      } catch {
-        return [] as PortalMarkRow[];
-      }
+  // Bound simultaneous requests while still checking every uncovered event.
+  const failedEventIds: string[] = [];
+  const pendingEventIds = [...knownEventIds].filter((id) => !alreadyQueriedEventIds.has(id) || incompleteEventIds.has(id));
+  for (let i = 0; i < pendingEventIds.length; i += 3) {
+    const perEventPromises = pendingEventIds.slice(i, i + 3).map(async (exameventid) => {
+      const rawRes = await transport.postEncrypted(EXAM_MARKS_PATH, {
+        instituteid: args.instituteid,
+        registrationid: args.registrationid,
+        companyid: args.companyid,
+        exameventid,
+      });
+      return extractMarkRowsFromPayload(rawRes, EXAM_MARKS_PATH).map(row => ({ ...row, exameventid: row.exameventid ?? exameventid }));
     });
 
     const perEventResults = await Promise.allSettled(perEventPromises);
-    for (const res of perEventResults) {
+    for (const [offset, res] of perEventResults.entries()) {
+      if (res.status === "rejected") {
+        marksError = res.reason;
+        failedEventIds.push(pendingEventIds[i + offset]);
+      }
       if (res.status === "fulfilled" && res.value.length > 0) {
         jsonRows.push(...res.value);
       }
@@ -906,10 +928,11 @@ export async function fetchMarkRows(
   const descToCode = new Map<string, string>();
   for (const row of jsonRows) {
     const r = row as Record<string, unknown>;
-    const code = norm(r.subjectcode || r.subjectCode || r.code);
-    const desc = norm(r.subjectdesc || r.subjectDesc || r.subjectname || r.subjectName || r.subject);
+    const code = norm(getMarkField(r, "subjectcode", "code"));
+    const desc = norm(getMarkField(r, "subjectdesc", "subjectname", "subject"));
     if (code && desc && code !== desc) {
-      descToCode.set(desc, code);
+      if (!descToCode.has(desc)) descToCode.set(desc, code);
+      else if (descToCode.get(desc) !== code) descToCode.set(desc, "");
     }
   }
 
@@ -923,30 +946,33 @@ export async function fetchMarkRows(
       return { ...row, subjectcode: mappedCode };
     }
     return row;
-  });
+  }).filter(row => !(norm(row.subjectcode) === norm(row.subjectdesc) && descToCode.get(norm(row.subjectdesc)) === ""));
 
-  // Deduplicate rows, preferring richer JSON rows over PDF rows when both exist.
-  // Match by both (subjectcode + event) and (subjectdesc + event) so rows with
-  // missing codes in one source still collapse cleanly.
+  // Prefer usable JSON scores. A title alone cannot identify two coded courses.
   const seenKeys = new Set<string>();
   const deduped: PortalMarkRow[] = [];
   for (const row of [...jsonRows, ...enrichedPdfRows]) {
-    const r = row as Record<string, unknown>;
-    const code = norm(r.subjectcode || r.subjectCode || r.code);
-    const desc = norm(r.subjectdesc || r.subjectDesc || r.subjectname || r.subjectName || r.subject);
-    const ev = norm(r.eventcode || r.eventCode || r.eventdesc || r.eventDesc || r.event || r.exameventid);
-    if (!code && !desc && !ev) continue;
-
-    const codeKey = code ? `C:${code}:::${ev}` : "";
-    const descKey = desc ? `D:${desc}:::${ev}` : "";
-    if ((codeKey && seenKeys.has(codeKey)) || (descKey && seenKeys.has(descKey))) {
-      continue;
-    }
-    if (codeKey) seenKeys.add(codeKey);
-    if (descKey) seenKeys.add(descKey);
-    deduped.push(row);
+    const score = readScore(row);
+    const absent = /^(?:ab|absent)$/i.test(text(getMarkField(row, "obtainedmarks", "marks", "obtained")));
+    if (!score && !absent) continue;
+    const subject = norm(getMarkField(row, "subjectcode", "code") || getMarkField(row, "subjectdesc", "subjectname", "subject"));
+    if (!subject) continue;
+    const id = text(getMarkField(row, "exameventid", "eventid"));
+    const event = markEvent(row) || eventNames.get(id) || id;
+    const key = JSON.stringify([subject, assessmentKey(event)]);
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    if (score) deduped.push(event ? { ...row, eventcode: event } : row);
   }
-
+  if (marksError) {
+    if (!deduped.length) throw marksError;
+    const reportCoversFailures = reportIntact && pdfRows.length > 0 && failedEventIds.every(id =>
+      reportEvents.has(assessmentKey(eventNames.get(id) || id))
+    );
+    const allEventsFetched = eventNames.size > 0 && failedEventIds.length === 0;
+    if (!reportCoversFailures && !allEventsFetched) args.onIncomplete?.();
+  }
+  if (!deduped.length && reportError && reportError.httpStatus !== 404) throw reportError;
   return deduped;
 }
 
@@ -963,136 +989,49 @@ function getMarkField(row: Record<string, unknown>, ...keys: string[]): unknown 
   return undefined;
 }
 
-/** Group per-event rows into one entry per subject, preserving portal order. */
-export function mapDetailedMarks(rows: PortalMarkRow[]): DetailedCourseMarks[] {
-  const bySubject = new Map<string, DetailedCourseMarks>();
-  for (const rawRow of rows) {
-    const row = rawRow as Record<string, unknown>;
-    const rawCode = text(getMarkField(row, "subjectcode", "subjectCode", "code"));
-    const rawSubject = text(getMarkField(row, "subjectdesc", "subjectDesc", "subjectname", "subjectName", "subject"));
-    const displayKey = rawCode || rawSubject;
-    if (!displayKey) continue;
-    const key = displayKey.toUpperCase();
-
-    let entry = bySubject.get(key);
-    if (!entry) {
-      const newEntry: DetailedCourseMarks = {
-        subject: rawSubject || rawCode,
-        code: rawCode || displayKey,
-        components: [],
-        total: 0,
-      };
-      bySubject.set(key, newEntry);
-      entry = newEntry;
-    }
-
-    const eventName = text(
-      getMarkField(
-        row,
-        "eventcode",
-        "eventCode",
-        "eventdesc",
-        "eventDesc",
-        "exameventdesc",
-        "exameventcode",
-        "examevent",
-        "event",
-        "eventName",
-        "eventname",
-        "examEvent",
-        "test",
-        "testname",
-        "assessment"
-      )
-    ) || "Marks";
-
-    const rawObtained = optionalNum(
-      getMarkField(row, "obtainedmarks", "obtainedMarks", "marks", "obtained")
-    );
-    const rawMax = optionalNum(
-      getMarkField(row, "fullmarks", "fullMarks", "maxmarks", "maxMarks")
-    );
-    const wtObtained = optionalNum(getMarkField(row, "obtainedWeightage"));
-    const wtMax = optionalNum(getMarkField(row, "weightage"));
-
-    const obtained = rawObtained ?? wtObtained;
-    if (obtained === undefined) continue;
-    const max = rawMax ?? wtMax ?? 0;
-
-    entry.components.push({
-      name: eventName,
-      obtained,
-      max,
-    });
-    entry.total = Math.round((entry.total + obtained) * 10) / 10;
-  }
-  return [...bySubject.values()];
+function markEvent(row: PortalMarkRow): string {
+  return text(getMarkField(row, "eventcode", "eventdesc",
+    "exameventdesc", "exameventcode", "examevent", "event", "eventname", "test", "testname", "assessment"));
 }
 
-/** First ten mark rows, mirroring the WebKiosk parser's `recentMarks[0..10]`. */
-export function mapRecentMarks(rows: PortalMarkRow[]): Array<{
-  subject: string;
-  marks: number;
-  code?: string;
-  event?: string;
-  max?: number;
-}> {
-  const mapped: Array<{
-    subject: string;
-    marks: number;
-    code?: string;
-    event?: string;
-    max?: number;
-  }> = [];
-
-  for (const rawRow of rows) {
-    const row = rawRow as Record<string, unknown>;
-    const subject =
-      text(getMarkField(row, "subjectdesc", "subjectDesc", "subjectname", "subjectName", "subject")) ||
-      text(getMarkField(row, "subjectcode", "subjectCode", "code"));
-    const code = text(getMarkField(row, "subjectcode", "subjectCode", "code"));
-    const event = text(
-      getMarkField(
-        row,
-        "eventcode",
-        "eventCode",
-        "eventdesc",
-        "eventDesc",
-        "exameventdesc",
-        "exameventcode",
-        "examevent",
-        "event",
-        "eventName",
-        "eventname",
-        "examEvent",
-        "test",
-        "testname",
-        "assessment"
-      )
-    );
-    const rawObtained = optionalNum(
-      getMarkField(row, "obtainedmarks", "obtainedMarks", "marks", "obtained")
-    );
-    const rawMax = optionalNum(
-      getMarkField(row, "fullmarks", "fullMarks", "maxmarks", "maxMarks")
-    );
-    const wtObtained = optionalNum(getMarkField(row, "obtainedWeightage"));
-    const wtMax = optionalNum(getMarkField(row, "weightage"));
-
-    const marks = rawObtained ?? wtObtained;
-    if (marks === undefined) continue;
-    const max = rawMax ?? wtMax ?? 0;
-
-    mapped.push({
-      subject,
-      marks,
-      code: code || undefined,
-      event: event || undefined,
-      max: max || undefined,
-    });
+function readScore(row: PortalMarkRow) {
+  const fields = row;
+  const raw = getMarkField(fields, "obtainedmarks", "marks", "obtained");
+  const obtained = optionalNum(raw);
+  if (obtained !== undefined) {
+    return { marks: obtained, max: optionalNum(getMarkField(fields, "fullmarks", "maxmarks")) };
   }
+  // Explicit absence or other nonnumeric raw result takes precedence over a weighted zero.
+  if (text(raw)) return undefined;
+  const weighted = optionalNum(getMarkField(fields, "obtainedWeightage"));
+  if (weighted !== undefined) return { marks: weighted, max: optionalNum(getMarkField(fields, "weightage")) };
+}
 
-  return mapped;
+export function mapRecentMarks(rows: PortalMarkRow[]): NonNullable<PerformanceData["recentMarks"]> {
+  return rows.flatMap((row) => {
+    const fields = row;
+    const code = text(getMarkField(fields, "subjectcode", "code"));
+    const subject = text(getMarkField(fields, "subjectdesc", "subjectname", "subject")) || code;
+    const score = readScore(row);
+    return subject && score ? [{ subject, code: code || undefined, event: markEvent(row) || undefined, ...score }] : [];
+  });
+}
+
+export function mapDetailedMarks(rows: PortalMarkRow[]): DetailedCourseMarks[] {
+  return groupMarks(mapRecentMarks(rows));
+}
+
+function groupMarks(marks: NonNullable<PerformanceData["recentMarks"]>): DetailedCourseMarks[] {
+  const bySubject = new Map<string, DetailedCourseMarks>();
+  for (const mark of marks) {
+    const code = mark.code || mark.subject;
+    const key = code.toUpperCase();
+    const course: DetailedCourseMarks = bySubject.get(key) ?? { code, subject: mark.subject, components: [], total: 0 };
+    course.components.push({ name: mark.event || "Marks", obtained: mark.marks, max: mark.max ?? 0 });
+    course.total += mark.marks;
+    bySubject.set(key, course);
+  }
+  return [...bySubject.values()];
 }
 
 // ---------------------------------------------------------------------------
@@ -1172,52 +1111,44 @@ function orderCandidates(
   return [candidates[idx], ...candidates.slice(0, idx), ...candidates.slice(idx + 1)];
 }
 
-async function fetchMarkRowsWithFallback(
-  transport: DashboardTransport,
-  args: {
-    instituteid: string;
-    companyid: string;
-    enrollment?: string;
-    onEventsDiscovered?: (
-      entry: { registrationid: string; semester: string; availableEvents: ExamEvent[] }
-    ) => void;
-  },
-  registrations: PortalRegistration[]
-): Promise<PortalMarkRow[]> {
-  const candidates = orderCandidates(registrations, args.enrollment);
-  const key = args.enrollment?.trim().toUpperCase();
-  for (const reg of candidates) {
-    try {
-      const rows = await fetchMarkRows(transport, {
-        instituteid: args.instituteid,
-        registrationid: reg.registrationid!,
-        companyid: args.companyid,
-        registrationcode: reg.registrationcode,
-        enrollment: args.enrollment,
-        onEventsDiscovered: (availableEvents) => {
-          if (reg.registrationid && availableEvents.length > 0) {
-            args.onEventsDiscovered?.({
-              registrationid: reg.registrationid,
-              semester: reg.registrationdesc || reg.registrationcode || reg.registrationid,
-              availableEvents,
-            });
-          }
-        },
-      });
-      if (rows.length > 0) {
-        if (key && reg.registrationid) {
-          preferredRegistrationByEnrollment.set(key, reg.registrationid);
-        }
-        return rows;
-      }
-    } catch (err) {
-      if (isAuthError(err)) {
-        throw err;
-      }
-      // Try next registration
-    }
+/** The ERP list is already ordered by end date. Prefer a term that has started. */
+export function marksRegistrations(registrations: PortalRegistration[], now = Date.now()): MarksRegistration[] {
+  const available: MarksRegistration[] = [];
+  const future: MarksRegistration[] = [];
+  const seen = new Set<string>();
+  for (const { registrationid, registrationcode, registrationdesc, registrationdatefrom } of registrations) {
+    if (!registrationid || seen.has(registrationid)) continue;
+    seen.add(registrationid);
+    const start = Number(registrationdatefrom) || parseExamDateTime(String(registrationdatefrom ?? ""))?.getTime();
+    const options = start && start > now ? future : available;
+    options.push({ registrationid, registrationcode, registrationdesc });
   }
-  return [];
+  return [...available, ...future];
+}
+
+export async function fetchSemesterMarks(
+  transport: DashboardTransport,
+  args: { instituteid: string; companyid: string },
+  registration: MarksRegistration,
+  onEventsDiscovered?: (events: ExamEvent[]) => void,
+) {
+  let marksPartial = false;
+  const rows = await fetchMarkRows(transport, {
+    instituteid: args.instituteid,
+    companyid: args.companyid,
+    registrationid: registration.registrationid,
+    registrationcode: registration.registrationcode,
+    onIncomplete: () => { marksPartial = true; },
+    onEventsDiscovered,
+  });
+  const recentMarks = mapRecentMarks(rows);
+  return {
+    marksRegistrationId: registration.registrationid,
+    marksSemester: registration.registrationcode || registration.registrationdesc || registration.registrationid,
+    marksPartial,
+    recentMarks,
+    detailedMarks: groupMarks(recentMarks),
+  };
 }
 
 export async function fetchAttendanceWithFallback(
@@ -1290,9 +1221,8 @@ export async function fetchAttendanceWithFallback(
 }
 
 export interface AttendanceOverviewResult {
-  dashboard: DashboardResponse;
+  dashboard: DashboardResponse & { marksRegistrations: MarksRegistration[] };
   profile: CampusLynxProfile;
-  registrations: PortalRegistration[];
 }
 
 /**
@@ -1336,8 +1266,8 @@ export async function fetchAttendanceOverview(
 
   return {
     profile,
-    registrations,
     dashboard: {
+      marksRegistrations: marksRegistrations(registrations),
       student: {
         name: profile.name,
         enrollment: profile.enrollment,
@@ -1369,7 +1299,7 @@ export async function fetchPerformanceExtras(
   transport: DashboardTransport,
   args: CampusLynxDashboardArgs,
   profile: CampusLynxProfile,
-  registrations: PortalRegistration[]
+  registration: MarksRegistration
 ): Promise<{
   performance: PerformanceData;
   detailedMarks: DetailedCourseMarks[];
@@ -1395,22 +1325,18 @@ export async function fetchPerformanceExtras(
   ]);
 
   const [marksSettled, semestersSettled] = await Promise.allSettled([
-    fetchMarkRowsWithFallback(
-      transport,
-      {
-        instituteid: args.instituteid,
-        companyid: args.companyid,
-        enrollment: profile.enrollment || args.username,
-        onEventsDiscovered: (entry) => {
-          discoveredExamEvents.set(entry.registrationid, entry);
-        },
-      },
-      registrations
-    ),
+    fetchSemesterMarks(transport, args, registration, (availableEvents) => {
+      discoveredExamEvents.set(registration.registrationid, {
+        registrationid: registration.registrationid,
+        semester: registration.registrationdesc || registration.registrationcode || registration.registrationid,
+        availableEvents,
+      });
+    }),
     semesterPromise,
   ]);
 
-  const markRows = marksSettled.status === "fulfilled" ? marksSettled.value : [];
+  if (marksSettled.status === "rejected") throw marksSettled.reason;
+  const { detailedMarks, ...marks } = marksSettled.value;
   const semesterInfo =
     semestersSettled.status === "fulfilled" ? semestersSettled.value : null;
 
@@ -1424,9 +1350,9 @@ export async function fetchPerformanceExtras(
       currentSgpa: current?.sgpa ?? 0,
       cgpa: current?.cgpa ?? 0,
       semesters,
-      recentMarks: mapRecentMarks(markRows),
+      ...marks,
     },
-    detailedMarks: mapDetailedMarks(markRows),
+    detailedMarks,
     examEvents: Array.from(discoveredExamEvents.values()),
   };
 }

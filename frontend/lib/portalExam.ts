@@ -29,6 +29,7 @@ import type {
   ExamScheduleItem,
   ExamEvent,
   ExamSemester,
+  MarksRegistration,
 } from "@/types";
 import type { JuetSession } from "./session";
 
@@ -206,6 +207,35 @@ export function getExamTiming(item: Pick<ExamScheduleItem, "datetime" | "datetim
   return { completed, diffDays, nextAt };
 }
 
+// JUET's even term starts the calendar year, followed by the odd term.
+function termIndex(registration: MarksRegistration): number | undefined {
+  const label = registration.registrationcode || registration.registrationdesc || "";
+  const match = label.match(/^(20\d{2})[\s_-]*(ODD|EVE(?:N)?)(?:[\s_-]*SEM(?:ESTER)?)?$/i);
+  if (!match) return undefined;
+  return Number(match[1]) * 2 + Number(match[2].toUpperCase() === "ODD");
+}
+
+export function semesterLabel(
+  registration: MarksRegistration,
+  currentSemester?: string,
+  currentRegistration?: MarksRegistration,
+): string {
+  const label = registration.registrationdesc || registration.registrationcode || registration.registrationid;
+  const explicit = registration.registrationdesc?.trim().match(/^(?:SEM(?:ESTER)?[\s_-]*)?([1-9]\d?)$/i);
+  if (explicit) return `SEM ${explicit[1]}`;
+
+  const current = Number(currentSemester);
+  const term = termIndex(registration);
+  if (Number.isInteger(current) && current > 0 && currentRegistration && term !== undefined) {
+    const anchor = termIndex(currentRegistration);
+    if (anchor !== undefined) {
+      const semester = current + term - anchor;
+      if (semester > 0) return `SEM ${semester}`;
+    }
+  }
+  return label;
+}
+
 function semesterTimestamp(semester: ExamSemester): number {
   for (const key of ["registrationdateto", "registrationdatefrom"] as const) {
     const value = semester[key];
@@ -272,6 +302,7 @@ export function normalizeExamSemesters(raw: unknown): ExamSemester[] {
     semesters.push({
       registrationid,
       registrationdesc,
+      registrationcode: asText(rawRow.registrationcode) || undefined,
       registrationdateto: dateValue("registrationdateto"),
       registrationdatefrom: dateValue("registrationdatefrom"),
     });

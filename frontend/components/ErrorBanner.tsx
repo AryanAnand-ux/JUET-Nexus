@@ -23,6 +23,8 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
     error.code === "SESSION_EXPIRED" ||
     error.message?.toLowerCase().includes("authenticated");
 
+  const showLogin = Boolean(onLogin && (isAuthError || error.code === "SESSION_RENEWING"));
+
   const displayMessage = isAuthError
     ? "Your session has expired. You can reconnect below or sign in again."
     : error.message;
@@ -37,7 +39,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
         <p className="text-sm font-medium text-red-700 dark:text-red-300 font-nunito">
           {displayMessage}
         </p>
-        {(onRetry || onLogin) && (
+        {(onRetry || showLogin) && (
           <div className="mt-2 flex items-center gap-4">
             {onRetry && (
               <button
@@ -48,7 +50,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
                 Try again
               </button>
             )}
-            {onLogin && (
+            {showLogin && (
               <button
                 type="button"
                 onClick={onLogin}

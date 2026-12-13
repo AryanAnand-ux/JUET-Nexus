@@ -45,16 +45,14 @@ export default function ExamPage() {
   } = useExamSchedule(Boolean(activeEnrollment));
 
   // Read cached studentName & courseMap synchronously without triggering a dashboard fetch.
-  const { studentName, courseMap } = React.useMemo(() => {
+  const { studentName, courseMap, dashboardData } = React.useMemo(() => {
     const map: Record<string, string> = {};
     let name = "Student";
     if (!isHydrated || typeof window === "undefined" || !activeEnrollment) {
       return { studentName: name, courseMap: map };
     }
-    name = localStorage.getItem("studentName") || "Student";
+    const dashboardData = readCachedDashboard(activeEnrollment)?.data;
     try {
-      const cached = readCachedDashboard(activeEnrollment);
-      const dashboardData = cached?.data;
       if (dashboardData) {
         if (dashboardData?.student?.name) name = dashboardData.student.name;
         if (Array.isArray(dashboardData?.courses)) {
@@ -79,7 +77,7 @@ export default function ExamPage() {
     } catch {
       // Best-effort cache lookup
     }
-    return { studentName: name, courseMap: map };
+    return { studentName: name, courseMap: map, dashboardData };
   }, [isHydrated, activeEnrollment]);
 
   if (!activeEnrollment) return null;
@@ -93,6 +91,8 @@ export default function ExamPage() {
       lastSyncedAt={cachedAt}
     >
       <ExamScheduleSection
+        currentSemester={dashboardData?.student.semester}
+        currentRegistration={dashboardData?.marksRegistrations?.[0]}
         examData={examData}
         isLoading={isLoading}
         isRefreshing={isRefreshing}

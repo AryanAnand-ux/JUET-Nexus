@@ -1,8 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchExamSchedule, getExamTiming } from "../lib/portalExam.ts";
+import { fetchExamSchedule, getExamTiming, semesterLabel } from "../lib/portalExam.ts";
 
 const identity = { clientid: "client", instituteid: "institute" } as any;
+
+test("exam and performance labels count back from the profile even with gaps in the ERP list", () => {
+  const current = { registrationid: "now", registrationcode: "2026ODDSEM" };
+  assert.equal(semesterLabel(current, "5", current), "SEM 5");
+  assert.equal(semesterLabel(current, "3", current), "SEM 3");
+  assert.equal(semesterLabel({ registrationid: "prev", registrationcode: "2026EVESEM" }, "3", current), "SEM 2");
+  assert.equal(semesterLabel(current, undefined, current), current.registrationcode);
+  assert.equal(semesterLabel({ registrationid: "prev", registrationdesc: "2026 EVEN SEMESTER" }, "5", current), "SEM 4");
+  assert.equal(semesterLabel({ registrationid: "old", registrationcode: "2025ODDSEM" }, "5", current), "SEM 3");
+  assert.equal(semesterLabel({ registrationid: "first", registrationdesc: "Semester 1" }), "SEM 1");
+  assert.equal(semesterLabel({ registrationid: "extra", registrationdesc: "Summer" }, "5", current), "Summer");
+});
 
 test("same-day papers advance at their IST start and end times", () => {
   const morning = { datetime: "2026-11-20", datetimeupto: "09:00 AM – 12:00 PM" };

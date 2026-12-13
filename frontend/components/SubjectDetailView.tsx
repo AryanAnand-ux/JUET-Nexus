@@ -82,7 +82,7 @@ function SubjectDetailContent() {
     }
     const stored = session.enrollment;
     setEnrollment(stored);
-    setStudentName(session.name || localStorage.getItem("studentName") || stored);
+    setStudentName(readCachedDashboard(stored)?.data.student.name || session.name || stored);
 
     // If detailLink was not provided in the URL query string (direct visit or bookmark),
     // recover from dashboard cache (hydrating IndexedDB first if localStorage missed).

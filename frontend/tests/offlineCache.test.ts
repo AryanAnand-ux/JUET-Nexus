@@ -160,6 +160,10 @@ test("offlineCache: persists to IndexedDB, hydrates per student on startup, and 
   // Persist dashboard + exam + attendance detail for student A (and dashboard for student B)
   setCached(sessionCacheKey("dashboard", "231B001"), { student: { name: "Alice" } });
   setCached(sessionCacheKey("exam", "231B001", "default", "default"), { schedule: [{ course: "CS101" }] });
+  const marksA = sessionCacheKey("marks", "231B001", "same-registration");
+  const marksB = sessionCacheKey("marks", "231B002", "same-registration");
+  setCached(marksA, { score: 15 });
+  setCached(marksB, { score: 9 });
   const { idbSet } = await import("../lib/offlineDb.ts");
   await idbSet(
     "att_detail:231B001:CS101:link-1",
@@ -220,6 +224,8 @@ test("offlineCache: persists to IndexedDB, hydrates per student on startup, and 
     sessionCacheKey("exam", "231B001", "default", "default")
   );
   assert.equal(examA?.data.schedule[0].course, "CS101");
+  assert.deepEqual(getCached(marksA)?.data, { score: 15 });
+  assert.equal(getCached(marksB), null);
 
   assert.equal(hydratedDetails.length, 1);
   assert.equal(hydratedDetails[0].enrollment, "231B001");
@@ -229,6 +235,7 @@ test("offlineCache: persists to IndexedDB, hydrates per student on startup, and 
 
   // Re-hydrate student B into memCache + localStorage, then log out student A only
   await hydrateFeatureCacheFromIdb("231B002");
+  assert.deepEqual(getCached(marksB)?.data, { score: 9 });
   setCached(sessionCacheKey("dashboard", "231B002"), { student: { name: "Bob" } });
   await new Promise((r) => setTimeout(r, 20));
 
@@ -241,8 +248,10 @@ test("offlineCache: persists to IndexedDB, hydrates per student on startup, and 
   );
   assert.equal(
     Array.from(rows.values()).filter((r) => r.enrollment === "231B002").length,
-    1
+    2
   );
+  assert.equal(getCached(marksA), null);
+  assert.deepEqual(getCached(marksB)?.data, { score: 9 });
   assert.equal(
     Array.from(ls.keys()).some((k) => k.includes("231B001")),
     false,

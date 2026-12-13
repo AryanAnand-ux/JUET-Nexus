@@ -274,6 +274,8 @@ export function useExamSchedule(enabled = true) {
       }
 
       const enrollmentKey = session.enrollment.trim().toUpperCase();
+      const ownsSession = () => reqGen === examCacheGeneration &&
+        loadSession()?.enrollment.trim().toUpperCase() === enrollmentKey;
       const registrationId =
         selection.registrationId ?? resolvedRef.current.registrationId ?? undefined;
       const eventId = selection.eventId ?? resolvedRef.current.eventId ?? undefined;
@@ -300,12 +302,12 @@ export function useExamSchedule(enabled = true) {
           examMetaCacheKey(enrollmentKey),
           enrollmentKey
         );
-        if (reqId !== requestIdRef.current || !mountedRef.current || reqGen !== examCacheGeneration) {
+        if (reqId !== requestIdRef.current || !mountedRef.current || !ownsSession()) {
           return;
         }
       }
 
-      if (reqId !== requestIdRef.current || !mountedRef.current || reqGen !== examCacheGeneration) {
+      if (reqId !== requestIdRef.current || !mountedRef.current || !ownsSession()) {
         return;
       }
 
@@ -382,7 +384,7 @@ export function useExamSchedule(enabled = true) {
               cachedMetadata: freshMetadata,
               force,
               onSemestersResolved: (semesters) => {
-                if (reqGen !== examCacheGeneration) return;
+                if (!ownsSession()) return;
                 cachedSemestersByEnrollment.set(enrollmentKey, {
                   semesters,
                   ts: Date.now(),
@@ -390,7 +392,7 @@ export function useExamSchedule(enabled = true) {
                 persistExamMeta(enrollmentKey);
               },
               onMetadataResolved: (meta) => {
-                if (reqGen !== examCacheGeneration) return;
+                if (!ownsSession()) return;
                 metadataByRegistration.set(`${enrollmentKey}:${meta.registrationid}`, {
                   ...meta,
                   ts: Date.now(),
@@ -400,7 +402,7 @@ export function useExamSchedule(enabled = true) {
             }
           )
             .then((responseData) => {
-              if (reqGen === examCacheGeneration) {
+              if (ownsSession()) {
                 setCached(key, responseData);
                 if (!isExplicitSelectionRef.current) {
                   setCached(examCacheKey(session.enrollment), responseData);
@@ -432,7 +434,7 @@ export function useExamSchedule(enabled = true) {
         if (
           reqId !== requestIdRef.current ||
           !mountedRef.current ||
-          reqGen !== examCacheGeneration
+          !ownsSession()
         ) {
           return;
         }
@@ -452,7 +454,7 @@ export function useExamSchedule(enabled = true) {
         if (
           reqId !== requestIdRef.current ||
           !mountedRef.current ||
-          reqGen !== examCacheGeneration
+          !ownsSession()
         ) {
           return;
         }

@@ -37,6 +37,79 @@ html:not(.dark) {
   --focus-ring: #6355D8;
 }
 
+.semester-select option {
+  background: var(--surface-card);
+  color: var(--ink-body);
+}
+
+@media (pointer: coarse) {
+  .semester-select {
+    min-height: 2.75rem;
+    font-size: 1rem;
+  }
+}
+
+@supports (appearance: base-select) {
+  .semester-select,
+  .semester-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .semester-select:open + svg {
+    transform: rotate(180deg);
+  }
+
+  .semester-select::picker-icon {
+    display: none;
+  }
+
+  .semester-select::picker(select) {
+    margin-block: 0.375rem;
+    width: max-content;
+    min-width: anchor-size(width);
+    max-width: min(18rem, 90vw);
+    left: auto;
+    right: anchor(right);
+    padding: 0.25rem;
+    max-height: min(20rem, 50vh);
+    overflow-y: auto;
+    border: 1px solid var(--line-subtle);
+    border-radius: 0.875rem;
+    background: var(--surface-card);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  }
+
+  .semester-select option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-height: 2.75rem;
+    padding: 0.625rem 0.75rem;
+    border-radius: 0.625rem;
+    font: 500 0.8125rem/1.4 var(--font-jakarta);
+    cursor: pointer;
+  }
+
+  .semester-select option:checked {
+    background: var(--surface-subtle);
+    color: var(--ink-strong);
+    font-weight: 700;
+  }
+
+  .semester-select option::checkmark {
+    order: 1;
+  }
+
+  .semester-select option:is(:hover, :focus-visible) {
+    background: var(--surface-subtle);
+    outline: 1px solid var(--ink-muted);
+    outline-offset: -1px;
+  }
+}
+
 /* Global Base Styles */
 @layer base {
   html {
