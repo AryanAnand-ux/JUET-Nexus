@@ -162,6 +162,50 @@ export function parseExamDateTime(str: string): Date | null {
   return isNaN(parsed.getTime()) ? null : parsed;
 }
 
+export function hasExplicitTime(str: string): boolean {
+  if (!str) return false;
+  // Exclude midnight-placeholder ISO timestamps like T00:00 or T00:00:00 — these are date-only entries.
+  const withoutMidnight = str.replace(/T00:00(?::00)?(?:\.\d+)?Z?/gi, "");
+  return /T\d{1,2}:\d{2}|(?:\b\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?\b)/i.test(withoutMidnight);
+}
+
+export function getExamTiming(item: Pick<ExamScheduleItem, "datetime" | "datetimeupto">, now: number) {
+  const date = parseExamDateTime(item.datetime);
+  if (!date) return null;
+
+  const dayMs = 86_400_000;
+  const istOffset = 5.5 * 60 * 60 * 1000;
+  const istDay = (ms: number) => Math.floor((ms + istOffset) / dayMs);
+  const day = istDay(date.getTime());
+  const dayStart = day * dayMs - istOffset;
+  const datePart = new Date(day * dayMs).toISOString().slice(0, 10);
+  const slot = item.datetimeupto || item.datetime.match(/\(([^)]+)\)/)?.[1] || "";
+  const [first, last] = slot.trim().split(/\s*(?:to|[-–—])\s*/i);
+  const atTime = (time?: string) => time && /^\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?$/i.test(time)
+    ? parseExamDateTime(`${datePart} ${time}`)?.getTime()
+    : undefined;
+  let start = hasExplicitTime(item.datetime.split("(")[0]) ? date.getTime() : undefined;
+  let end: number | undefined;
+  const slotStart = atTime(first);
+  if (slotStart !== undefined) {
+    if (last || start === undefined) {
+      start = slotStart;
+      end = atTime(last);
+    } else if (slotStart > start) {
+      end = slotStart;
+    }
+  } else if (hasExplicitTime(slot)) {
+    end = parseExamDateTime(slot)?.getTime();
+  }
+
+  // With no published end time, keep the paper visible through its IST exam day.
+  const completed = now >= (end ?? dayStart + dayMs);
+  const diffDays = day - istDay(now);
+  const candidate = start ?? dayStart;
+  const nextAt = !completed && (start === undefined || start >= now) ? candidate : null;
+  return { completed, diffDays, nextAt };
+}
+
 function semesterTimestamp(semester: ExamSemester): number {
   for (const key of ["registrationdateto", "registrationdatefrom"] as const) {
     const value = semester[key];
