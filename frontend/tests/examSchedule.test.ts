@@ -1,8 +1,30 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchExamSchedule } from "../lib/portalExam.ts";
+import { fetchExamSchedule, getExamTiming } from "../lib/portalExam.ts";
 
 const identity = { clientid: "client", instituteid: "institute" } as any;
+
+test("same-day papers advance at their IST start and end times", () => {
+  const morning = { datetime: "2026-11-20", datetimeupto: "09:00 AM – 12:00 PM" };
+  const afternoon = { ...morning, datetimeupto: "02:00 PM" };
+  const before = Date.parse("2026-11-20T08:00:00+05:30");
+  const during = Date.parse("2026-11-20T10:00:00+05:30");
+  const end = Date.parse("2026-11-20T12:00:00+05:30");
+  assert.equal(getExamTiming(morning, before)?.nextAt, before + 3_600_000);
+  assert.deepEqual(getExamTiming(morning, during), { completed: false, diffDays: 0, nextAt: null });
+  assert.equal(getExamTiming(afternoon, during)?.nextAt, end + 2 * 3_600_000);
+  assert.equal(getExamTiming(morning, end)?.completed, true);
+});
+
+test("papers without an end time remain through the exam day, and undated papers stay unclassified", () => {
+  const midnight = Date.parse("2026-11-21T00:00:00+05:30");
+  for (const datetimeupto of ["", "10:00 AM"]) {
+    const item = { datetime: "2026-11-20", datetimeupto };
+    assert.equal(getExamTiming(item, midnight - 1)?.completed, false);
+    assert.equal(getExamTiming(item, midnight)?.completed, true);
+  }
+  assert.equal(getExamTiming({ datetime: "", datetimeupto: "" }, midnight), null);
+});
 
 test("exam schedule: parses room/seat/time and sorts papers by date", async () => {
   const requests: string[] = [];
