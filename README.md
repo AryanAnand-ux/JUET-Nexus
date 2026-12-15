@@ -47,13 +47,11 @@ Copy the example from `frontend/.env.example` for local development. Configure t
 | Variable | Purpose |
 | --- | --- |
 | `PORTAL_BASE_URL` | Upstream CampusLynx API URL. Defaults to `https://studentportal.juet.ac.in/StudentPortalAPI`. |
-| `PORTAL_REJECT_UNAUTHORIZED` | Keep `true` to verify upstream TLS certificates. The implementation only permits an explicit opt-out in local development; production always verifies certificates. |
-| `PROXY_RATE_LIMIT_REST_API_URL` | Redis-compatible REST endpoint for shared proxy rate-limit counters. |
-| `PROXY_RATE_LIMIT_REST_API_TOKEN` | Server-side authentication token for the rate-limit service. |
+| `PORTAL_REJECT_UNAUTHORIZED` | Set to `true` to verify upstream TLS certificates. The current proxy uses this setting in every environment; the example uses `false` for the incomplete upstream certificate chain. Prefer enabling verification. |
 | `NEXT_PUBLIC_SITE_URL` | Public application URL for metadata, robots.txt and sitemap.xml. Defaults to `https://juetnexus.vercel.app`. |
 | `NODE_ENV` | Next.js execution mode. Let Next.js select the appropriate mode; do not set it to `development` in production. |
 
-The two rate-limit variables are optional for local development. Configure both in production to enable shared counters. The current rate limiter allows requests when its counter service is unavailable. Never commit `.env.local`, server-side tokens, student credentials or real student data.
+Never commit `.env.local`, server-side tokens, student credentials or real student data.
 
 ### How It Works
 

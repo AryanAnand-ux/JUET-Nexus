@@ -171,11 +171,16 @@ test("session: ignores malformed records and clears legacy session keys", (t) =>
   assert.equal(ls.size, 0);
 });
 
+const refreshPath = "/api/proxy/token/refreshTokenRequest";
+const captchaPath = "/api/proxy/token/getcaptcha";
+
 for (const [refreshStatus, expectedPaths] of [
-  [401, ["/api/proxy/token/refreshTokenRequest", "/api/proxy/token/getcaptcha"]],
-  [503, ["/api/proxy/token/refreshTokenRequest"]],
+  [401, [refreshPath, captchaPath]],
+  [503, [refreshPath, captchaPath]],
+  [null, [refreshPath]],
 ] as const) {
-  test(`portalClient: refresh HTTP ${refreshStatus} handles silent recovery without retrying an unavailable service`, async (t) => {
+  const failure = refreshStatus === null ? "network failure" : `HTTP ${refreshStatus}`;
+  test(`portalClient: refresh ${failure} handles an unavailable connection without repeated recovery requests`, async (t) => {
     const { ls } = installCredentialStorage(t);
     ls.set("juet.session", JSON.stringify({ enrollment: "TEST001", token: "fixture-token", tokenExpiry: 0 }));
     await saveCredentials("TEST001", "fixture-password");
@@ -184,9 +189,12 @@ for (const [refreshStatus, expectedPaths] of [
     t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
       const path = String(input);
       paths.push(path);
-      // Reject the refresh or rate-limit captcha retrieval; no real authentication requests.
-      if (path === expectedPaths[0]) return new Response(null, { status: refreshStatus });
-      return new Response(null, { status: 429 });
+      // Current upstream attempts silent recovery after a rejected HTTP refresh,
+      // but stops on a network failure. All calls use synthetic fixtures.
+      if (path === refreshPath && refreshStatus !== null) {
+        return new Response(null, { status: refreshStatus });
+      }
+      throw new TypeError("Fixture network unavailable");
     });
 
     assert.equal(await recoverPortalSession(true), false);

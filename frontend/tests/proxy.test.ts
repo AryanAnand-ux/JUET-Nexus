@@ -5,20 +5,9 @@ import type { NextRequest } from "next/server";
 import { GET, POST } from "../app/api/proxy/[...path]/route.ts";
 
 test("proxy rejects malformed path segments before forwarding", async (t) => {
-  const priorUrl = process.env.PROXY_RATE_LIMIT_REST_API_URL;
-  const priorToken = process.env.PROXY_RATE_LIMIT_REST_API_TOKEN;
-  process.env.PROXY_RATE_LIMIT_REST_API_URL = "https://counter.invalid";
-  process.env.PROXY_RATE_LIMIT_REST_API_TOKEN = "test";
-  t.after(() => {
-    if (priorUrl === undefined) delete process.env.PROXY_RATE_LIMIT_REST_API_URL;
-    else process.env.PROXY_RATE_LIMIT_REST_API_URL = priorUrl;
-    if (priorToken === undefined) delete process.env.PROXY_RATE_LIMIT_REST_API_TOKEN;
-    else process.env.PROXY_RATE_LIMIT_REST_API_TOKEN = priorToken;
+  const unexpectedFetch = t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Invalid requests must not make network calls");
   });
-
-  const counter = t.mock.method(globalThis, "fetch", async () =>
-    Response.json({ result: 1 })
-  );
   const upstream = t.mock.method(https, "request", () => {
     throw new Error("Invalid requests must not reach upstream");
   });
@@ -39,12 +28,14 @@ test("proxy rejects malformed path segments before forwarding", async (t) => {
     assert.deepEqual(await res.json(), { message: "Invalid proxy path" });
   }
 
-  assert.equal(counter.mock.callCount(), 0);
+  assert.equal(unexpectedFetch.mock.callCount(), 0);
   assert.equal(upstream.mock.callCount(), 0);
 });
 
 test("proxy rejects oversized declared and actual request bodies", async (t) => {
-  t.mock.method(globalThis, "fetch", async () => Response.json({ result: 1 }));
+  const unexpectedFetch = t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Oversized requests must not make network calls");
+  });
   const upstream = t.mock.method(https, "request", () => {
     throw new Error("Oversized requests must not reach upstream");
   });
@@ -76,5 +67,6 @@ test("proxy rejects oversized declared and actual request bodies", async (t) => 
     });
   }
 
+  assert.equal(unexpectedFetch.mock.callCount(), 0);
   assert.equal(upstream.mock.callCount(), 0);
 });
