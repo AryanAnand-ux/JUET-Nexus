@@ -15,22 +15,22 @@
 
 import {
   jwtExpiry,
-} from "./portalCrypto";
+} from "./portalCrypto.ts";
 import {
   loadSession,
   saveSession,
   loadCredentials,
   clearCredentials,
   type JuetSession,
-} from "./session";
-import { solveCampusLynxCaptcha } from "@/utils/captchaSolver";
+} from "./session.ts";
+import { solveCampusLynxCaptcha } from "../utils/captchaSolver.ts";
 import {
   PortalError,
   SessionExpiredError,
   NetworkError,
   RequestTimeoutError,
   toPortalError,
-} from "./errors";
+} from "./errors.ts";
 
 const PROXY_BASE = "/api/proxy";
 const DEFAULT_TIMEOUT_MS = 45_000;
