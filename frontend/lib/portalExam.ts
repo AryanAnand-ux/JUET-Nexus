@@ -1,29 +1,3 @@
-/**
- * CampusLynx Exam Schedule provider.
- *
- * Confirmed ERP flow (one-hop via /api/proxy/*):
- * 1. POST /studentcommonsontroller/getsemestercode-withstudentexamevents
- *    body: { clientid, instituteid }
- *    -> response.semesterCodeinfo.semestercode[]
- *       Each row carries registrationid / registrationdesc and the portal's
- *       registration date bounds. The portal, not this client, owns the list
- *       of semesters that can have exam events.
- *
- * 2. POST /studentcommonsontroller/getstudentexamevents
- *    body: { instituteid, registationid: registrationid } // portal typo is intentional
- *    -> response.eventcode.examevent[]
- *       Every exam type (e.g. TEST-2, TEST-3, Make-up Test) is represented by
- *       exameventid + exameventdesc. No exam-type names are hardcoded here.
- *
- * 3. POST /studentsttattview/getstudent-examschedule
- *    body: { instituteid, registrationid, exameventid }
- *    -> response.subjectinfo[]
- *
- * Semester and exam-event selections are supplied by the caller. When a
- * selection is absent the provider preserves the previous behaviour: newest
- * semester, then the last exam event returned by the portal.
- */
-
 import type {
   ExamScheduleResponse,
   ExamScheduleItem,
@@ -50,7 +24,6 @@ const GET_EVENTS_PATH =
 const GET_SCHEDULE_PATH =
   "/studentsttattview/getstudent-examschedule";
 
-/** Portal wall-clock values are IST; no timezone conversion is inferred. */
 const PORTAL_TIMEZONE_OFFSET = "+05:30";
 
 export interface ExamMetadataCache {
@@ -67,7 +40,6 @@ export interface ExamOptions {
   codeToNameMap?: Record<string, string>;
   cachedSemesters?: ExamSemester[] | null;
   cachedMetadata?: ExamMetadataCache | null;
-  /** Force fresh semester/event metadata even when cached values are supplied. */
   force?: boolean;
   onSemestersResolved?: (semesters: ExamSemester[]) => void;
   onMetadataResolved?: (meta: ExamMetadataCache) => void;
@@ -93,13 +65,7 @@ function hasExplicitOffset(value: string): boolean {
   return /(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(value);
 }
 
-/**
- * Parse the portal's date/time strings as IST wall-clock values.
- *
- * The ERP returns either ISO-like dates or DD/MM/YYYY strings. Treating them
- * as device-local dates and then formatting in Asia/Kolkata shifts exam times
- * for users outside IST, so every naive value is normalised to +05:30 here.
- */
+/** Parse portal dates as IST (+05:30) wall-clock values so users outside IST don't see shifted times. */
 export function parseExamDateTime(str: string): Date | null {
   if (!str) return null;
   const s = String(str).trim();
@@ -250,7 +216,6 @@ function semesterTimestamp(semester: ExamSemester): number {
   return 0;
 }
 
-/** Pick the newest semester, preserving portal order when dates are absent. */
 function pickLatestSemester(semesters: ExamSemester[]): ExamSemester {
   const withTimestamps = semesters.map((semester) => ({
     semester,
@@ -266,7 +231,6 @@ function pickLatestSemester(semesters: ExamSemester[]): ExamSemester {
   ).semester;
 }
 
-/** Normalise ERP semester rows without inventing semesters. */
 export function normalizeExamSemesters(raw: unknown): ExamSemester[] {
   const body = raw as Record<string, any> | null | undefined;
   const candidates =
@@ -310,7 +274,6 @@ export function normalizeExamSemesters(raw: unknown): ExamSemester[] {
   return semesters;
 }
 
-/** Normalise ERP exam-event rows without inventing exam types. */
 export function normalizeExamEvents(raw: unknown): ExamEvent[] {
   const body = raw as Record<string, any> | null | undefined;
   const candidates =
@@ -342,17 +305,6 @@ export function normalizeExamEvents(raw: unknown): ExamEvent[] {
   return events;
 }
 
-/**
- * Clean a subject string so only the course title/name is displayed.
- *
- * Handles:
- * - Trailing parenthesized codes: "CONCEPTS OF ECONOMICS (HS301)" -> "CONCEPTS OF ECONOMICS"
- * - Trailing bracketed codes: "COMPUTER NETWORKS [18B11CI514]" -> "COMPUTER NETWORKS"
- * - Leading code prefixes: "HS301 - CONCEPTS OF ECONOMICS" -> "CONCEPTS OF ECONOMICS"
- * - Trailing code suffixes: "CONCEPTS OF ECONOMICS - HS301" -> "CONCEPTS OF ECONOMICS"
- * - Code before paren: "HS301 (CONCEPTS OF ECONOMICS)" -> "CONCEPTS OF ECONOMICS"
- * - Direct lookup via codeToNameMap
- */
 export function cleanSubjectName(rawStr: string, codeToNameMap?: Record<string, string>): string {
   if (!rawStr) return "";
   const trimmed = String(rawStr).trim();
@@ -572,11 +524,7 @@ export async function fetchExamSchedule(
     return null;
   };
 
-  // Fast parallel path: when both registrationid and exameventid are already known
-  // (e.g., stale cache refresh, force refresh, or post-reload selection), fetch
-  // missing semesters/events concurrently alongside the timetable in 1 RTT.
-  // Speculative event/schedule errors are deferred until we confirm the resolved
-  // registrationid/exameventid didn't rotate on the ERP side.
+  // Defer speculative event/schedule errors until we confirm the resolved IDs didn't rotate.
   let prefetchedEvents: ExamEvent[] | null = null;
   let prefetchedEventsRegId = "";
   let fetchedEventsForRegId = "";
@@ -608,8 +556,6 @@ export async function fetchExamSchedule(
     }
     prefetchedItems = resolvedItems;
   } else if (requestedRegistrationId) {
-    // Switching semester or cold refresh for a known semester: fetch semesters and
-    // that semester's events in parallel instead of sequentially.
     const usableEvents = cachedMetaUsable(requestedRegistrationId);
     const needEvents = !usableEvents;
     const [resolvedSemesters, resolvedEvents] = await Promise.all([
@@ -648,7 +594,6 @@ export async function fetchExamSchedule(
   const registrationid = selectedSemester.registrationid;
   const semesterDesc = selectedSemester.registrationdesc;
 
-  // Step 2: exam events for the selected semester. Every option comes from ERP.
   if (prefetchedEventsRegId === registrationid && speculativeEventsError) {
     throw speculativeEventsError;
   }
@@ -690,7 +635,6 @@ export async function fetchExamSchedule(
     };
   }
 
-  // Step 3: use the already-fetched timetable if our resolved IDs matched, otherwise fetch now.
   const reusedPrefetchedTimetable =
     registrationid === requestedRegistrationId &&
     exameventid === requestedEventId;

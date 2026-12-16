@@ -33,11 +33,6 @@ function isIosSafari(): boolean {
   return isIos && isWebKit;
 }
 
-/**
- * Dismissible PWA installation banner:
- *  - Uses `beforeinstallprompt` on Chromium browsers (Android / Desktop).
- *  - Shows an "Add to Home Screen" instruction on iOS Safari when not installed.
- */
 export const PwaInstallBanner: React.FC = () => {
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);

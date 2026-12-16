@@ -1,16 +1,3 @@
-/**
- * portalClient.ts
- *
- * Browser-side CampusLynx fetch client communicating through /api/proxy/*.
- * Handles:
- *  - Plain JSON request bodies + Authorization: Bearer headers
- *  - Anonymous login endpoints (getCaptcha, preTokenCheck, generateWebToken)
- *  - Authenticated endpoints (postPortal, getPortal, getBuffer)
- *  - Transparent 401/expired recovery safeguards:
- *      * cancelRefresh() aborts in-flight recovery on logout / explicit login
- *      * cross-tab token-changed detection reuses tokens refreshed by sibling tabs
- */
-
 "use client";
 
 import {
@@ -161,8 +148,6 @@ async function fetchWithTimeout(
     );
   }
 }
-
-// ── Auth endpoints ───────────────────────────────────────────────────────────
 
 function assertUpstreamAvailable(res: Response): void {
   if (res.status >= 500) {
@@ -392,8 +377,6 @@ export async function generateWebToken(
   return authenticateWebToken(payload, signal);
 }
 
-// ── Session refresh & silent recovery ────────────────────────────────────────
-
 const MAX_CAPTCHA_ATTEMPTS = 8;
 const FAILURE_COOLDOWN_MS = 15_000;
 
@@ -403,7 +386,6 @@ let refreshGeneration = 0;
 let lastRefreshAt = 0;
 let failedAuthorization: { token: string; failedAt: number } | null = null;
 
-// Sync cross-tab session renewals and logouts so sibling tabs stay consistent
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (event) => {
     if (event.key === "juet.session") {
@@ -417,7 +399,6 @@ if (typeof window !== "undefined") {
   });
 }
 
-/** Cancel any in-flight background recovery (called on logout or explicit login). */
 export function cancelRefresh(): void {
   refreshGeneration++;
   if (recoveryController) {
@@ -428,9 +409,6 @@ export function cancelRefresh(): void {
   failedAuthorization = null;
 }
 
-/**
- * Tier 1: Lightweight token refresh (plain JSON, no captcha).
- */
 export async function refreshPortalToken(signal?: AbortSignal): Promise<{
   ok: boolean;
   networkError?: boolean;
@@ -495,10 +473,6 @@ export async function refreshPortalToken(signal?: AbortSignal): Promise<{
   }
 }
 
-/**
- * Tier 2: Silent full re-login using locally encrypted password + in-browser captcha solver.
- * Used automatically when Tier 1 (refreshTokenRequest) is rejected after >15m expiry.
- */
 async function silentReLogin(signal?: AbortSignal): Promise<{
   ok: boolean;
   networkError?: boolean;
@@ -566,7 +540,6 @@ async function silentReLogin(signal?: AbortSignal): Promise<{
         return { ok: false, invalidPassword: true };
       }
 
-      // Wrong captcha guess (`INVALID_CAPTCHA`) or transient upstream glitch — retry with fresh captcha
       if (attempt < MAX_CAPTCHA_ATTEMPTS) {
         await new Promise((r) => setTimeout(r, 200));
       }
@@ -576,10 +549,6 @@ async function silentReLogin(signal?: AbortSignal): Promise<{
   return { ok: false };
 }
 
-/**
- * Unified Two-Tier session recovery (Tier 1 refresh + Tier 2 silent auto-login).
- * Deduplicated across concurrent callers and cross-tab aware.
- */
 export function recoverPortalSession(
   force = false,
   usedToken?: string
@@ -627,7 +596,6 @@ export function recoverPortalSession(
   const tokenAtStart = liveSession.token;
 
   inFlightRecovery = (async () => {
-    // Tier 1: Fast JWT slide (no captcha)
     const tier1 = await refreshPortalToken(controller.signal);
     if (controller.signal.aborted || gen !== refreshGeneration) return false;
     if (tier1.ok) {
@@ -638,14 +606,12 @@ export function recoverPortalSession(
       return false;
     }
 
-    // Check if a sibling tab/login installed a fresh token meanwhile
     const mid = loadSession();
     if (mid?.token && mid.token !== tokenAtStart) {
       failedAuthorization = null;
       return true;
     }
 
-    // Tier 2: Token is past CampusLynx refresh window — silently re-login with auto-captcha
     const tier2 = await silentReLogin(controller.signal);
     if (controller.signal.aborted || gen !== refreshGeneration) return false;
     if (tier2.ok) {
@@ -673,8 +639,6 @@ export function recoverPortalSession(
 
   return inFlightRecovery;
 }
-
-// ── Authenticated transport ──────────────────────────────────────────────────
 
 function authenticatedHeaders(token: string): Record<string, string> {
   return {

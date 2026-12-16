@@ -1,9 +1,3 @@
-/**
- * Shared TypeScript Types and Interfaces
- * Used across frontend and backend
- */
-
-// Student Data
 export interface StudentInfo {
   name: string;
   enrollment: string;
@@ -11,23 +5,22 @@ export interface StudentInfo {
   semester?: string;
 }
 
-// Attendance Data
 export interface AttendanceRecord {
   subject: string;
-  percentage: number;           // Lecture+Tutorial combined %
-  lecturePercent: number;       // Lecture only %
-  tutorialPercent: number;      // Tutorial only %
-  practicalPercent: number;     // Practical %
-  classesHeld: number;          // 0 when Campus Portal doesn't provide raw counts
-  classesAttended: number;      // 0 when Campus Portal doesn't provide raw counts
-  safeBunksLeft: number;        // 0 when raw counts unavailable
-  detailLink?: string;          // Link to detailed day-by-day attendance log
+  percentage: number;
+  lecturePercent: number;
+  tutorialPercent: number;
+  practicalPercent: number;
+  classesHeld: number;
+  classesAttended: number;
+  safeBunksLeft: number;
+  detailLink?: string;
 }
 
 export interface AttendanceDetailItem {
   date: string;
   status: "Present" | "Absent";
-  type: string;                 // e.g., "Lecture", "Tutorial", "Practical"
+  type: string;
 }
 
 export interface AttendanceDetailsResponse {
@@ -38,7 +31,6 @@ export interface AttendanceDetailsResponse {
   logs: AttendanceDetailItem[];
 }
 
-// Performance Data
 export interface SemesterRecord {
   semester: number;
   sgpa: number;
@@ -70,18 +62,16 @@ export interface PerformanceData {
   }>;
 }
 
-// Notice Data
 export interface NoticeRecord {
   title: string;
-  date: string; // Display string from Campus Portal
+  date: string;
   link: string;
 }
 
-// Registered Courses and Marks
 export interface RegisteredCourse {
   code: string;
   title: string;
-  type: 'Theory' | 'Practical' | 'Project' | 'Unknown';
+  type: "Theory" | "Practical" | "Project" | "Unknown";
   credits: number;
 }
 
@@ -98,23 +88,20 @@ export interface DetailedCourseMarks {
   total: number;
 }
 
-// Complete Dashboard Response
 export interface DashboardResponse {
   marksRegistrations?: MarksRegistration[];
   student: StudentInfo;
   attendance: AttendanceRecord[];
   performance: PerformanceData;
   notices: NoticeRecord[];
-  courses: RegisteredCourse[];        // Added
-  detailedMarks: DetailedCourseMarks[]; // Added
+  courses: RegisteredCourse[];
+  detailedMarks: DetailedCourseMarks[];
 }
 
-// Exam Schedule
 export interface ExamSemester {
   registrationid: string;
   registrationcode?: string;
   registrationdesc: string;
-  /** Raw ERP date bounds, preserved so the newest semester can be resolved. */
   registrationdateto?: string | number;
   registrationdatefrom?: string | number;
 }
@@ -126,7 +113,7 @@ export interface ExamEvent {
 
 export interface ExamScheduleItem {
   subject: string;
-  datetime: string;       // e.g. "2026-11-10T09:30:00"
+  datetime: string;
   datetimeupto: string;
   roomcode: string;
   seatno: string;
@@ -138,13 +125,10 @@ export interface ExamScheduleResponse {
   items: ExamScheduleItem[];
   availableEvents?: ExamEvent[];
   availableSemesters?: ExamSemester[];
-  /** ERP registration id for the displayed semester. */
   registrationid?: string;
-  /** ERP exam event id for the displayed timetable. */
   exameventid?: string;
 }
 
-// Grade Card
 export interface GradeSubject {
   subjectdesc: string;
   subjectcode: string;
@@ -160,4 +144,3 @@ export interface GradeCardResponse {
   cgpa: number;
   subjects: GradeSubject[];
 }
-

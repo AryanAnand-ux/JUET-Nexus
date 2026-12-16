@@ -16,13 +16,6 @@ export interface FilterPillsProps<T extends string = string> {
   className?: string;
 }
 
-/**
- * Universal horizontal filter pills.
- *
- * One design source for the Marks assessment filters and the Exam exam-type
- * filters: inverted high-contrast active state, token-driven colors,
- * touch-friendly sizing, and horizontal scrolling on narrow screens.
- */
 export function FilterPills<T extends string = string>({
   options,
   selectedId,

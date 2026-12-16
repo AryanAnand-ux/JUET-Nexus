@@ -1,9 +1,3 @@
-/**
- * LoadingOverlay Component
- * Full-screen overlay shown while connecting or performing portal actions,
- * equipped with progressive loading feedback, timeout detection, and retry controls.
- */
-
 import React, { useState, useEffect, useRef } from "react";
 import clsx from "clsx";
 import { Typing } from "@/components/loading-ui/typing";

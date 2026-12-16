@@ -1,17 +1,3 @@
-/**
- * Typing — animated three-dot "typing" indicator.
- *
- * Each dot translates upward in sequence, mimicking a chat typing bubble.
- * Color inherits from `text-current` / `bg-current`, so it adapts to any
- * parent's foreground. Duration is driven by `--typing-duration` (default 1s);
- * stagger stays at 160 ms per dot.
- *
- * Usage:
- *   <Typing />                          — default, 3 dots, 1 s cycle
- *   <Typing count={4} duration={0.6} /> — 4 dots, faster cycle
- *   <Typing size="lg" className="text-accent-primary" />
- */
-
 import React from "react";
 
 export type TypingSize = "xs" | "sm" | "md" | "lg";
@@ -31,15 +17,10 @@ const GAP_MAP: Record<TypingSize, string> = {
 };
 
 export interface TypingProps {
-  /** Number of dots (default 3) */
   count?: number;
-  /** Animation cycle length in seconds (default 1) */
   duration?: number;
-  /** Delay step between dots in ms (default 160) */
   stagger?: number;
-  /** Dot size preset */
   size?: TypingSize;
-  /** Extra classes — use `text-*` to set color */
   className?: string;
 }
 

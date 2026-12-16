@@ -12,7 +12,6 @@ export default function RouteError({
   reset: () => void;
 }) {
   useEffect(() => {
-    // Log the error to an error reporting service if needed
     console.error(error);
   }, [error]);
 

@@ -94,7 +94,6 @@ function waitForPhase2IfActive(
   });
 }
 
-// Live set of subjects currently queued/fetching in background prefetch
 let currentPendingSubjects = new Set<string>();
 const pendingListeners = new Set<(subjects: Set<string>) => void>();
 
@@ -121,11 +120,6 @@ function isSlowOrSaveDataConnection(): boolean {
   return conn.effectiveType === "slow-2g" || conn.effectiveType === "2g";
 }
 
-/**
- * useAttendancePrefetch
- * Automatically preloads detailed day-by-day attendance logs for all current-semester
- * courses in the background with concurrency control, smart prioritization, and deduplication.
- */
 export function useAttendancePrefetch(
   attendanceRecords: AttendanceRecord[] | undefined,
   enrollment: string | null,
@@ -208,7 +202,6 @@ export function useAttendancePrefetch(
       return;
     }
 
-    // Abort prior run if enrollment changed
     if (abortControllerRef.current && activeEnrollmentRef.current !== normalizedEnrollment) {
       abortControllerRef.current.abort();
     }
@@ -224,7 +217,6 @@ export function useAttendancePrefetch(
       await waitForPhase2IfActive(normalizedEnrollment, controller.signal);
       if (controller.signal.aborted) return;
 
-      // Hydrate IndexedDB attendance details before classifying cache hits vs misses
       await hydrateFeatureCacheFromIdb(normalizedEnrollment);
       if (controller.signal.aborted) return;
 
@@ -232,7 +224,6 @@ export function useAttendancePrefetch(
         isRunningRef.current = false;
         return;
       }
-      // Classify records by cache status (respecting per-session failure cooldowns)
       const missingCache: AttendanceRecord[] = [];
       const staleCache: AttendanceRecord[] = [];
       const now = Date.now();
@@ -263,7 +254,6 @@ export function useAttendancePrefetch(
         }
       });
 
-      // Priority queue: courses with NO cache first, then courses with stale cache
       const queue = [...missingCache, ...staleCache];
 
       if (queue.length === 0) {
@@ -297,7 +287,6 @@ export function useAttendancePrefetch(
       let failedCount = 0;
       let sessionExpired = false;
 
-      // Worker consuming tasks from queue
       const worker = async () => {
         while (queueIndex < queue.length && !controller.signal.aborted && !sessionExpired) {
           const currentIndex = queueIndex++;
@@ -348,7 +337,6 @@ export function useAttendancePrefetch(
             }
           }
 
-          // Small stagger between tasks to keep network connection healthy
           if (TASK_STAGGER_MS > 0 && !controller.signal.aborted) {
             await new Promise((r) => setTimeout(r, TASK_STAGGER_MS));
           }

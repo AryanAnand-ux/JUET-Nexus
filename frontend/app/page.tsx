@@ -1,8 +1,3 @@
-/**
- * Root Route Page (One-Hop Architecture)
- * Checks localStorage session on mount and routes to /dashboard or /login.
- */
-
 "use client";
 
 import { useEffect } from "react";

@@ -1,8 +1,3 @@
-/**
- * Attendance Tracker Component
- * Real-time course-wise attendance tracker with safe skips, thresholds, and drill-downs.
- */
-
 "use client";
 
 import React, { useState, useMemo, useEffect } from "react";
@@ -84,7 +79,6 @@ export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
         </div>
       ) : (
         <>
-          {/* Overall Stats Cards — compact */}
           <div className="grid grid-cols-2 gap-2 sm:gap-3 mb-4 sm:mb-6">
             <div className="bg-[var(--surface-subtle)] border border-[var(--line-subtle)] hover:border-[var(--ink-muted)] rounded-2xl p-3 sm:p-4 shadow-card transition-all hover:scale-[1.01] duration-300">
               <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)] mb-1">
@@ -104,7 +98,6 @@ export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
             </div>
           </div>
 
-          {/* Subject-wise Attendance */}
           <div className="space-y-3 sm:space-y-4">
             {attendanceRecords.map((record) => {
               const radius = 35;
@@ -154,9 +147,7 @@ export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
                   onClick={() => setNavigatingSubject(record.subject)}
                   className="group relative block bg-[var(--surface-card)] hover:bg-[var(--surface-subtle)] border border-[var(--line-subtle)] hover:border-[var(--ink-muted)] rounded-[20px] p-3.5 sm:p-5 transition-colors duration-200 hover:shadow-elevated active:scale-[0.995] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                 >
-                  {/* Unified Responsive Layout: single SVG + metrics DOM shared across mobile and desktop */}
                   <div className="grid grid-cols-[72px_1fr] md:grid-cols-[96px_1fr] gap-x-3 gap-y-3 md:gap-x-6 md:gap-y-3 items-center">
-                    {/* Circular Progress Indicator */}
                     <div className="relative w-[72px] h-[72px] md:w-24 md:h-24 flex items-center justify-center shrink-0 bg-[var(--surface-subtle)] border border-[var(--line-subtle)] rounded-full">
                       <svg aria-hidden="true" viewBox="0 0 96 96" className="transform -rotate-90 w-[72px] h-[72px] md:w-24 md:h-24">
                         <circle
@@ -188,9 +179,7 @@ export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
                       </div>
                     </div>
 
-                    {/* Course Info Column */}
                     <div className="min-w-0 flex flex-col justify-center">
-                      {/* Title & Loading Spinner */}
                       <div className="flex items-center justify-between gap-2 md:gap-4 mb-1.5 md:mb-2">
                         <h3 className="text-sm md:text-base font-semibold text-[var(--ink-strong)] leading-snug break-words flex-1 min-w-0">
                           {record.subject}
@@ -218,7 +207,6 @@ export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
                         )}
                       </div>
 
-                      {/* Active L / T / P percentages, inline below the course name */}
                       {activeComponents.length > 0 && (
                         <div className="mb-1.5 md:mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] md:text-xs tabular-nums">
                           {activeComponents.map((component) => (
@@ -232,7 +220,6 @@ export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
                         </div>
                       )}
 
-                      {/* Quick-Info Skip Indicator */}
                       {skipInfo && (
                         <div className="flex items-center">
                           <span className={`px-2 md:px-2.5 py-0.5 md:py-1 rounded-lg md:rounded-xl text-[11px] md:text-xs font-medium border ${skipInfo.className}`}>

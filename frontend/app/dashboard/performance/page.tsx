@@ -1,10 +1,5 @@
 "use client";
 
-/**
- * Performance Page
- * Displays the CGPA Viewer (PerformanceHub) with a premium visual design
- */
-
 import React, { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
@@ -82,7 +77,6 @@ export default function PerformancePage() {
       isRefreshing={isSyncing || isLoading || isRefreshing}
       lastSyncedAt={data?.performance.marksFetchedAt ? new Date(data.performance.marksFetchedAt) : null}
     >
-      {/* Header bar and Navigation */}
       <div className="flex items-center gap-2 mb-2">
         <Link
           href="/dashboard"

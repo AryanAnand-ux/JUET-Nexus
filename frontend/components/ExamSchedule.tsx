@@ -59,7 +59,6 @@ function formatDate(dateStr: string): string {
 function formatTime(startStr: string, endStr?: string): string {
   if (!startStr && !endStr) return "";
 
-  // If endStr already contains a formatted human range like "12:00 pm to 01:30 pm"
   if (endStr && /\s+(?:to|–|-)\s+/i.test(endStr) && /\d{1,2}:\d{2}/.test(endStr)) {
     return endStr;
   }
@@ -182,7 +181,6 @@ export const ExamSchedule: React.FC<ExamScheduleProps> = ({
             className={`group relative flex flex-col justify-between rounded-2xl border ${paperNum === next?.paperNum ? "border-brand-500" : "border-[var(--line-subtle)] hover:border-neutral-300 dark:hover:border-neutral-600"} bg-[var(--surface-card)] p-4 shadow-card hover:shadow-elevated transition-colors duration-200 sm:p-5`}
           >
             <div>
-              {/* Top tags row */}
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--surface-subtle)] text-[var(--ink-muted)] border border-[var(--line-subtle)]">
                   <BookOpen aria-hidden="true" className="w-3 h-3" />
@@ -203,12 +201,10 @@ export const ExamSchedule: React.FC<ExamScheduleProps> = ({
                 )}
               </div>
 
-              {/* Subject Name */}
               <h2 className="text-base font-semibold text-[var(--ink-strong)] break-words leading-snug transition-colors">
                 {cleanedSubject}
               </h2>
 
-              {/* Date & Time */}
               <div className="mt-3.5 space-y-2 text-xs text-[var(--ink-muted)]">
                 <div className="flex items-center gap-2">
                   <span>{dateStr || "Date to be announced"}</span>
@@ -221,7 +217,6 @@ export const ExamSchedule: React.FC<ExamScheduleProps> = ({
               </div>
             </div>
 
-            {/* Venue & Seat Footer */}
             <div className="mt-5 pt-3.5 border-t border-[var(--line-subtle)] flex items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)] sm:text-xs">
               <div className="flex min-w-0 items-center gap-1.5 font-semibold text-[var(--ink-strong)]">
                 <MapPin aria-hidden="true" className="w-3.5 h-3.5 shrink-0 text-rose-500" />
@@ -241,7 +236,6 @@ export const ExamSchedule: React.FC<ExamScheduleProps> = ({
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      {/* Exam Items Grid */}
       {preparedItems.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-[var(--line-subtle)] bg-[var(--surface-card)] p-8 text-center sm:p-12">
           <h2 className="text-lg font-bold text-[var(--ink-strong)]">

@@ -11,9 +11,6 @@ const FOCUSABLE_SELECTOR = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(", ");
 
-/**
- * Pure helper computing the wrapped target index for modal Tab cycling.
- */
 export function getNextTrapFocusIndex(
   currentIndex: number,
   total: number,
@@ -103,7 +100,6 @@ export function useDialogFocusTrap(
       );
     };
 
-    // Move initial focus inside the dialog cleanly
     const focusables = getFocusables();
     if (focusables.length > 0) {
       focusables[0].focus();

@@ -1,11 +1,3 @@
-/**
- * portalCrypto.ts
- *
- * Isomorphic WebCrypto port of the CampusLynx portal AES-128-CBC encryption.
- * Uses globalThis.crypto.subtle only — no node:crypto, no Buffer — so it
- * bundles for the browser and runs in edge runtimes (Vercel API routes).
- */
-
 const IV = "dcek9wb8frty1pnm";
 const ALPHABET =
   "0123456789ABCDEFGHIJKLMNOPQRSTUVWXTZabcdefghiklmnopqrstuvwxyz";
@@ -27,7 +19,6 @@ const istFormatter = new Intl.DateTimeFormat("en-US", {
 let lastIstMinute = -1;
 let lastIstParts: { day: string; month: string; yy: string; dow: string } | null = null;
 
-/** Return date components in Indian Standard Time (IST, UTC+05:30). */
 export function getIstParts(date = new Date()) {
   const ms = date instanceof Date ? date.getTime() : Number(date);
   const minuteBucket = Number.isFinite(ms) ? Math.floor(ms / 60_000) : -1;
@@ -55,7 +46,6 @@ export function getIstParts(date = new Date()) {
   return { ...res };
 }
 
-/** Date-derived 16-char AES key in IST. Pure + deterministic. */
 export function generateValue(date = new Date()): string {
   const { day, month, yy, dow } = getIstParts(date);
   return `qa8y${day[0]}${month[0]}${yy[0]}${dow}${day[1]}${month[1]}${yy[1]}ty1pn`;
@@ -79,14 +69,12 @@ function bytesToB64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
-// Key cache: generateValue → Promise<CryptoKey>  (up to 4 entries)
 const keyCache = new Map<string, Promise<CryptoKey>>();
 
 export async function importKey(now = new Date()): Promise<CryptoKey> {
   const val = generateValue(now);
   let promise = keyCache.get(val);
   if (promise) {
-    // LRU: move to end
     keyCache.delete(val);
     keyCache.set(val, promise);
     return promise;
@@ -102,7 +90,6 @@ export async function importKey(now = new Date()): Promise<CryptoKey> {
   return promise;
 }
 
-/** AES-128-CBC encrypt(plainText, key, iv) → Base64. */
 export async function encrypt(
   plainText: string,
   { now = new Date() }: { now?: Date } = {}
@@ -116,10 +103,6 @@ export async function encrypt(
   return bytesToB64(new Uint8Array(ct));
 }
 
-/**
- * Per-request LocalName header value.
- * plain = rand4 + date7 + rand5 (16 chars), then AES-128-CBC encrypted.
- */
 export async function makeLocalName({
   now = new Date(),
   random = Math.random,
@@ -134,8 +117,6 @@ export async function makeLocalName({
   return { plain, encrypted: await encrypt(plain, { now }) };
 }
 
-// ── JWT helpers ─────────────────────────────────────────────────────────────
-
 export function decodeJwtPayload(token: string): Record<string, unknown> {
   try {
     const part = token.split(".")[1];
@@ -145,13 +126,11 @@ export function decodeJwtPayload(token: string): Record<string, unknown> {
   }
 }
 
-/** Returns the JWT expiry as a Unix timestamp (seconds). */
 export function jwtExpiry(token: string): number {
   const payload = decodeJwtPayload(token);
   return typeof payload.exp === "number" ? payload.exp : 0;
 }
 
-/** True if the token is expired or will expire within `bufferSec` seconds. */
 export function isTokenExpired(token: string, bufferSec = 60): boolean {
   if (!token) return true;
   return jwtExpiry(token) - bufferSec < Date.now() / 1000;

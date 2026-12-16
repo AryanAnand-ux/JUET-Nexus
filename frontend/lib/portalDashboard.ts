@@ -1,46 +1,3 @@
-/**
- * CampusLynx dashboard provider.
- *
- * Assembles the shared `DashboardResponse` contract from the portal's JSON
- * endpoints so the frontend never knows which backend served it. Every request
- * shape below was taken from the portal's own Angular bundle
- * (`/studentportal/main.*.js`), not guessed, and the parser tests exercise representative response shapes.
- *
- * Endpoint map (all POST unless noted):
- *   studentInfo     /studentsgpacgpa/loadData
- *                     body { instituteid } -> response.studentInfo[0]
- *                     { name, enrollmentno, branchdesc, stynumber, studentid }
- *   registrations   /studentcommonsontroller/getsemestercode-exammarks
- *                     (see fetchLatestRegistration in ./attendance)
- *   attendance      /StudentClassAttendance/getstudentattendancedetail
- *                     (see fetchAttendanceSummary in ./attendance)
- *   marks           /studentsexamview/getstudent-exammarks
- *                     body { instituteid, registrationid, companyid }
- *                     -> response.viewmarksbystudent[]
- *   semesters       /studentsgpacgpa/checkIfstudentmasterexist
- *                     body { instituteid, studentid, name, enrollmentno }
- *                     -> response.studentlov.currentsemester, then
- *                   /studentsgpacgpa/getallsemesterdata
- *                     body { instituteid, studentid, stynumber: currentsemester }
- *                     -> response.semesterList[] { stynumber, sgpa, cgpa, ... }
- *   notices         GET /token/marqeelist -> response.text[]
- *
- * Known gaps, stated plainly rather than faked:
- *   - `getallsemesterdata` answered 500 (SQLGrammarException) for the captured
- *     student with bundle-exact bodies, so `performance.semesters` is usually
- *     empty and SGPA/CGPA read 0. The frontend renders an "unavailable" state
- *     for that case instead of fake zeros. If the portal answers, the rows map
- *     normally -- nothing here needs to change.
- *   - The marquee carries plain strings only (no dates, no links), so notices
- *     degrade to `{ title, date: "", link: "" }`. The portal has no noticeboard.
- *   - The portal exposes no per-subject credits, so `courses[].credits` is 0.
- *     The courses page hides its credits UI when every course reports 0.
- *   - `getstudent-personalinformation` answered 400 with both bundle-exact
- *     bodies, so it is not called; `loadData` already yields name/enrollment/
- *     branch, which is all the contract needs.
- */
-
-
 import type {
   AttendanceRecord,
   DashboardResponse,
@@ -62,10 +19,6 @@ import {
 } from "./portalAttendance.ts";
 import { normalizeExamEvents, parseExamDateTime } from "./portalExam.ts";
 
-// ---------------------------------------------------------------------------
-// Endpoints
-// ---------------------------------------------------------------------------
-
 const LOAD_DATA_PATH = "/studentsgpacgpa/loadData";
 const MASTER_CHECK_PATH = "/studentsgpacgpa/checkIfstudentmasterexist";
 const ALL_SEMESTERS_PATH = "/studentsgpacgpa/getallsemesterdata";
@@ -84,16 +37,11 @@ export function clearPortalDashboardSessionState(enrollment?: string): void {
   preferredRegistrationByEnrollment.clear();
 }
 
-/** Transport the provider needs: JSON POST plus authenticated GET / PDF buffer. */
 export interface DashboardTransport {
   postPortal(path: string, payload: Record<string, unknown>): Promise<unknown>;
   getPortal(path: string): Promise<unknown>;
   getBuffer?(path: string): Promise<Uint8Array>;
 }
-
-// ---------------------------------------------------------------------------
-// Raw portal shapes (all fields optional -- the portal is not our schema)
-// ---------------------------------------------------------------------------
 
 interface PortalStudentInfoRow {
   name?: unknown;
@@ -128,10 +76,6 @@ export interface PortalMarkRow extends Record<string, unknown> {
   obtainedWeightage?: unknown;
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 function text(value: unknown): string {
   if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
   return typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
@@ -156,12 +100,6 @@ function firstNumber(...values: unknown[]): number {
   return 0;
 }
 
-/**
- * Unwrap a portal envelope, throwing a `PortalError` on anything that is not
- * `{ status: { responseStatus: "Success" }, response: {...} }`. A Failure that
- * merely reports missing records can be tolerated by passing
- * `tolerateNoRecords`, which returns `{}` instead of throwing for it.
- */
 function extractDashboardResponse(
   payload: unknown,
   path: string,
@@ -190,17 +128,12 @@ function extractDashboardResponse(
   );
 }
 
-// ---------------------------------------------------------------------------
-// Student profile
-// ---------------------------------------------------------------------------
-
 export interface CampusLynxProfile extends StudentInfo {
   branchcode: string;
   stynumber: string;
   studentid: string;
 }
 
-/** First (and normally only) `studentInfo` row from `loadData`. */
 export async function fetchStudentProfile(
   transport: DashboardTransport,
   instituteid: string
@@ -225,10 +158,6 @@ export async function fetchStudentProfile(
   };
 }
 
-// ---------------------------------------------------------------------------
-// Semesters / SGPA / CGPA
-// ---------------------------------------------------------------------------
-
 export function mapSemesterRow(row: PortalSemesterRow): SemesterRecord {
   return {
     semester: Math.trunc(num(row.stynumber)),
@@ -239,12 +168,7 @@ export function mapSemesterRow(row: PortalSemesterRow): SemesterRecord {
   };
 }
 
-/**
- * Semester list plus the current semester pointer. Returns `null` when the
- * portal has no result data for the student (the live capture saw a 500 here
- * with bundle-exact bodies), so the caller can degrade to an empty
- * performance section instead of failing the whole dashboard.
- */
+/** Returns null if the portal has no result data (500s on some students) so dashboard degrades gracefully. */
 export async function fetchSemesters(
   transport: DashboardTransport,
   args: { instituteid: string; studentid: string; name: string; enrollmentno: string }
@@ -295,10 +219,6 @@ export async function fetchSemesters(
     currentStynumber,
   };
 }
-
-// ---------------------------------------------------------------------------
-// Marks
-// ---------------------------------------------------------------------------
 
 const GET_EVENTS_PATH = "/studentcommonsontroller/getstudentexamevents";
 
@@ -362,7 +282,6 @@ function decodePdfHex(hex: string): string {
   return bytesToLatin1(buf);
 }
 
-/** Read a balanced PDF literal `( ... )` starting at `openIdx`, honoring backslash escapes. */
 function readPdfLiteral(src: string, openIdx: number): { value: string; nextIdx: number } {
   let out = "";
   let depth = 1;
@@ -547,7 +466,6 @@ export function parsePdfMarks(rawText: string, onTable?: (events: string[], comp
     return headers.flatMap((start, i) => parsePdfMarks(lines.slice(start, headers[i + 1]).join("\n"), onTable));
   }
 
-  // Event labels appear after subject header and before score/header markers.
   const events: string[] = [];
   let idx = subjCodeIdx + 1;
   while (idx < lines.length) {
@@ -585,12 +503,10 @@ export function parsePdfMarks(rawText: string, onTable?: (events: string[], comp
     if (isScoreCell(line)) {
       if (!current) {
         complete = false;
-        // orphan score cell; ignore
         continue;
       }
       if (current.cells.length >= cellsNeeded) {
         flush();
-        // if somehow another score appears immediately after a full block, drop it
         continue;
       }
       current.cells.push(line);
@@ -598,7 +514,6 @@ export function parsePdfMarks(rawText: string, onTable?: (events: string[], comp
       continue;
     }
 
-    // Non-score, non-marker text: subject label/name/code (or noise)
     if (!current) {
       current = { labels: [line], cells: [] };
       continue;
@@ -608,7 +523,6 @@ export function parsePdfMarks(rawText: string, onTable?: (events: string[], comp
       continue;
     }
     if (current.cells.length < cellsNeeded) {
-      // New subject started before previous completed; pad and move on.
       flush();
       current = { labels: [line], cells: [] };
       continue;
@@ -727,7 +641,6 @@ function extractMarkRowsFromPayload(rawResponse: unknown, path: string): PortalM
     const deep = findMarkRowsDeep(response);
     if (deep.length > 0) return deep;
   } catch {
-    // fall through to deep scan on raw payload
   }
   const deepRaw = findMarkRowsDeep(rawResponse);
   return deepRaw;
@@ -756,8 +669,7 @@ export async function fetchMarkRows(
   let reportIntact = true;
   const jsonRows: PortalMarkRow[] = [];
 
-  // Strategy 1 (PDF), Strategy 2 (base JSON), and Strategy 3a primary events query
-  // run concurrently to avoid 3 sequential portal round-trips on cold sync.
+  // Run PDF, base JSON, and primary events query concurrently to avoid 3 sequential RTTs.
   const eventPayloadVariants: Record<string, unknown>[] = [
     { instituteid: args.instituteid, registationid: args.registrationid, registrationid: args.registrationid },
     { instituteid: args.instituteid, registrationid: args.registrationid },
@@ -788,7 +700,6 @@ export async function fetchMarkRows(
         pdfRows.push(...reportRows);
       }
     } catch {
-      // PDF parse failed, rely on JSON strategies
     }
   }
 
@@ -806,7 +717,6 @@ export async function fetchMarkRows(
     }
   }
 
-  // Strategy 3: Multi-event query.
   const knownEventIds = new Set<string>();
   const eventNames = new Map<string, string>();
   const seenEventKeys = new Set<object>();
@@ -875,13 +785,12 @@ export async function fetchMarkRows(
         eventsAvailable = true;
         if (knownEventIds.size > 0) break;
       } catch {
-        // Tolerant
       }
     }
     if (!eventsAvailable) marksError ??= primaryEventSettled.reason;
   }
 
-  // 3b: Track events already returned in baseJson so Step 3c avoids duplicate EXAM_MARKS_PATH calls
+  // Track events already in baseJson to avoid duplicate marks calls.
   const alreadyQueriedEventIds = new Set<string>();
   const incompleteEventIds = new Set<string>();
   for (const row of jsonRows) {
@@ -895,8 +804,6 @@ export async function fetchMarkRows(
     }
   }
 
-  // 3c: For each remaining event ID not yet covered by baseJson, query marks
-  // Bound simultaneous requests while still checking every uncovered event.
   const failedEventIds: string[] = [];
   const pendingEventIds = [...knownEventIds].filter((id) => !alreadyQueriedEventIds.has(id) || incompleteEventIds.has(id));
   for (let i = 0; i < pendingEventIds.length; i += 3) {
@@ -936,7 +843,6 @@ export async function fetchMarkRows(
     }
   }
 
-  // Enrich PDF rows with known subject codes before deduplication.
   const enrichedPdfRows = pdfRows.map((row) => {
     const r = row as Record<string, unknown>;
     const code = norm(r.subjectcode);
@@ -1034,25 +940,12 @@ function groupMarks(marks: NonNullable<PerformanceData["recentMarks"]>): Detaile
   return [...bySubject.values()];
 }
 
-// ---------------------------------------------------------------------------
-// Courses
-// ---------------------------------------------------------------------------
-
-/**
- * The portal has no registered-subjects endpoint that answers for students, so
- * courses are derived from the attendance summary: one row per registered
- * subject. The subject code rides in the record's detailLink ref (the display
- * subject was normalised to the bare name); type is inferred from which
- * components the subject carries. Credits are not exposed anywhere, so they
- * stay 0 -- the courses page hides its credits UI when every course reports 0.
- */
+/** Derive courses from attendance summary (portal exposes no student courses/credits endpoint). */
 export function coursesFromRecords(records: AttendanceRecord[]): RegisteredCourse[] {
   return records.map((record) => {
     const ref = parseDetailLink(record.detailLink);
     const code = ref?.individualsubjectcode || record.subject;
-    // Infer from the ref's component ids, not the percentages: a subject with
-    // no classes held yet reports 0% everywhere, which would otherwise read as
-    // having no components at all.
+    // Infer from component ids rather than percentages (unheld subjects report 0% everywhere).
     const components = ref?.components ?? {};
     let type: RegisteredCourse["type"] = "Unknown";
     if (components.L || components.T) type = "Theory";
@@ -1064,10 +957,6 @@ export function coursesFromRecords(records: AttendanceRecord[]): RegisteredCours
     return { code, title: record.subject, type, credits: 0 };
   });
 }
-
-// ---------------------------------------------------------------------------
-// Notices (marquee)
-// ---------------------------------------------------------------------------
 
 /** The portal has no noticeboard; the login marquee is the only channel. */
 export async function fetchNotices(transport: DashboardTransport): Promise<NoticeRecord[]> {
@@ -1087,10 +976,6 @@ export async function fetchNotices(transport: DashboardTransport): Promise<Notic
     .filter(Boolean)
     .map((title) => ({ title, date: "", link: "" }));
 }
-
-// ---------------------------------------------------------------------------
-// Orchestrator
-// ---------------------------------------------------------------------------
 
 export interface CampusLynxDashboardArgs {
   instituteid: string;
@@ -1225,12 +1110,6 @@ export interface AttendanceOverviewResult {
   profile: CampusLynxProfile;
 }
 
-/**
- * Fast path: fetches ONLY profile, registrations, attendance summary, and
- * marquee notices (~3 portal calls, <1s).
- * Marks & semesters are loaded separately via `fetchPerformanceExtras` so they
- * never block the Attendance view.
- */
 export async function fetchAttendanceOverview(
   transport: DashboardTransport,
   args: CampusLynxDashboardArgs
@@ -1292,9 +1171,6 @@ export async function fetchAttendanceOverview(
   };
 }
 
-/**
- * Deferred path: fetches marks & semester SGPA/CGPA without blocking Attendance.
- */
 export async function fetchPerformanceExtras(
   transport: DashboardTransport,
   args: CampusLynxDashboardArgs,

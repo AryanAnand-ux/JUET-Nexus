@@ -1,12 +1,9 @@
-/** Shared, persistent attendance target (percent). No UI or React dependencies. */
-
 export const DEFAULT_ATTENDANCE_TARGET = 75;
 export const ATTENDANCE_TARGET_STORAGE_KEY = "juet.attendance.target.v1";
 
 const MIN_TARGET = 1;
 const MAX_TARGET = 100;
 
-/** Validate & normalise a stored or user-entered target. Returns null when unusable. */
 export function normalizeAttendanceTarget(value: unknown): number | null {
   const numeric =
     typeof value === "number"

@@ -1,16 +1,3 @@
-/**
- * featureCache.ts
- *
- * Three-layer SWR cache for portal data:
- *   Layer 1: in-memory Map (synchronous, zero-latency)
- *   Layer 2: localStorage (synchronous across reloads when within quota)
- *   Layer 3: IndexedDB (durable, high-capacity per-student offline store)
- *
- * Includes cross-tab `storage` listener and `AbortController`
- * tracking so logout immediately aborts in-flight requests and invalidates
- * all open tabs.
- */
-
 import {
   idbDeleteForEnrollment,
   idbGet,
@@ -20,18 +7,15 @@ import {
 } from "./offlineDb.ts";
 
 const STORAGE_PREFIX = "juet.cache.v1.";
-/** Default stale time before a cached entry triggers a background revalidation. */
-export const DEFAULT_STALE_MS = 5 * 60 * 1000; // 5 minutes
+export const DEFAULT_STALE_MS = 5 * 60 * 1000;
 
 interface CacheEntry<T> {
   data: T;
-  ts: number; // Date.now() when stored
+  ts: number;
 }
 
-// Layer 1: in-memory (fastest path)
 const memCache = new Map<string, CacheEntry<unknown>>();
 
-// Deduplication of in-flight network requests with AbortController tracking
 const inFlight = new Map<
   string,
   { promise: Promise<unknown>; controller: AbortController }
@@ -126,9 +110,6 @@ function lsKey(key: string): string {
   return `${STORAGE_PREFIX}${key}`;
 }
 
-// ── Public API ───────────────────────────────────────────────────────────────
-
-/** Synchronous read: memory → localStorage. Returns null on miss. */
 export function getCached<T>(key: string): CacheEntry<T> | null {
   ensureStorageListener();
   const mem = memCache.get(key);
@@ -145,7 +126,6 @@ export function getCached<T>(key: string): CacheEntry<T> | null {
   }
 }
 
-/** Write to all layers (memory, localStorage, and IndexedDB). */
 export function setCached<T>(key: string, data: T): void {
   ensureStorageListener();
   const ts = Date.now();
@@ -162,10 +142,6 @@ export function setCached<T>(key: string, data: T): void {
   }
 }
 
-/**
- * Hydrate `memCache` (and registered listeners such as attendance details)
- * from IndexedDB for `enrollment` before attempting network requests.
- */
 export async function hydrateFeatureCacheFromIdb(enrollment: string): Promise<boolean> {
   const key = enrollment.trim().toUpperCase();
   if (!key) return false;
@@ -213,10 +189,7 @@ export async function hydrateFeatureCacheFromIdb(enrollment: string): Promise<bo
   return promise;
 }
 
-/**
- * Targeted O(1) IndexedDB read for a single cache key when `localStorage` misses.
- * Avoids scanning every stored record (e.g. all attendance logs) on sub-page/dashboard loads.
- */
+/** O(1) IndexedDB read on localStorage miss; avoids scanning all attendance logs. */
 export async function hydrateCacheKeyFromIdb<T>(
   key: string,
   expectedEnrollment?: string
@@ -238,10 +211,6 @@ export async function hydrateCacheKeyFromIdb<T>(
   return entry;
 }
 
-/**
- * Request a feature value, deduplicating concurrent callers.
- * If a fetch for `key` is already in-flight, all callers share its result.
- */
 export async function requestFeature<T>(
   key: string,
   run: (signal: AbortSignal) => Promise<T>
@@ -271,10 +240,6 @@ export async function requestFeature<T>(
   return entry.promise;
 }
 
-/**
- * Build a namespaced cache key scoped to the user's enrollment and feature name.
- * Extra parts (e.g. semester, subject ID) are appended.
- */
 export function sessionCacheKey(
   feature: string,
   enrollment: string,
@@ -284,10 +249,6 @@ export function sessionCacheKey(
   return `${enrollment.toUpperCase()}.${feature}${extra}.g${cacheGeneration}`;
 }
 
-/**
- * Increment the generation counter, abort all in-flight fetches, and clear
- * in-memory cache. Called on logout.
- */
 export function invalidateCacheGeneration(enrollment?: string | null): void {
   const target = enrollment?.trim().toUpperCase();
 
@@ -361,7 +322,6 @@ export function invalidateCacheGeneration(enrollment?: string | null): void {
   void idbDeleteForEnrollment();
 }
 
-/** True if the cache entry is fresh (within staleMs). */
 export function isFresh(entry: CacheEntry<unknown>, staleMs = DEFAULT_STALE_MS): boolean {
   return Date.now() - entry.ts < staleMs;
 }

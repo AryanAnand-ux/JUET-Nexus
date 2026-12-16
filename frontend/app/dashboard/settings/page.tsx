@@ -1,10 +1,5 @@
 "use client";
 
-/**
- * Standalone Settings route. Uses the authenticated session and the existing
- * dashboard cache/api hook for profile data; no student details are hardcoded.
- */
-
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";

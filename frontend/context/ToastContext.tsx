@@ -57,7 +57,6 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={{ showToast, success, error, info }}>
       {children}
-      {/* Toast container floating at the bottom, above mobile navigation */}
       <div
         aria-live="polite"
         className="fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 max-w-sm w-[calc(100%-2rem)] sm:w-auto pointer-events-none px-2"

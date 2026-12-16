@@ -172,7 +172,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   );
   const sidebarRef = React.useRef<HTMLDivElement>(null);
 
-  // Helper to get initials for avatar
   const getInitials = (name: string) => {
     if (!name) return "JN";
     const parts = name.trim().split(/\s+/);
@@ -229,16 +228,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   return (
     <div className="flex h-screen bg-[var(--surface-page)] font-nunito overflow-hidden transition-colors duration-200">
 
-      {/* Sidebar Panel */}
       <aside
         ref={sidebarRef}
         className={clsx(
           "hidden md:flex fixed inset-y-0 left-0 z-50 md:static flex-col bg-[var(--surface-card)] border-r border-[var(--line-subtle)] transition-all duration-300 ease-in-out",
-          // Desktop/tablet sidebar state — changes via the explicit toggle button
           sidebarCollapsed ? "md:w-20" : "md:w-56 lg:w-64"
         )}
       >
-        {/* Brand Header */}
         <div className={clsx(
           "border-b border-[var(--line-subtle)] flex items-center justify-between transition-all duration-300",
           sidebarCollapsed ? "p-4 justify-center" : "p-6"
@@ -255,7 +251,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           )}
         </div>
 
-        {/* User Card */}
         <div className={clsx(
           "border-b border-[var(--line-subtle)] transition-all duration-300",
           sidebarCollapsed ? "p-4 text-center" : "p-6"
@@ -285,7 +280,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           )}
         </div>
 
-        {/* Navigation Items */}
         <nav className="flex-1 p-4 overflow-y-auto" aria-label="Dashboard sections">
           <div
             role={onTabChange ? "tablist" : undefined}
@@ -334,7 +328,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           </div>
         </nav>
 
-        {/* Footer: Refresh + explicit collapse toggle (Desktop/Tablet sidebar) */}
         <div className="border-t border-[var(--line-subtle)] p-4 hidden md:block space-y-3">
           {onRefresh && (
             <SyncButtonWithPrefetch
@@ -365,9 +358,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </div>
       </aside>
 
-      {/* Main Workspace Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* Mobile Top Header */}
         <header className="md:hidden flex items-center justify-between px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] bg-[var(--surface-card)] border-b border-[var(--line-subtle)] shrink-0 z-20">
           <div className="flex items-center gap-2.5 min-w-0">
             <img src="/icon-192x192.png" alt="" className="h-7 w-7 rounded-lg shrink-0" />
@@ -393,7 +384,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           </div>
         </header>
 
-        {/* Content body */}
         <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto bg-[var(--surface-page)] p-4 md:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-6 touch-scroll-momentum transition-colors duration-200">
           <div className="max-w-7xl mx-auto">
             <OfflineBanner enrollment={enrollment} lastSyncedAt={lastSyncedAt} />
@@ -403,7 +393,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </main>
       </div>
 
-      {/* Fixed bottom navigation for mobile */}
       <MobileBottomNav activeTab={activeTab} onTabChange={onTabChange} />
     </div>
   );

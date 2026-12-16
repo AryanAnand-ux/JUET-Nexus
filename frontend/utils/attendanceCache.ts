@@ -1,9 +1,5 @@
-/**
- * Attendance Cache Utility
- * Pure in-memory and localStorage cache with in-flight deduplication.
- * Kept separate from React hooks to prevent circular dependencies
- * and Next.js / Webpack client/server module evaluation errors.
- */
+// Kept separate from React hooks to prevent circular dependencies
+// and client/server module evaluation errors.
 
 import { postPortal } from "@/lib/portalClient";
 import { parseDetailLink, fetchAttendanceDetail } from "@/lib/portalAttendance";
@@ -40,10 +36,8 @@ export function computeAttendanceChecksum(record: Pick<
   return `${record.percentage}|${record.lecturePercent}|${record.tutorialPercent}|${record.practicalPercent}`;
 }
 
-// In-memory module-level cache: key is `${user}:${subject}:${link}`
 export const detailsMemoryCache = new Map<string, CacheItem>();
 
-// Per-component memoization across retries (key: `${user}:${registrationid}:${subjectid}:${key}:${componentid}`)
 export const componentMemoryCache = new Map<string, ComponentCacheItem>();
 
 registerIdbHydrationHandler((record) => {
@@ -65,7 +59,6 @@ registerIdbHydrationHandler((record) => {
   }
 });
 
-// Global in-flight requests map to prevent duplicate network calls across hooks/prefetchers
 export const inFlightDetailsRequests = new Map<string, Promise<AttendanceDetailsResponse>>();
 const inFlightAbortState = new Map<
   Promise<AttendanceDetailsResponse>,
@@ -83,13 +76,10 @@ export const CLIENT_STALE_THRESHOLD_MS = 15 * 60 * 1000; // Fallback threshold (
  */
 export function getPortalDayStart(): number {
   const now = new Date();
-  // IST is UTC+5:30
   const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-  // Shift now into IST
   const istNow = new Date(now.getTime() + IST_OFFSET_MS);
 
-  // Build today's 2 AM IST as a UTC timestamp:
-  //   midnight UTC of the IST date  →  subtract IST offset  →  add 2h
+  // Today's 2 AM IST as a UTC timestamp
   const boundary = new Date(
     Date.UTC(
       istNow.getUTCFullYear(),
@@ -100,7 +90,6 @@ export function getPortalDayStart(): number {
       2 * 60 * 60 * 1000
   );
 
-  // If we haven't reached today's 2 AM IST yet, roll back one day
   if (now.getTime() < boundary.getTime()) {
     boundary.setUTCDate(boundary.getUTCDate() - 1);
   }
@@ -108,12 +97,6 @@ export function getPortalDayStart(): number {
   return boundary.getTime();
 }
 
-/**
- * Returns true if `timestamp` falls within the current JUET portal day,
- * i.e. it was recorded after today's 2:00 AM IST boundary.
- * Data fetched during the current portal day is always considered fresh —
- * attendance records don't change until the next 2 AM commit.
- */
 export function isCachedOnCurrentPortalDay(timestamp: number): boolean {
   return timestamp >= getPortalDayStart();
 }
@@ -137,9 +120,6 @@ export function getMemoryCacheKey(
   return `${resolveUserScope(enrollment)}:${subject}:${link}`;
 }
 
-/**
- * Generate a safe localStorage cache key scoped to the user enrollment
- */
 export function getAttendanceStorageKey(
   subject: string,
   link: string,
@@ -149,9 +129,6 @@ export function getAttendanceStorageKey(
   return `juet_att_detail_${user}_${encodeURIComponent(subject)}_${encodeURIComponent(link)}`;
 }
 
-/**
- * Synchronously retrieve cached attendance details from memory or localStorage.
- */
 export function getStoredAttendanceDetail(
   subject: string,
   link: string,
@@ -160,13 +137,10 @@ export function getStoredAttendanceDetail(
   const cacheKey = getMemoryCacheKey(subject, link, enrollment);
   const now = Date.now();
 
-  // 1. Check in-memory cache first (fastest)
   const mem = detailsMemoryCache.get(cacheKey);
   if (mem) {
     return {
       data: mem.data,
-      // Fresh if fetched today after 2AM IST (attendance doesn't change until next 2AM commit)
-      // Fallback: consider stale after CLIENT_STALE_THRESHOLD_MS for pre-2AM edge cases
       isStale:
         !isCachedOnCurrentPortalDay(mem.timestamp) &&
         now - mem.timestamp > CLIENT_STALE_THRESHOLD_MS,
@@ -175,7 +149,6 @@ export function getStoredAttendanceDetail(
     };
   }
 
-  // 2. Fall back to localStorage
   if (typeof window === "undefined") return null;
   try {
     const key = getAttendanceStorageKey(subject, link, enrollment);
@@ -189,7 +162,6 @@ export function getStoredAttendanceDetail(
     };
     if (!parsed || !parsed.data || typeof parsed.timestamp !== "number") return null;
 
-    // Populate memory cache for subsequent instant reads
     detailsMemoryCache.set(cacheKey, {
       data: parsed.data,
       timestamp: parsed.timestamp,
@@ -208,10 +180,6 @@ export function getStoredAttendanceDetail(
   }
 }
 
-/**
- * Targeted O(1) IndexedDB lookup for a single subject's attendance details when
- * memory and localStorage miss. Preserves per-student cache isolation.
- */
 export async function hydrateAttendanceDetailFromIdb(
   subject: string,
   link: string,
@@ -257,9 +225,6 @@ export async function hydrateAttendanceDetailFromIdb(
   };
 }
 
-/**
- * Store attendance details in both memory and localStorage
- */
 export function setStoredAttendanceDetail(
   subject: string,
   link: string,
@@ -277,7 +242,6 @@ export function setStoredAttendanceDetail(
     const key = getAttendanceStorageKey(subject, link, enrollment);
     localStorage.setItem(key, JSON.stringify({ data, timestamp: now, checksum }));
   } catch {
-    // Gracefully handle storage quota or privacy mode issues
   }
   void idbSet(
     `att_detail:${cacheKey}`,
@@ -287,9 +251,6 @@ export function setStoredAttendanceDetail(
   );
 }
 
-/**
- * Clear cached attendance details (called on logout)
- */
 export function clearAttendanceDetailCache(enrollment?: string | null): void {
   attendanceCacheGeneration += 1;
   const target = enrollment?.trim().toUpperCase();
@@ -336,7 +297,6 @@ export function clearAttendanceDetailCache(enrollment?: string | null): void {
     }
     keysToRemove.forEach((k) => localStorage.removeItem(k));
   } catch {
-    // Ignore
   }
 }
 
@@ -363,10 +323,6 @@ function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T>
   });
 }
 
-/**
- * Direct fetch helper with caching and in-flight deduplication.
- * Can be invoked by background prefetchers or directly.
- */
 export async function fetchAttendanceDetailDirect(
   subject: string,
   link: string,
@@ -384,7 +340,6 @@ export async function fetchAttendanceDetailDirect(
 
   const cacheKey = getMemoryCacheKey(subject, link, enrollment);
 
-  // If not explicitly refreshing, return cached data when checksum matches or entry is fresh
   if (!isRefresh) {
     const cached = getStoredAttendanceDetail(subject, link, enrollment);
     if (cached && ((checksum && cached.checksum === checksum) || !cached.isStale)) {
@@ -424,7 +379,6 @@ export async function fetchAttendanceDetailDirect(
     });
   };
 
-  // Deduplicate against an already running in-flight request
   const existingPromise = inFlightDetailsRequests.get(cacheKey);
   if (existingPromise && !skipInFlightDedupe) {
     return awaitSharedPromise(existingPromise);

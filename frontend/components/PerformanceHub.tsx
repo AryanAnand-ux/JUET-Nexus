@@ -1,9 +1,3 @@
-/**
- * Performance Hub Component
- * Marks & Evaluations with canvas-level score cards, live filters, a compact
- * summary, and exam / subject grouping views.
- */
-
 "use client";
 
 import React, { useState, useMemo } from "react";
@@ -57,7 +51,6 @@ interface ScoreCardProps {
   children?: React.ReactNode;
 }
 
-/** A single canvas-level score card. */
 const ScoreCard: React.FC<ScoreCardProps> = ({ title, meta, obtained, max, children }) => {
   return (
     <section className="mb-3 rounded-2xl border border-[var(--line-subtle)] bg-[var(--surface-card)] shadow-none transition-colors hover:border-[var(--ink-muted)]">
@@ -142,7 +135,6 @@ const PerformanceHubComponent: React.FC<PerformanceHubProps> = ({
       {performance.marksPartial && (
         <p className="mb-3 text-sm text-[var(--ink-muted)]">The portal could not confirm every assessment. Totals use the marks shown.</p>
       )}
-      {/* Two-column live summary */}
       <section className="mb-3 grid grid-cols-2 overflow-hidden rounded-2xl border border-[var(--line-subtle)] bg-[var(--surface-card)]">
         <div className="border-r border-[var(--line-subtle)] px-4 py-3.5 sm:px-5">
           <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
@@ -165,7 +157,6 @@ const PerformanceHubComponent: React.FC<PerformanceHubProps> = ({
         </div>
       </section>
 
-      {/* Horizontal filter pills — shared universal design with Exam */}
       <FilterPills
         options={ASSESSMENT_OPTIONS.map((option) => ({
           id: option.id,

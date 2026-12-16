@@ -1,9 +1,3 @@
-/**
- * errors.ts
- *
- * Shared error types for the portal client.
- */
-
 export class PortalError extends Error {
   code: string;
   httpStatus?: number;
@@ -51,7 +45,6 @@ export class RequestTimeoutError extends PortalError {
   }
 }
 
-/** Map a raw portal response body + HTTP status to a typed PortalError. */
 export function toPortalError(
   body: Record<string, unknown> | null,
   httpStatus: number
@@ -86,7 +79,6 @@ export function toPortalError(
   return new PortalError(msg, { code: rawCode ?? "PORTAL_ERROR", httpStatus });
 }
 
-/** True if `err` represents an expired/unauthorized portal session. */
 export function isAuthError(err: unknown): boolean {
   return (
     err instanceof SessionExpiredError ||
@@ -94,7 +86,6 @@ export function isAuthError(err: unknown): boolean {
   );
 }
 
-/** Map an unknown error into a UI-ready `{ message, code }` object. */
 export function toUiError(
   err: unknown,
   fallback: string

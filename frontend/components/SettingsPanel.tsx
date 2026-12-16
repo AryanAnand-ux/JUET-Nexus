@@ -1,10 +1,5 @@
 "use client";
 
-/**
- * Shared settings UI used by both the embedded dashboard tab and the
- * standalone /dashboard/settings route.
- */
-
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut, Target, UserRound } from "lucide-react";
@@ -118,7 +113,6 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Profile */}
       <section className="rounded-[24px] border border-[var(--line-subtle)] bg-[var(--surface-card)] p-5 shadow-card">
         <div className="flex items-center gap-3 mb-5">
           <div className="w-10 h-10 rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-subtle)] text-[var(--ink-strong)] flex items-center justify-center text-sm font-extrabold shrink-0">
@@ -139,7 +133,6 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         </dl>
       </section>
 
-      {/* Preferences */}
       <section className="overflow-hidden rounded-[24px] border border-[var(--line-subtle)] bg-[var(--surface-card)] divide-y divide-[var(--line-subtle)] shadow-card">
         <div className="px-5 py-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

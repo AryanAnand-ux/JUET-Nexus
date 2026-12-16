@@ -88,7 +88,6 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
 
   return (
     <div className="space-y-6">
-      {/* Semester Tab Switcher */}
       <div
         role="tablist"
         aria-label="Semesters"
@@ -115,7 +114,6 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
         ))}
       </div>
 
-      {/* Overview Stats Banner */}
       <div className="rounded-3xl bg-gradient-to-r from-midnight via-carbon to-midnight text-white p-6 sm:p-8 shadow-banner border border-white/5 relative overflow-hidden">
         <div className="absolute right-0 top-0 -mt-10 -mr-10 w-44 h-44 rounded-full bg-brand-500/25 blur-3xl pointer-events-none" />
 
@@ -160,7 +158,6 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
         </div>
       </div>
 
-      {/* Search Input */}
       {subjects.length > 0 && (
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
@@ -184,7 +181,6 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
         </div>
       )}
 
-      {/* Subjects View */}
       {subjects.length === 0 ? (
         <div className="rounded-2xl border border-[var(--line-subtle)] bg-[var(--surface-card)] p-8 text-center text-[var(--ink-muted)]">
           No grade card records have been published yet.
@@ -195,7 +191,6 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
         </div>
       ) : (
         <div className="overflow-hidden rounded-2xl border border-[var(--line-subtle)] bg-[var(--surface-card)] shadow-card">
-          {/* Table for tablet / desktop */}
           <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -254,7 +249,6 @@ export const GradeCard: React.FC<GradeCardProps> = ({ grades }) => {
             </table>
           </div>
 
-          {/* Cards for mobile */}
           <div className="sm:hidden divide-y divide-[var(--line-subtle)]">
             {filteredSubjects.map((sub, idx) => (
               <div key={`${sub.subjectcode}-${idx}`} className="p-4 space-y-2.5">

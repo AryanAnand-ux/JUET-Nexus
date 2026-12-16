@@ -1,26 +1,3 @@
-/**
- * CampusLynx Grade Card provider.
- *
- * Confirmed portal endpoints:
- * 1. POST /studentgradecard/getstudentinfo
- *    body: { instituteid }
- *    -> response.studentinfo[0] or response.studentInfo[0]
- *       { branchid, programid, stynumber, studentid, ... }
- *
- * 2. POST /studentgradecard/getregistrationList
- *    body: { instituteid }
- *    -> response.registrations[] { registrationid, registrationcode, registrationdesc }
- *
- * 3. POST /studentgradecard/showstudentgradecard
- *    body: { instituteid, registrationid, branchid, programid }
- *    -> response.gradecard[]
- *
- * Fallback (legacy):
- * 4. POST /studentgradecard/getstudentgradecard
- *    body: { instituteid, stynumber, studentid }
- *    -> response.gradecarddata[] or response.studentgradecard[]
- */
-
 import type { GradeCardResponse, GradeSubject } from "@/types";
 import { isAuthError } from "./errors.ts";
 import type { JuetSession } from "./session";
@@ -82,12 +59,10 @@ function extractGradeRawData(gradeRes: any): unknown {
 
 function semesterSortRank(semesterLabel: string): number {
   const s = String(semesterLabel ?? "").trim().toUpperCase();
-  // Pure numeric / "SEMESTER 8" / "S8"
   const semNumMatch = s.match(/^(?:SEM(?:ESTER)?\s*)?(\d{1,2})$/);
   if (semNumMatch) {
     return parseInt(semNumMatch[1], 10);
   }
-  // CampusLynx registration labels such as "EVEN 2026" / "ODD 2025" / "2025-26 EVEN"
   const yearMatch = s.match(/(20\d{2})/);
   if (yearMatch) {
     const year = parseInt(yearMatch[1], 10);
@@ -192,7 +167,6 @@ export async function fetchGradeCard(
   transport: GradeTransport,
   identity: PortalIdentity
 ): Promise<GradeCardResponse[]> {
-  // Step 1: fetch student info and registration list concurrently
   let stynumber = "";
   let studentid = "";
   let branchid = "";
@@ -235,7 +209,6 @@ export async function fetchGradeCard(
     throw regResult.reason;
   }
 
-  // Step 2: official bundle flow — showstudentgradecard per registration (capped at 3 concurrent)
   if (branchid && programid && registrations.length > 0) {
     try {
       const eligibleRegs = registrations.filter((r) => text(r?.registrationid));
@@ -290,11 +263,9 @@ export async function fetchGradeCard(
       if (isAuthError(err)) {
         throw err;
       }
-      // Fall through to legacy getstudentgradecard fallback
     }
   }
 
-  // Fallback to loadData if student info wasn't resolved
   if (!studentid || !stynumber) {
     try {
       const loadRes = (await transport.postPortal(LOAD_DATA_PATH, {
@@ -310,7 +281,6 @@ export async function fetchGradeCard(
       if (isAuthError(err)) {
         throw err;
       }
-      // Keep best-effort studentid / stynumber
     }
   }
 
@@ -318,7 +288,6 @@ export async function fetchGradeCard(
     studentid = identity.memberid || text(identity.userid || "");
   }
 
-  // Step 3 (fallback): fetch grade card via legacy endpoint
   const gradeRes = (await transport.postPortal(GET_GRADECARD_PATH, {
     instituteid: identity.instituteid,
     stynumber: stynumber || "1",

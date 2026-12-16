@@ -38,7 +38,7 @@ function SubjectDetailContent() {
   const detailLink = searchParams.get("link");
   const hasSubjectTarget = Boolean(rawId || detailLink);
 
-  // URL-passed percentages (available immediately; preserve explicit 0%)
+  // Preserve explicit 0% from URL params.
   const parseOptionalPct = (raw: string | null): number | null => {
     if (raw === null || raw === "") return null;
     const n = parseFloat(raw);
@@ -63,7 +63,6 @@ function SubjectDetailContent() {
   const activeTp = urlTp ?? recoveredTp ?? 0;
   const activePp = urlPp ?? recoveredPp ?? 0;
 
-  // Global default target saved in Settings; calculator simulation state is local.
   const { attendanceTarget: targetPercentage } = useAttendanceTarget();
   const [extraAttends, setExtraAttends] = useState(0);
   const [extraBunks, setExtraBunks] = useState(0);
@@ -138,7 +137,7 @@ function SubjectDetailContent() {
     if (enrollment && activeDetailLink) fetchDetails();
   }, [enrollment, activeDetailLink, fetchDetails]);
 
-  // Official baseline percentage from portal (authoritative API response takes precedence over URL param; preserves 0%)
+  // Authoritative API percentage takes precedence over URL param (preserves 0%).
   const hasApiPct =
     typeof data?.percentage === "number" &&
     Number.isFinite(data.percentage) &&
@@ -253,7 +252,6 @@ function SubjectDetailContent() {
     return "bg-rose-100 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800";
   };
 
-  // Compute action text only when we have raw counts
   let actionText = "";
   if (totalCount > 0) {
     const bunkStatus = calculateBunkStatus(attendedCount, totalCount, targetPercentage);
@@ -278,7 +276,6 @@ function SubjectDetailContent() {
       isRefreshing={isLoading || isRetrying}
       lastSyncedAt={cachedAt}
     >
-      {/* Header */}
       <div className="mb-6">
         <button
           onClick={() => router.push("/dashboard")}
@@ -318,10 +315,8 @@ function SubjectDetailContent() {
 
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
-        {/* LEFT: Calculator */}
         <div className="xl:col-span-1 space-y-6">
           <FigmaCard heading="Attendance Calculator" headingAs="h2">
-            {/* Ring — bare SVG, no extra wrapper box */}
             <div className="flex flex-col items-center gap-1 my-5">
               <div className="relative w-36 h-36 flex items-center justify-center shrink-0">
                 <svg aria-hidden="true" className="transform -rotate-90 w-36 h-36">
@@ -358,14 +353,12 @@ function SubjectDetailContent() {
                 </div>
               </div>
 
-              {/* Inline stats under ring */}
               {totalCount > 0 && (
                 <p className="text-xs font-semibold text-[var(--ink-muted)] font-nunito tabular-nums">
                   {Math.round(attendedCount)} attended · {totalCount} total
                 </p>
               )}
 
-              {/* Status line */}
               {totalCount > 0 && actionText && (
                 <p className={`text-[11px] font-bold text-center font-nunito mt-0.5 ${
                   isMeetingTarget ? "text-green-600 dark:text-green-400" : "text-red-500 dark:text-red-400"
@@ -398,11 +391,9 @@ function SubjectDetailContent() {
               </div>
             )}
 
-            {/* Minimal inline steppers */}
             {totalCount > 0 && (
               <>
                 <div className="flex flex-col gap-2">
-                  {/* Attend row */}
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-green-600 dark:text-green-400 font-nunito w-12">Attend</span>
                     <div className="flex items-center gap-2.5 ml-auto">
@@ -429,7 +420,6 @@ function SubjectDetailContent() {
                     </div>
                   </div>
 
-                  {/* Skip row */}
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-red-500 dark:text-red-400 font-nunito w-12">Skip</span>
                     <div className="flex items-center gap-2.5 ml-auto">
@@ -511,7 +501,6 @@ function SubjectDetailContent() {
           )}
         </div>
 
-        {/* RIGHT: Daily Log (isolated memoized panel so calculator slider/stepper drags stay 60fps) */}
         <SubjectDailyLogPanel
           data={data}
           isLoading={isLoading}

@@ -1,8 +1,3 @@
-/**
- * Login Page
- * Entry point for user authentication
- */
-
 "use client";
 
 import { useEffect } from "react";
@@ -28,7 +23,6 @@ export default function LoginPage() {
     cancelAuth,
   } = useAuthFlow();
 
-  // Redirect to dashboard if already logged in with a valid or recoverable client session.
   useEffect(() => {
     const session = loadSession();
     if (!session?.token || !session?.enrollment) return;
@@ -57,10 +51,8 @@ export default function LoginPage() {
       />
 
       <main className="w-full max-w-[960px] bg-white rounded-[2rem] md:rounded-[2.5rem] shadow-[0_25px_60px_-15px_rgba(15,23,42,0.35)] overflow-hidden flex flex-col md:flex-row border border-[#e4e6e3]">
-        {/* Left illustration pane (hidden on mobile) */}
         <LoginIllustration />
 
-        {/* Right form pane */}
         <section className="md:w-1/2 p-6 sm:p-8 md:p-10 lg:p-12 flex flex-col justify-center">
           <CampusLynxLoginForm
             captchaImage={captcha?.image || null}

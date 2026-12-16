@@ -94,7 +94,6 @@ export function useGrades(enabled = true) {
       return;
     }
 
-    // When offline with cached data (even if stale), serve it without failing.
     if (
       !force &&
       entry?.data &&

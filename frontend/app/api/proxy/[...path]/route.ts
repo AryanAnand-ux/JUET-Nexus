@@ -1,14 +1,3 @@
-/**
- * /api/proxy/[...path]
- *
- * Thin Next.js App Router serverless proxy to CampusLynx ERP:
- *  - Spoofs Origin & Referer to studentportal.juet.ac.in (portal 403s otherwise)
- *  - Strips hop-by-hop & proxy headers
- *  - Uses a module-level keep-alive https.Agent for connection pooling
- *  - Streams response body directly with 55s upstream timeout
- *  - Enforces 512 KiB request body limit
- */
-
 import https from "node:https";
 import type { NextRequest } from "next/server";
 
@@ -16,6 +5,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
+// CampusLynx returns 403 unless Origin and Referer match the portal.
 const PORTAL_ORIGIN = "https://studentportal.juet.ac.in";
 const PORTAL_REFERER = `${PORTAL_ORIGIN}/studentportal/`;
 const UPSTREAM_BASE = (

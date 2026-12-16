@@ -1,16 +1,3 @@
-/**
- * CampusLynx attendance provider.
- *
- * Maps the portal's attendance endpoints:
- *   - `getstudentattendancedetail`  -> `AttendanceRecord[]` (summary list)
- *   - `getstudentsubjectpersentage` -> `AttendanceDetailsResponse` (day-by-day logs)
- *
- * Load-bearing CampusLynx quirks:
- *   - the combined percentage key is literally `LTpercantage` (sic);
- *   - `cmpidkey` is an array of `{ subjectcomponentid }`, one entry per call;
- *   - `detailLink` uses an internal `campuslynx://attendance/detail?...` ref resolved by `attendanceCache.ts`.
- */
-
 import { parseExamDateTime } from "./portalExam.ts";
 import type {
   AttendanceRecord,
@@ -19,18 +6,12 @@ import type {
 } from "@/types";
 import { PortalError, NetworkError, RequestTimeoutError } from "./errors.ts";
 
-// ---------------------------------------------------------------------------
-// Portal shapes (live-verified)
-// ---------------------------------------------------------------------------
-
-/** One entry of `getstudentattendancedetail.response.studentattendancelist`. */
 export interface PortalSubjectRow {
   subjectid?: string;
-  /** Display string, e.g. `"NANO SCIENCE(PH303)"`. */
+  /** Display string, e.g. "NANO SCIENCE(PH303)". */
   subjectcode?: string;
-  /** Bare code, e.g. `"PH303"`. */
   individualsubjectcode?: string;
-  /** Combined lecture+tutorial percentage. NB the portal's spelling. */
+  /** Combined lecture+tutorial percentage (portal's spelling). */
   LTpercantage?: number;
   Lpercentage?: number;
   Tpercentage?: number;
@@ -41,7 +22,6 @@ export interface PortalSubjectRow {
   [key: string]: unknown;
 }
 
-/** One entry of `getstudentsubjectpersentage.response.studentAttdsummarylist`. */
 export interface PortalLogRow {
   datetime?: string;
   present?: string;
@@ -50,7 +30,6 @@ export interface PortalLogRow {
   [key: string]: unknown;
 }
 
-/** One entry of `getsemestercode-exammarks.response.semestercode`. */
 export interface PortalRegistration {
   registrationid?: string;
   registrationcode?: string;
@@ -60,11 +39,6 @@ export interface PortalRegistration {
   [key: string]: unknown;
 }
 
-// ---------------------------------------------------------------------------
-// Provider inputs
-// ---------------------------------------------------------------------------
-
-/** Registration-scoped identifiers every attendance call needs. */
 export interface AttendanceContext {
   instituteid: string;
   stynumber: string;
@@ -72,14 +46,12 @@ export interface AttendanceContext {
   registrationcode: string;
 }
 
-/** Component ids for one subject, keyed by grid column (Lecture/Tutorial/Practical). */
 export interface SubjectComponents {
   L?: string;
   T?: string;
   P?: string;
 }
 
-/** Everything needed to fetch one subject's day-by-day logs. */
 export interface SubjectRef {
   subject: string;
   subjectid: string;
@@ -87,10 +59,6 @@ export interface SubjectRef {
   components: SubjectComponents;
 }
 
-/**
- * Minimal transport surface. Production passes the current portal client
- * method through a closure that can forward timeout and abort options.
- */
 export interface AttendanceTransport {
   postPortal(
     path: string,
@@ -99,10 +67,7 @@ export interface AttendanceTransport {
   ): Promise<unknown>;
 }
 
-// The portal's two attendance endpoints are named the opposite way round from
-// what they return, so they are aliased here by what they actually yield:
-//   SUBJECT_LIST_PATH -> one row per registered subject, with its percentages
-//   CLASS_LOG_PATH    -> one row per class held for a single subject component
+// Portal endpoints are named opposite to what they return.
 const SUBJECT_LIST_PATH = "/StudentClassAttendance/getstudentattendancedetail";
 const CLASS_LOG_PATH = "/StudentClassAttendance/getstudentsubjectpersentage";
 const SEMESTERCODES_PATH = "/studentcommonsontroller/getsemestercode-exammarks";
@@ -114,10 +79,6 @@ const COMPONENT_TYPES: Array<{ key: keyof SubjectComponents; label: string }> = 
   { key: "T", label: "Tutorial" },
   { key: "P", label: "Practical" },
 ];
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 function safeFloat(value: unknown): number {
   const n = typeof value === "number" ? value : parseFloat(String(value ?? ""));
@@ -138,48 +99,24 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
-/**
- * Parse a portal datetime string such as `"25/09/2026 (11:00:AM - 11:50 AM)"`
- * into a numeric sort key (YYYYMMDD integer).
- *
- * Uses arithmetic on the day/month/year parts rather than `new Date()` so that
- * the result is always in IST wall-clock terms and is never shifted by the
- * Node process timezone or UTC offset arithmetic.
- *
- * Returns 0 for any string that cannot be parsed, so unparseable rows sort to
- * the bottom (oldest) rather than throwing.
- */
+/** Parse DD/MM/YYYY into a YYYYMMDD sort key using arithmetic (avoids timezone shifts; 0 if unparseable). */
 export function parseDateForSort(dateStr: string): number {
-  // Supports DD/MM/YYYY or DD-MM-YYYY; anything after is timing noise.
   const match = String(dateStr).match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
   if (!match) return 0;
   const day   = parseInt(match[1], 10);
   const month = parseInt(match[2], 10);
   const year  = parseInt(match[3], 10);
-  // Validate ranges to avoid silently accepting malformed strings.
   if (day < 1 || day > 31 || month < 1 || month > 12 || year < 2000) return 0;
-  // YYYYMMDD: a plain integer comparison gives the correct chronological order.
   return year * 10000 + month * 100 + day;
 }
 
-/**
- * The portal's subject labels carry the code in parentheses --
- * `"NANO SCIENCE(PH303)"` -- while the WebKiosk parser (and therefore the UI)
- * works with the bare name. Strip a single trailing parenthesised suffix so
- * both providers emit the same shape.
- */
+/** Strip trailing parenthesised subject code, e.g. "NANO SCIENCE(PH303)" -> "NANO SCIENCE". */
 export function displaySubjectName(raw: string): string {
   const cleaned = String(raw ?? "").trim().replace(/\s+/g, " ");
   return cleaned.replace(/\s*\([^()]*\)\s*$/, "");
 }
 
-/**
- * A component id from the summary grid can carry several ids in one
- * comma-separated string; `cmpidkey` wants one entry each. Every id observed in
- * the captured fixtures is a single `JESCP...` value, so this is a no-op in
- * practice -- it exists so a multi-component cell cannot silently be sent as one
- * bogus id.
- */
+/** Split comma-separated component ids so cmpidkey receives one entry each. */
 function componentIdsFor(raw: string): string[] {
   return raw
     .split(",")
@@ -187,10 +124,6 @@ function componentIdsFor(raw: string): string[] {
     .filter(Boolean);
 }
 
-/**
- * Unwrap a portal envelope, throwing a `PortalError` on anything that is not
- * `{ status: { responseStatus: "Success" }, response: {...} }`.
- */
 function extractResponse(payload: unknown, path: string): Record<string, unknown> {
   const envelope = payload as any;
   const response = envelope?.response;
@@ -216,16 +149,9 @@ function extractResponse(payload: unknown, path: string): Record<string, unknown
 }
 
 /**
- * Does a Failure envelope mean "you have no such records" rather than
- * "the request was wrong"?
- *
- * The portal answers a component with no classes ever held with
- * `{ responseStatus: "Failure", errors: ["NO Attendance Found"] }` rather than
- * an empty list -- two of thirteen captured subject/components do exactly this
- * (MINOR PROJECT-1 and SUMMER INTERNSHIP, both practical-only). Treating that
- * as an error would 502 the whole subject, so it has to be distinguishable from
- * a genuine failure such as an expired token. Match on the message, not on the
- * status alone, and let anything unrecognised still throw.
+ * The portal answers a component with no classes held with a Failure envelope
+ * (e.g. "NO Attendance Found") rather than an empty list; match on message so
+ * genuine failures like expired tokens still throw.
  */
 function isNoRecordsFailure(payload: unknown): boolean {
   const envelope = payload as any;
@@ -236,17 +162,7 @@ function isNoRecordsFailure(payload: unknown): boolean {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Summary mapping
-// ---------------------------------------------------------------------------
-
-/**
- * Map the portal's per-subject percentages onto `AttendanceRecord`.
- *
- * Raw class counts stay zero, exactly as the WebKiosk summary parser leaves
- * them: the portal's summary endpoint reports percentages only, and counts
- * are derived from the day-by-day logs in `fetchAttendanceDetail`.
- */
+/** Map summary percentages; raw class counts stay 0 until derived from day-by-day logs. */
 export function mapAttendanceSummary(
   rows: PortalSubjectRow[],
   ctx: AttendanceContext
@@ -296,14 +212,6 @@ export function mapAttendanceSummary(
   return records;
 }
 
-// ---------------------------------------------------------------------------
-// Detail-link refs (opaque to the frontend)
-// ---------------------------------------------------------------------------
-
-/**
- * Encode a subject's log-fetch coordinates as an opaque `campuslynx://` ref.
- * Carries identifiers only -- never the session token.
- */
 export function buildDetailLink(
   ctx: AttendanceContext,
   subject: {
@@ -330,7 +238,6 @@ export function buildDetailLink(
   return `${DETAIL_SCHEME}${params.toString()}`;
 }
 
-/** Parsed form of a `buildDetailLink` ref; `null` for anything else. */
 export interface ParsedDetailRef extends AttendanceContext {
   subjectid: string;
   individualsubjectcode: string;
@@ -374,15 +281,7 @@ export function parseDetailLink(link: string | null | undefined): ParsedDetailRe
   };
 }
 
-// ---------------------------------------------------------------------------
-// Log mapping
-// ---------------------------------------------------------------------------
-
-/**
- * Map one portal log row. Returns `null` for rows without a recognisable
- * Present/Absent status -- mirroring the WebKiosk parser, which skips duty
- * leave and other non-attendance rows rather than guessing.
- */
+/** Returns null for rows without Present/Absent status (skips duty leave etc. rather than guessing). */
 export function mapAttendanceLog(
   row: PortalLogRow,
   type: string
@@ -409,14 +308,6 @@ export function mapAttendanceLog(
   };
 }
 
-// ---------------------------------------------------------------------------
-// Fetch orchestration
-// ---------------------------------------------------------------------------
-
-/**
- * Return all valid registrations from the semester-codes response, sorted by
- * `registrationdateto` descending (newest semester first).
- */
 export async function fetchRegistrationsOrdered(
   transport: AttendanceTransport,
   instituteid: string
@@ -443,10 +334,6 @@ export async function fetchRegistrationsOrdered(
   return withIds.sort((a, b) => endTime(b) - endTime(a));
 }
 
-/**
- * Pick the current registration out of the semester-codes response.
- * Registrations carry a validity window; the one ending latest wins.
- */
 export async function fetchLatestRegistration(
   transport: AttendanceTransport,
   instituteid: string
@@ -455,7 +342,6 @@ export async function fetchLatestRegistration(
   return ordered[0];
 }
 
-/** Fetch the per-subject percentages for one registration and map them. */
 export async function fetchAttendanceSummary(
   transport: AttendanceTransport,
   ctx: AttendanceContext
@@ -496,17 +382,6 @@ export async function fetchAttendanceSummary(
   return mapAttendanceSummary(rows, ctx);
 }
 
-/**
- * Fetch day-by-day logs for one subject, one portal call per component the
- * subject actually has (Lecture / Tutorial / Practical columns). Logs merge in
- * L, T, P order with the component as each entry's `type`.
- *
- * The headline counts (`classesHeld` / `classesAttended`) are measured on the
- * same basis as the portal's headline percentage (`LTpercantage`): lectures and
- * tutorials only, dropping practicals whenever the subject has any L/T classes.
- * Practical-only subjects count their practicals. The full merged `logs` array
- * still carries every component for the day-by-day view.
- */
 export interface ComponentLogCache {
   get(componentKey: string): AttendanceDetailItem[] | undefined;
   set(componentKey: string, logs: AttendanceDetailItem[]): void;
@@ -619,20 +494,11 @@ export async function fetchAttendanceDetail(
     throw errors[0] || new Error("Failed to fetch attendance details");
   }
 
-  // Sort logs latest-first by actual date value.
-  // Sorting is done on the merged array (after all component calls) so that
-  // lectures, tutorials, and practicals from the same date appear together,
-  // ordered newest → oldest.  Within the same date, the original L→T→P
-  // component order is preserved (Array.sort is stable in V8/Node ≥ 11).
+  // Sort merged logs newest-first; Array.sort stability preserves L→T→P order within the same date.
   logs.sort((a, b) => parseDateForSort(b.date) - parseDateForSort(a.date));
 
-  // Counts must share the basis of the headline percentage (`LTpercantage` is
-  // lectures+tutorials only). Counting practicals too made the subject page
-  // show the portal's percentage at rest and then jump to a different, lower
-  // figure the moment a class was simulated -- attending a class appeared to
-  // *drop* attendance. Practicals remain in `logs` for the day-by-day view but
-  // are excluded from the counts whenever lectures/tutorials exist; a
-  // practical-only subject has no L/T logs, so it counts all of them.
+  // Match LTpercantage basis: exclude practicals from counts when L/T logs exist
+  // (otherwise simulating an attended class appears to drop the percentage).
   const lectureOrTutorialLogs = logs.filter(
     (l) => l.type === "Lecture" || l.type === "Tutorial"
   );

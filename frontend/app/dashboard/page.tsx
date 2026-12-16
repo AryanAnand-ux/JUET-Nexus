@@ -1,13 +1,5 @@
 "use client";
 
-/**
- * Dashboard Page (Tab Keep-Alive Shell)
- *
- * Mounts Attendance immediately and keeps visited tabs (Performance, Exam
- * Schedule, Settings) alive with `hidden` so switching tabs is instantaneous
- * and preserves scroll & component state.
- */
-
 import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
@@ -55,7 +47,7 @@ const LoadingSkeleton: React.FC<{ label?: string }> = ({
   </div>
 );
 
-/** Lazy-mounted Exam tab panel (only fetches when Exam tab is first visited). */
+// Extracted so useExamSchedule only fetches when the Exam tab is first visited.
 const ExamTabPanel: React.FC<{
   currentSemester?: string;
   currentRegistration?: MarksRegistration;
@@ -105,7 +97,6 @@ export default function DashboardPage() {
   );
   const { attendanceTarget } = useAttendanceTarget();
 
-  // Sync initial hash + listen for browser back/forward hash changes
   useEffect(() => {
     const initial = tabFromHash();
     setActiveTab(initial);
@@ -228,7 +219,6 @@ export default function DashboardPage() {
         ? (data?.performance.marksFetchedAt ? new Date(data.performance.marksFetchedAt) : null)
         : cachedAt}
     >
-      {/* Tab 1: Attendance (always mounted) */}
       <div hidden={activeTab !== "attendance"}>
         {activeTab === "attendance" && <h1 className="sr-only">Attendance Overview</h1>}
         {error && <ErrorBanner error={error} onRetry={refresh} onLogin={() => logoutAndRedirect(router)} />}
@@ -307,7 +297,6 @@ export default function DashboardPage() {
         )}
       </div>
 
-      {/* Tab 2: Performance (keep-alive once visited) */}
       {visited.has("performance") && (
         <div hidden={activeTab !== "performance"}>
           <div className="mb-8">
@@ -343,7 +332,6 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Tab 3: Exam Schedule (keep-alive once visited) */}
       {visited.has("exam") && (
         <div hidden={activeTab !== "exam"}>
           <ExamTabPanel
@@ -356,7 +344,6 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Tab 4: Settings (keep-alive once visited) */}
       {visited.has("settings") && (
         <div hidden={activeTab !== "settings"}>
           <div className="mx-auto w-full max-w-lg">

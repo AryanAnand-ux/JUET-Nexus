@@ -1,13 +1,3 @@
-/**
- * session.ts
- *
- * Client-side session and credentials store for JUET Nexus (one-hop architecture).
- *
- * Session (token + portal identity) → localStorage "juet.session"
- * Credentials (password)            → localStorage "juet.credentials.v1" via IndexedDB-
- *                                     backed AES-GCM key (non-exportable).
- */
-
 "use client";
 
 export interface JuetSession {
@@ -17,7 +7,6 @@ export interface JuetSession {
   name: string;
   branch: string;
   semester: string;
-  // CampusLynx identity fields required by portal data endpoints
   clientid: string;
   instituteid: string;
   companyid: string;
@@ -68,7 +57,6 @@ export function saveSession(session: JuetSession): void {
     safeStorage()?.setItem("enrollment", session.enrollment.toUpperCase());
     safeStorage()?.setItem("role", "Student");
   } catch {
-    // quota exceeded or private mode
   }
 }
 
@@ -83,8 +71,6 @@ export function clearSession(): void {
     /* ignore */
   }
 }
-
-// ── Credentials (password) — IndexedDB-backed AES-GCM ───────────────────────
 
 const CRED_KEY = "juet.credentials.v1";
 const DB_NAME = "juet.portal.credentials";
@@ -198,7 +184,6 @@ function readCredRecord(): CredRecord | null {
   }
 }
 
-/** Save the user's password encrypted with a non-exportable device key. */
 export async function saveCredentials(
   enrollment: string,
   password: string
@@ -233,7 +218,6 @@ export async function saveCredentials(
   }
 }
 
-/** Load the saved password for the given enrollment, or null if unavailable. */
 export async function loadCredentials(
   enrollment: string
 ): Promise<{ enrollment: string; password: string } | null> {
@@ -278,7 +262,6 @@ async function clearCryptoKey(): Promise<void> {
   }
 }
 
-/** Remove stored credentials and device key (called on logout). */
 export function clearCredentials(): void {
   try {
     safeStorage()?.removeItem(CRED_KEY);

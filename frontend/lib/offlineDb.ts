@@ -1,13 +1,3 @@
-/**
- * offlineDb.ts
- *
- * IndexedDB persistence layer for JUET Nexus offline data restoration.
- * Stores non-sensitive academic cache records (attendance, marks, exams,
- * grades, dashboard profile/courses) isolated by student enrollment.
- *
- * Credentials remain strictly isolated in `session.ts` (`juet.portal.credentials`).
- */
-
 const OFFLINE_DB_NAME = "juet.portal.offline";
 const OFFLINE_DB_VERSION = 1;
 const STORE_NAME = "cache";

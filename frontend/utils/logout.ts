@@ -1,8 +1,3 @@
-/**
- * Shared logout utility (One-Hop Architecture)
- * Clears local session, encrypted credentials, and all feature caches.
- */
-
 import { loadSession, clearSession, clearCredentials } from "@/lib/session";
 import { cancelRefresh } from "@/lib/portalClient";
 import { invalidateCacheGeneration } from "@/lib/featureCache";

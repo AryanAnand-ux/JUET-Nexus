@@ -50,8 +50,7 @@ export function CampusLynxLoginForm({
     captcha: false,
   });
 
-  // When captchaImage changes (e.g. on invalid verification), clear the captcha input
-  // while preserving the user's enrollment and password.
+  // Clear stale captcha on refresh/error while preserving credentials.
   useEffect(() => {
     setCaptchaInput("");
   }, [captchaImage]);
@@ -91,7 +90,6 @@ export function CampusLynxLoginForm({
 
   return (
     <div className="w-full">
-      {/* Heading Block */}
       <header className="text-center mb-7">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/apple-touch-icon.png" alt="JUET Nexus" className="mx-auto mb-4 rounded-2xl shadow-sm" width={72} height={72} />
@@ -100,7 +98,6 @@ export function CampusLynxLoginForm({
         </h1>
       </header>
 
-      {/* Global Error Banner */}
       {error && !error.field && (
         <div
           role="alert"
@@ -114,9 +111,7 @@ export function CampusLynxLoginForm({
         </div>
       )}
 
-      {/* Unified Form */}
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-        {/* Field 1: Enrollment Number */}
         <div>
           <label
             htmlFor="enrollment"
@@ -173,7 +168,6 @@ export function CampusLynxLoginForm({
           ) : null}
         </div>
 
-        {/* Field 2: Password */}
         <div>
           <label
             htmlFor="password"
@@ -222,7 +216,6 @@ export function CampusLynxLoginForm({
           )}
         </div>
 
-        {/* Field 3: Captcha */}
         <div>
           <div className="flex justify-between items-center mb-1.5">
             <label
@@ -303,7 +296,6 @@ export function CampusLynxLoginForm({
           )}
         </div>
 
-        {/* Submit Button */}
         <button
           type="submit"
           disabled={!isFormValid || isLoading}
@@ -322,7 +314,6 @@ export function CampusLynxLoginForm({
           )}
         </button>
 
-        {/* Terms & Conditions Link */}
         <div className="pt-2 text-center">
           <p className="text-xs text-[#5e6878]">
             By continuing, you agree to our{" "}
@@ -337,7 +328,6 @@ export function CampusLynxLoginForm({
         </div>
       </form>
 
-      {/* Terms & Conditions Modal */}
       <TermsModal isOpen={isTermsOpen} onClose={() => setIsTermsOpen(false)} />
     </div>
   );

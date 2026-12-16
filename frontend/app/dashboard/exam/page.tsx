@@ -75,7 +75,6 @@ export default function ExamPage() {
         }
       }
     } catch {
-      // Best-effort cache lookup
     }
     return { studentName: name, courseMap: map, dashboardData };
   }, [isHydrated, activeEnrollment]);

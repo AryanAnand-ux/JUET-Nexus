@@ -78,7 +78,6 @@ export function useAttendanceDetails(
         loadSession()?.enrollment ??
         (typeof window !== "undefined" ? localStorage.getItem("enrollment") : null);
 
-      // Check client cache (including targeted O(1) IndexedDB lookup) if not retrying
       if (!isRetry) {
         let cached = getStoredAttendanceDetail(subject, link, enrollment);
         const cacheKey = getMemoryCacheKey(subject, link, enrollment);
@@ -89,7 +88,6 @@ export function useAttendanceDetails(
           }
         }
         if (cached) {
-          // Immediately display cached data
           setState((prev) => ({
             ...prev,
             data: cached.data,
@@ -99,7 +97,6 @@ export function useAttendanceDetails(
             error: null,
           }));
 
-          // If cache is fresh OR we are offline, serve cached data without failing
           if (
             !cached.isStale ||
             (typeof navigator !== "undefined" && navigator.onLine === false)
@@ -109,12 +106,10 @@ export function useAttendanceDetails(
         }
       }
 
-      // Avoid overlapping requests in the same component
       if (inFlightRef.current && !isRetry) {
         return;
       }
 
-      // Cancel previous component controller
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
       }
@@ -123,7 +118,6 @@ export function useAttendanceDetails(
       abortControllerRef.current = controller;
       inFlightRef.current = true;
 
-      // Only show full loading spinner if we have no existing cached data to display
       setState((prev) => ({
         ...prev,
         isLoading: !prev.data,
@@ -232,7 +226,6 @@ export function useAttendanceDetails(
     return () => {
       mountedRef.current = false;
       window.removeEventListener("online", handleOnline);
-      // Abort in-flight requests on unmount
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
       }

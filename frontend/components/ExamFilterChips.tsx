@@ -11,10 +11,7 @@ export interface ExamFilterChipsProps {
   onSelect: (eventId: string) => void;
 }
 
-/**
- * Exam-specific adapter for the universal filter pills. Options come only
- * from the ERP exam-event response; no "All" option and no label bar.
- */
+/** Options come solely from the ERP exam-event response (no "All" option). */
 export function ExamFilterChips({
   events,
   selectedEventId,

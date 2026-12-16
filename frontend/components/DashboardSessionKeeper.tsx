@@ -1,9 +1,5 @@
 "use client";
 
-/**
- * Mounted in the dashboard layout to keep the CampusLynx JWT alive across subpages.
- */
-
 import { useEffect } from "react";
 import { loadSession } from "@/lib/session";
 import { useSessionKeepAlive } from "@/hooks/useSessionKeepAlive";

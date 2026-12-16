@@ -1,5 +1,3 @@
-/** Pure helpers for deciding which attendance component percentages to render. */
-
 import { parseDetailLink } from "./portalAttendance.ts";
 
 export type AttendanceComponentKey = "L" | "T" | "P";

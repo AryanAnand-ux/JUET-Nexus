@@ -311,7 +311,6 @@ export function useExamSchedule(enabled = true) {
         return;
       }
 
-      // Seed semester/event metadata from persisted exam metadata or cached entry
       loadPersistedExamMeta(enrollmentKey);
       if (entry?.data) {
         seedMetadataFromSchedule(enrollmentKey, entry.data, entry.ts);
@@ -328,7 +327,6 @@ export function useExamSchedule(enabled = true) {
         return;
       }
 
-      // When offline with cached data (even if stale), serve it without failing.
       if (
         !force &&
         entry?.data &&
@@ -460,7 +458,6 @@ export function useExamSchedule(enabled = true) {
         }
         const isOffline =
           typeof navigator !== "undefined" && navigator.onLine === false;
-        // Keep displaying cached exam schedule silently on offline or background refresh failures
         if ((!force || isOffline) && entry?.data) {
           setState({
             data: entry.data,

@@ -1,13 +1,3 @@
-/**
- * useDashboard Hook
- * Fetch and manage dashboard data via CampusLynx One-Hop transport.
- *
- * Uses localStorage + in-memory snapshot (`sharedData`) for instant rendering,
- * refreshing only on login, app reopen (`visibilitychange`), or explicit user refresh.
- * If an auth failure occurs while cached data is shown, silently retries
- * (up to MAX_SILENT_RETRIES) while session recovery completes before surfacing an error.
- */
-
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -47,14 +37,12 @@ export interface UseDashboardReturn extends DashboardState {
 
 const LEGACY_STORAGE_KEY_PREFIX = "juet_dashboard_cache_v3_";
 
-/** Minimum interval between auto-refreshes triggered by app reopen (ms). */
 const AUTO_REFRESH_THROTTLE_MS = 5 * 60 * 1000;
 let lastAutoRefreshAt = 0;
 
 /** Silent retries before we surface a 401 error banner when cached data is shown. */
 const MAX_SILENT_RETRIES = 2;
 
-/** Back-off between silent retries (ms). */
 const SILENT_RETRY_DELAY_MS = 4_000;
 
 let sharedData: {
@@ -76,7 +64,6 @@ let inFlightEnrollment: string | null = null;
 let dashboardGeneration = 0;
 const inFlightExtras = new Map<string, Promise<boolean>>();
 
-/** Clears the cross-page snapshot (used on manual cache invalidation and logout). */
 export function clearSharedDashboard(enrollment?: string | null) {
   dashboardGeneration++;
   if (sharedData && (!enrollment || sharedData.enrollment === enrollment.toUpperCase())) {
@@ -84,10 +71,6 @@ export function clearSharedDashboard(enrollment?: string | null) {
   }
 }
 
-/**
- * Read cached dashboard snapshot from in-memory snapshot or `featureCache`
- * (with one-time migration from legacy `juet_dashboard_cache_v3_*`).
- */
 export function readCachedDashboard(
   enrollment: string | null,
   options?: { updateShared?: boolean }
@@ -98,7 +81,6 @@ export function readCachedDashboard(
   if (!key) return null;
   const shouldUpdateShared = options?.updateShared !== false;
 
-  // Fast path: if sharedData already holds data for this enrollment, skip lookup.
   if (sharedData && sharedData.enrollment === key) {
     return { data: sharedData.data, fetchedAt: sharedData.fetchedAt };
   }
@@ -143,7 +125,6 @@ function writeCachedDashboard(
 }
 
 export function useDashboard(enrollment: string | null, waitForMarks = false): UseDashboardReturn {
-  /** Tracks silent 401 retries so we don't immediately show the error banner. */
   const silentRetryCount = useRef(0);
   const silentRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -178,12 +159,10 @@ export function useDashboard(enrollment: string | null, waitForMarks = false): U
     };
   });
 
-  // Keep hasDataRef in sync with state across renders
   useEffect(() => {
     hasDataRef.current = state.data !== null;
   }, [state.data]);
 
-  // Hydrate immediately when enrollment becomes available after initial render
   useEffect(() => {
     if (enrollment && !state.data) {
       const cached = readCachedDashboard(enrollment, { updateShared: false });
@@ -200,13 +179,6 @@ export function useDashboard(enrollment: string | null, waitForMarks = false): U
     }
   }, [enrollment, state.data]);
 
-  /**
-   * Fetch dashboard data.
-   *
-   * @param isRetry  Suppresses duplicate auto-retry for 503 RELOGIN_FAILED.
-   * @param isSilent When true, a 401 with cached data triggers a silent retry
-   *                 instead of showing the error banner.
-   */
   const fetchDashboard = useCallback(async (_isRetry = false, isSilent = false, forceFresh = false) => {
     // No-op when enrollment isn't loaded yet — the parent component sets it
     // asynchronously from localStorage, so null is the expected initial value.
@@ -221,7 +193,6 @@ export function useDashboard(enrollment: string | null, waitForMarks = false): U
     if (waitForMarks && pendingMarks) return pendingMarks;
 
     try {
-      // Show loading skeleton if no data yet; otherwise mark as background refreshing
       if (!isSilent) {
         setState((prev) => ({ ...prev, isLoading: !prev.data, isRefreshing: true, error: null }));
       } else {
@@ -230,8 +201,6 @@ export function useDashboard(enrollment: string | null, waitForMarks = false): U
 
       let responsePayload: DashboardFetchResult;
 
-      // In-flight promise deduplication: avoid duplicate network requests if a fetch is already running
-      // A manual refresh joins the same live request for this enrollment.
       if (inFlightDashboardPromise && inFlightEnrollment === cacheKey) {
         responsePayload = await inFlightDashboardPromise;
       } else {
@@ -353,7 +322,6 @@ export function useDashboard(enrollment: string | null, waitForMarks = false): U
         } catch {}
       }
 
-      // Successful fetch — reset silent retry counter and keep-alive timer
       silentRetryCount.current = 0;
       markSessionFresh();
 
@@ -443,9 +411,6 @@ export function useDashboard(enrollment: string | null, waitForMarks = false): U
     return false;
   }, [enrollment, waitForMarks]);
 
-  /**
-   * Manually invalidate cache & re-fetch fresh data directly from CampusLynx
-   */
   const invalidateCache = useCallback(async (): Promise<boolean> => {
     if (!enrollment) return false;
 
@@ -464,16 +429,8 @@ export function useDashboard(enrollment: string | null, waitForMarks = false): U
     }
   }, [enrollment, fetchDashboard]);
 
-  /**
-   * Fetch on mount and enrollment change.
-   *
-   * Serves in-memory/localStorage cached data immediately and refreshes once on
-   * fresh app open / login; navigating between routes reuses `sharedData`.
-   */
   useEffect(() => {
-    // Wait for enrollment to be loaded from localStorage by the parent component.
-    // Without this guard, the first render (enrollment = null) would trigger a
-    // pointless fetchDashboard() that returns immediately.
+    // Wait until enrollment is loaded from localStorage.
     if (!enrollment) return;
 
     const key = enrollment.toUpperCase();
@@ -500,8 +457,6 @@ export function useDashboard(enrollment: string | null, waitForMarks = false): U
 
     let cancelled = false;
 
-    // Fresh app open / reload with localStorage cache: show cached data
-    // immediately and refresh once in the background (when online).
     const cached = readCachedDashboard(enrollment);
     if (cached) {
       setState((prev) => ({
@@ -576,9 +531,6 @@ export function useDashboard(enrollment: string | null, waitForMarks = false): U
     };
   }, [fetchDashboard, enrollment, waitForMarks]);
 
-  /**
-   * Auto-refresh when the app/tab becomes visible again or connectivity returns
-   */
   useEffect(() => {
     if (!enrollment) return;
 

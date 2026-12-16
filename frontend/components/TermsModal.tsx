@@ -29,14 +29,12 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-6 overflow-y-auto">
-      {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
 
-      {/* Modal Dialog Card */}
       <div
         ref={modalRef}
         role="dialog"
@@ -45,7 +43,6 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
         tabIndex={-1}
         className="relative w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-[var(--surface-card)] border border-[var(--line-subtle)] shadow-2xl overflow-hidden z-10 max-h-[92vh] flex flex-col pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-0 focus:outline-none"
       >
-        {/* Header */}
         <div className="flex items-start justify-between p-5 sm:p-6 pb-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-[#6355D8]/10 dark:bg-[#6355D8]/20 flex items-center justify-center text-[#6355D8] dark:text-brand-300 shrink-0">
@@ -70,13 +67,11 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
           </button>
         </div>
 
-        {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5 text-sm text-[var(--ink-body)] leading-relaxed">
           <div className="font-semibold text-slate-700 dark:text-slate-200 bg-[#6355D8]/5 dark:bg-[#6355D8]/10 border border-[#6355D8]/15 rounded-2xl p-3.5 text-xs">
             By using <span className="font-bold text-[#6355D8] dark:text-brand-300">JUET Nexus</span>, you agree to the following:
           </div>
 
-          {/* Section 1: Data Usage */}
           <div className="space-y-1.5 rounded-2xl p-3.5 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-2 text-slate-900 dark:text-white font-bold text-sm">
               <ShieldCheck aria-hidden="true" className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -95,7 +90,6 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
             </ul>
           </div>
 
-          {/* Section 2: Disclaimer */}
           <div className="space-y-1.5 rounded-2xl p-3.5 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-2 text-slate-900 dark:text-white font-bold text-sm">
               <AlertTriangle aria-hidden="true" className="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0" />
@@ -111,7 +105,6 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
             </ul>
           </div>
 
-          {/* Section 3: User Responsibility */}
           <div className="space-y-1.5 rounded-2xl p-3.5 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-2 text-slate-900 dark:text-white font-bold text-sm">
               <Lock aria-hidden="true" className="w-4 h-4 text-[#6355D8] dark:text-brand-300 shrink-0" />
@@ -127,7 +120,6 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
             </ul>
           </div>
 
-          {/* Section 4: Consent */}
           <div className="space-y-1.5 rounded-2xl p-3.5 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-2 text-slate-900 dark:text-white font-bold text-sm">
               <CheckCircle2 aria-hidden="true" className="w-4 h-4 text-[#6355D8] dark:text-brand-300 shrink-0" />
@@ -141,7 +133,6 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
           </div>
         </div>
 
-        {/* Footer */}
         <div className="p-4 sm:p-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60 flex justify-end shrink-0">
           <button
             type="button"

@@ -9,7 +9,6 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // Editorial palette (Stitch design) — purple reserved for brand accents
         brand: {
           50: "#F5F3FF",
           100: "#ECE9FE",
