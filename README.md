@@ -1,129 +1,124 @@
- <p align="center">
-  <img src="https://raw.githubusercontent.com/AryanAnand-ux/JUET-Nexus/main/frontend/public/icon.svg" width="100" alt="JUET Nexus logo" />
-</p>
+# JUET Nexus
 
-<h1 align="center">JUET Nexus</h1>
+**A unified academic dashboard for Jaypee University of Engineering and Technology.**
 
-<p align="center">
-  <strong>Your academic life. One dashboard.</strong>
-</p>
+JUET Nexus brings student attendance, examination marks, semester grades and exam schedules into a single, responsive interface.
 
-<p align="center">
-  A unified student dashboard for attendance, marks, grades and exam schedules at Jaypee University of Engineering and Technology.
-</p>
+The project aims to simplify access to frequently used academic information from the official CampusLynx ERP.
 
-<p align="center">
-  <a href="https://juetnexus.vercel.app"><strong>🚀 Open JUET Nexus</strong></a>
-  ·
-  <a href="https://github.com/AryanAnand-ux/JUET-Nexus/issues">Report an issue</a>
-</p>
+**Live application:** https://juetnexus.vercel.app
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Next.js-15-black?logo=next.js" alt="Next.js 15" />
-  <img src="https://img.shields.io/badge/React-19-149eca?logo=react" alt="React 19" />
-  <img src="https://img.shields.io/badge/TypeScript-5-blue?logo=typescript" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/Tailwind_CSS-3-06B6D4?logo=tailwindcss" alt="Tailwind CSS" />
-  <img src="https://img.shields.io/badge/Deployment-Vercel-black?logo=vercel" alt="Vercel" />
-</p>
+**Repository:** https://github.com/AryanAnand-ux/JUET-Nexus
 
 ---
 
-## ✨ About the project
+## Overview
 
-If you've ever opened CampusLynx just to check your attendance and somehow ended up navigating through five different pages, you know the struggle.
+Students often navigate multiple sections of the university portal to access basic academic information. JUET Nexus provides a consolidated interface for these tasks.
 
-**JUET Nexus** brings the academic essentials together in one clean, responsive dashboard.
+The application focuses on usability, performance, reliable data retrieval and offline access to previously synchronized information.
 
-No unnecessary clicks. No repeated navigation. Just the information students actually need.
+## Features
 
-It's an independent student side project built around the existing CampusLynx ERP.
-
-## 🚀 Features
-
-| Feature | Description |
+| Module | Description |
 |---|---|
-| 📊 **Attendance Tracker** | Subject-wise attendance, L/T/P breakdown and safe-bunk calculations. |
-| 📝 **Academic Performance** | Assessment-wise marks, subject summaries and performance percentages. |
-| 🎓 **Grade Cards** | Semester results, SGPA, CGPA and subject grades. |
-| 📅 **Exam Schedule** | Semester-wise timetables, upcoming exams and completed exams. |
-| 🔐 **Persistent Sessions** | Automatic token recovery and session management. |
-| 📱 **Responsive Interface** | Designed for desktop, tablet and mobile devices. |
-| ⚡ **Smart Caching** | Reuses previously fetched data to reduce unnecessary requests. |
-| 🌐 **Offline Support** | Access previously synced academic information when offline, subject to available browser storage. |
-| 📲 **Installable PWA** | Add JUET Nexus to your device's home screen. |
+| Attendance | Subject-wise attendance, L/T/P breakdown and attendance forecasting. |
+| Academic Performance | Assessment-wise marks, subject summaries and performance percentages. |
+| Grade Cards | Semester grades, SGPA, CGPA and subject results. |
+| Exam Schedule | Semester-wise examination timetable and upcoming exam information. |
+| Session Management | Persistent sessions, automatic token recovery and secure logout cleanup. |
+| Offline Access | Previously synchronized academic information using browser storage. |
+| Progressive Web App | Installable application with cached pages and static resources. |
+| Responsive Interface | Support for desktop, tablet and mobile devices. |
 
-## 🏗️ How it works
+## Architecture
 
-JUET Nexus follows a **One-Hop architecture**. Instead of maintaining a separate backend application server, the browser communicates with CampusLynx through a lightweight Next.js serverless proxy.
+JUET Nexus follows a **One-Hop architecture**. The browser communicates with the official CampusLynx ERP through a lightweight Next.js serverless proxy.
 
 ```text
-       Browser / PWA
-       (React + Next.js)
-              |
-              | portalClient.ts
-              | Authentication & token recovery
-              |
-              ▼
-       Next.js API Proxy
-       /api/proxy/*
-              |
-              | Request validation
-              | Secure upstream forwarding
-              | Response streaming
-              |
-              ▼
-       Official CampusLynx ERP
-       studentportal.juet.ac.in
-              |
-              ▼
-       Response Parsing & Caching
-              |
-              ▼
-       JUET Nexus Dashboard
+Browser / React Application
+          |
+          | portalClient.ts
+          | Authentication and session recovery
+          |
+          v
+Next.js API Proxy
+/api/proxy/*
+          |
+          | Request validation
+          | HTTPS forwarding
+          | Response streaming
+          |
+          v
+Official CampusLynx ERP
+studentportal.juet.ac.in
+          |
+          v
+Response Parsing and Normalization
+          |
+          v
+Caching and Application State
+          |
+          v
+JUET Nexus Interface
 ```
 
-### Architecture highlights
+### Architectural components
 
-- **Client-side authentication:** The browser manages the portal session and authentication token.
-- **Serverless proxy:** A Next.js API route forwards supported requests to the official CampusLynx API.
-- **Domain-specific parsers:** Separate modules process attendance, marks, grades and examinations.
-- **Multi-layer caching:** Memory, LocalStorage and IndexedDB reduce redundant requests.
-- **Session isolation:** Enrollment-scoped caches prevent academic data from being mixed between students.
+- **Frontend:** Next.js App Router and React manage routing, interface rendering and user interactions.
+- **API communication:** `portalClient.ts` manages authenticated requests, token recovery, timeouts and retries.
+- **Serverless proxy:** A Next.js API route forwards supported requests to CampusLynx. No separate backend application server is required.
+- **Data processing:** Dedicated modules normalize attendance, marks, grades and examination responses.
+- **Caching:** Memory, LocalStorage and IndexedDB support data reuse and offline access.
+- **Session isolation:** Enrollment-scoped cache management prevents academic data from being mixed between students.
 
-There is no separate backend application server to deploy or maintain.
+## Technology Stack
 
-## 🧰 Tech stack
-
-| Technology | Purpose |
+| Category | Technology |
 |---|---|
-| Next.js 15 | Application framework and API proxy |
-| React 19 | User interface |
-| TypeScript | Type safety |
-| Tailwind CSS 3 | Styling and responsive layouts |
-| CampusLynx API | Official academic data source |
-| IndexedDB | Persistent offline storage |
-| Service Workers | PWA and application caching |
-| Vercel | Deployment and serverless hosting |
+| Framework | Next.js 15 |
+| UI Library | React 19 |
+| Language | TypeScript |
+| Styling | Tailwind CSS 3 |
+| Academic Data | CampusLynx ERP API |
+| Browser Storage | LocalStorage and IndexedDB |
+| Offline Support | Service Workers and PWA |
+| Hosting | Vercel |
 
-## 📱 PWA & offline access
+## Project Structure
 
-JUET Nexus supports an installable application experience through its web manifest and Service Worker.
+```text
+JUET-Nexus/
+|
++-- frontend/
+|   +-- app/
+|   |   +-- api/proxy/       # CampusLynx API proxy
+|   |   +-- dashboard/      # Academic dashboard routes
+|   |   +-- login/          # Authentication
+|   |   +-- layout.tsx      # Root application layout
+|   |
+|   +-- components/         # Reusable interface components
+|   +-- hooks/              # Data fetching and state management
+|   +-- lib/                # API client, parsers and caching
+|   +-- utils/              # Application utilities
+|   +-- context/            # Shared React contexts
+|   +-- tests/              # Automated tests
+|   +-- public/             # PWA assets and service worker
+|
++-- shared/
+|   +-- types/              # Shared TypeScript contracts
+|
++-- package.json
++-- package-lock.json
+```
 
-- Install through a supported browser.
-- Cache application pages and static assets.
-- Retain previously synced academic information in browser storage.
-- Reuse cached information when internet connectivity is unavailable.
-- Clean up session-related cached pages during logout.
+## Installation
 
-**Offline limitations:** Fresh login and newly updated ERP information require an internet connection. Offline availability depends on what was previously synchronized and whether browser storage remains available. The Service Worker does not cache proxy API requests.
+### Requirements
 
-## 🔧 Getting started
-
-### Prerequisites
-
-- Node.js **22.18 or later** (supported LTS release).
+- Node.js 22.18 or later.
 - npm 10 or later.
-- Internet connection for dependencies and CampusLynx API access.
+- Internet connectivity for dependency installation and CampusLynx requests.
 
 ### 1. Clone the repository
 
@@ -138,13 +133,11 @@ cd JUET-Nexus
 npm ci
 ```
 
-The root `package-lock.json` is the canonical workspace lockfile.
-
 ### 3. Configure environment variables
 
-Copy the example configuration:
+Create `frontend/.env.local` from the example configuration.
 
-**Windows PowerShell**
+**PowerShell:**
 
 ```powershell
 if (!(Test-Path frontend/.env.local)) {
@@ -152,84 +145,67 @@ if (!(Test-Path frontend/.env.local)) {
 }
 ```
 
-**macOS / Linux**
+**macOS / Linux:**
 
 ```bash
 [ -f frontend/.env.local ] || cp frontend/.env.example frontend/.env.local
 ```
 
-Review `frontend/.env.local` before starting development.
+Review the configuration before starting development.
 
-### 4. Start the application
+### 4. Start the development server
 
 ```bash
 npm run dev
 ```
 
-Open:
+Open http://localhost:3000.
 
-```text
-http://localhost:3000
-```
+The root package configuration uses npm workspaces. Install dependencies and run commands from the repository root; no separate backend process is required.
 
-No separate backend process is required.
+## Environment Configuration
 
-## ⚙️ Environment variables
-
-Configure these values in `frontend/.env.local` for local development and in the hosting platform for deployment.
+Configure the following variables in `frontend/.env.local`:
 
 | Variable | Description |
 |---|---|
-| `PORTAL_BASE_URL` | CampusLynx upstream API URL. |
+| `PORTAL_BASE_URL` | Upstream CampusLynx API base URL. |
 | `PORTAL_REJECT_UNAUTHORIZED` | Controls upstream TLS certificate verification. |
-| `NEXT_PUBLIC_SITE_URL` | Public site URL used for metadata, sitemap and robots configuration. |
+| `NEXT_PUBLIC_SITE_URL` | Public application URL for metadata and SEO configuration. |
 | `NODE_ENV` | Next.js execution environment. |
 
-**Security note:** The example configuration sets `PORTAL_REJECT_UNAUTHORIZED=false` because of the upstream certificate-chain issue documented in the project. Enabling certificate verification is strongly preferred. Disabling it weakens TLS protection.
+The example configuration sets `PORTAL_REJECT_UNAUTHORIZED=false` due to the documented upstream certificate-chain issue. Enabling certificate verification is recommended.
 
-Never commit `.env.local`, credentials, tokens or real student data.
+Never commit environment files, authentication tokens, student credentials or personal academic data.
 
-## 📁 Project structure
+## Offline and PWA Support
 
-```text
-JUET-Nexus/
-│
-├── frontend/
-│   ├── app/
-│   │   ├── api/proxy/       # CampusLynx API proxy
-│   │   ├── dashboard/       # Dashboard and feature routes
-│   │   ├── login/           # Authentication pages
-│   │   └── layout.tsx       # Root application layout
-│   │
-│   ├── components/          # Reusable UI components
-│   ├── hooks/               # Data fetching and state logic
-│   ├── lib/                 # API client, parsers and caches
-│   ├── utils/               # Attendance, caching and helpers
-│   ├── context/             # Shared React contexts
-│   ├── tests/               # Automated tests
-│   └── public/              # PWA assets and service worker
-│
-├── shared/
-│   └── types/               # Shared TypeScript contracts
-│
-├── package.json
-└── package-lock.json
-```
+JUET Nexus provides an installable web application experience through its manifest and Service Worker.
 
-## 🧪 Development & testing
+Previously synchronized academic information is stored in enrollment-scoped browser caches.
 
-Run these commands from the repository root.
+Offline capabilities depend on:
+- Data being synchronized before connectivity is lost.
+- Browser storage remaining available.
+- Required application resources being cached.
 
-| Command | Purpose |
+Login and fresh CampusLynx data require an internet connection. The Service Worker does not cache proxy API requests.
+
+## Development Commands
+
+Run commands from the repository root.
+
+| Command | Description |
 |---|---|
-| `npm run dev` | Start development server |
-| `npm run type-check` | Run TypeScript checks |
-| `npm run lint` | Run ESLint |
-| `npm test` | Execute automated tests |
-| `npm run build` | Create production build |
-| `npm run start --workspace frontend` | Serve the production build locally |
+| `npm ci` | Install dependencies from the lockfile. |
+| `npm run dev` | Start the development server. |
+| `npm run type-check` | Run TypeScript validation. |
+| `npm run lint` | Run ESLint. |
+| `npm test` | Execute automated tests. |
+| `npm run build` | Generate the production build. |
+| `npm run start --workspace frontend` | Run the production build locally. |
 
-Before submitting changes, run:
+Before submitting a pull request, run:
 
 ```bash
 npm run type-check
@@ -238,36 +214,29 @@ npm test
 npm run build
 ```
 
-Tests use synthetic fixtures and mocked portal responses where applicable. Real student credentials are not required.
+Tests use synthetic data and mocked portal responses where applicable. Real student credentials are not required.
 
-## 🔒 Data & privacy
+## Security and Data Handling
 
-JUET Nexus uses browser-side storage and a stateless serverless proxy.
+- Authentication tokens are maintained in browser storage.
+- Saved passwords are encrypted using AES-GCM with an IndexedDB-backed non-exportable key.
+- Academic cache entries are scoped by student enrollment.
+- Logout invalidates session-related data and initiates browser cache cleanup.
+- The API proxy validates request paths and forwards requests to the configured CampusLynx upstream.
 
-- Session information and the JWT are stored in browser LocalStorage.
-- Saved passwords are encrypted using AES-GCM, with a non-exportable encryption key stored in IndexedDB.
-- Academic caches are scoped by student enrollment.
-- Logout clears session credentials and performs session-related cache cleanup.
-- The proxy forwards requests to the official CampusLynx ERP.
+Browser-side encryption protects stored credentials at rest, but does not eliminate risks from malicious scripts running in the application.
 
-Always use your own university credentials. Never share credentials or commit personal academic information.
+## Contributing
 
-## 🤝 Feedback & contributions
+Suggestions, bug reports and code contributions are welcome.
 
-Found a bug, incorrect academic calculation or have an idea for improvement?
+- Report issues: https://github.com/AryanAnand-ux/JUET-Nexus/issues
+- Repository: https://github.com/AryanAnand-ux/JUET-Nexus
 
-[Open an issue](https://github.com/AryanAnand-ux/JUET-Nexus/issues) or contribute through a pull request.
-
-Contributions, suggestions and feedback are welcome!
+Please include a clear description of the issue or proposed change and run the relevant checks before submitting a pull request.
 
 ---
 
-<p align="center">
-  <strong>Built as a student side project with ❤️</strong>
-</p>
-
-<p align="center">
-  <a href="https://juetnexus.vercel.app">JUET Nexus</a>
-  ·
-  <a href="https://github.com/AryanAnand-ux/JUET-Nexus">GitHub Repository</a>
-</p>
+**Project:** JUET Nexus  
+**Type:** Independent student side project  
+**Application:** https://juetnexus.vercel.app
