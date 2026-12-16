@@ -36,7 +36,7 @@ import type { JuetSession } from "./session";
 type PortalIdentity = JuetSession;
 
 export interface ExamTransport {
-  postEncrypted(
+  postPortal(
     path: string,
     payload: Record<string, unknown>,
     options?: { signal?: AbortSignal }
@@ -519,7 +519,7 @@ export async function fetchExamSchedule(
   const needSemesters = semesters.length === 0;
 
   const fetchSemesters = async (): Promise<ExamSemester[]> => {
-    const semRes = await transport.postEncrypted(GET_SEMESTERS_PATH, {
+    const semRes = await transport.postPortal(GET_SEMESTERS_PATH, {
       clientid: identity.clientid,
       instituteid: identity.instituteid,
     });
@@ -532,7 +532,7 @@ export async function fetchExamSchedule(
     registrationid: string,
     semesterDesc: string
   ): Promise<ExamEvent[]> => {
-    const eventRes = await transport.postEncrypted(GET_EVENTS_PATH, {
+    const eventRes = await transport.postPortal(GET_EVENTS_PATH, {
       instituteid: identity.instituteid,
       // The upstream API really does spell this key "registationid".
       registationid: registrationid,
@@ -550,7 +550,7 @@ export async function fetchExamSchedule(
     registrationid: string,
     exameventid: string
   ): Promise<ExamScheduleItem[]> => {
-    const scheduleRes = (await transport.postEncrypted(GET_SCHEDULE_PATH, {
+    const scheduleRes = (await transport.postPortal(GET_SCHEDULE_PATH, {
       instituteid: identity.instituteid,
       registrationid,
       exameventid,

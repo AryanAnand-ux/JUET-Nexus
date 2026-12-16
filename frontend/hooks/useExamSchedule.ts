@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { postEncrypted } from "@/lib/portalClient";
+import { postPortal } from "@/lib/portalClient";
 import {
   fetchExamSchedule,
   type ExamMetadataCache,
@@ -375,7 +375,7 @@ export function useExamSchedule(enabled = true) {
 
           let nextPromise!: Promise<ExamScheduleResponse>;
           nextPromise = fetchExamSchedule(
-            { postEncrypted: (path, payload, opts) => postEncrypted(path, payload, opts) },
+            { postPortal: (path, payload, opts) => postPortal(path, payload, opts) },
             session,
             {
               registrationid: effectiveRegId,

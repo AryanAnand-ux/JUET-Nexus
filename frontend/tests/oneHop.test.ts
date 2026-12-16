@@ -125,7 +125,7 @@ test("portalGrades: uses showstudentgradecard when branchid & programid resolve,
   const calledPaths: string[] = [];
   const cards = await fetchGradeCard(
     {
-      async postEncrypted(path) {
+      async postPortal(path) {
         calledPaths.push(path);
         if (path === "/studentgradecard/getstudentinfo") {
           return { response: { studentinfo: [{ branchid: "B1", programid: "P1", stynumber: "2", studentid: "S1" }] } };

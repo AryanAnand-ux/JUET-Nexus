@@ -43,8 +43,8 @@ test("selecting a semester scopes marks and empty results to its registration, i
   const queried: string[] = [];
   const envelope = (response: object) => ({ status: { responseStatus: "Success" }, response });
   const transport: DashboardTransport = {
-    async getEncrypted() { return {}; },
-    async postEncrypted(path, payload) {
+    async getPortal() { return {}; },
+    async postPortal(path, payload) {
       if (path.endsWith("getsemestercode-exammarks")) return envelope({ semestercode: [
         { registrationid: "old", registrationdesc: "Semester 3", registrationdateto: "31/01/2026" },
         { registrationid: "new", registrationdesc: "Semester 4", registrationdateto: "01/02/2026" },
@@ -80,8 +80,8 @@ test("selecting a semester scopes marks and empty results to its registration, i
 test("an event request reporting an expired session preserves marks from a successful base request", async () => {
   let partial = false;
   const rows = await fetchMarkRows({
-    async getEncrypted() { return {}; },
-    async postEncrypted(path, data) {
+    async getPortal() { return {}; },
+    async postPortal(path, data) {
       if (path.endsWith("getstudentexamevents")) return { response: { events: [{ eventid: "extra" }] } };
       if (data.exameventid) throw new SessionExpiredError();
       return { response: { viewmarksbystudent: [{ subjectcode: "S", eventcode: "TEST-1", marks: 0, fullmarks: 15 }] } };
@@ -97,9 +97,9 @@ test("compressed PDF and JSON merge by subject code and assessment, with one-wor
   const stream = lines.map(line => "(" + line.replace(/[()]/g, "\\$&") + ") Tj").join("\n");
   const pdf = Buffer.concat([Buffer.from("stream\n"), deflateSync("BT\n" + stream + "\nET"), Buffer.from("\nendstream")]);
   const rows = await fetchMarkRows({
-    async getEncrypted() { return {}; },
+    async getPortal() { return {}; },
     async getBuffer() { return pdf; },
-    async postEncrypted(path) {
+    async postPortal(path) {
       return path.endsWith("getstudent-exammarks") ? { response: { viewmarksbystudent: [
         { subjectcode: "PH1", subjectdesc: "Physics", eventcode: "TEST-1", obtainedmarks: 19, fullmarks: 20 },
       ] } } : {};
@@ -119,9 +119,9 @@ test("a failed event request only warns if the printed report cannot cover that 
     if (complete) lines.push("9/10");
     const stream = lines.map(line => "(" + line + ") Tj").join("\n");
     const rows = await fetchMarkRows({
-      async getEncrypted() { return {}; },
+      async getPortal() { return {}; },
       async getBuffer() { return Buffer.from("stream\nBT\n" + stream + "\nET\nendstream"); },
-      async postEncrypted(path) {
+      async postPortal(path) {
         if (path.endsWith("getstudentexamevents")) return { response: { eventcode: {
           examevent: [{ exameventid: "evt", exameventdesc: event }],
         } } };
@@ -166,8 +166,8 @@ test("event fetch visits events beyond eight, keeps their labels, and distinguis
   const args = { instituteid: "I", companyid: "C", registrationid: "R" };
   let partial = false;
   const transport: DashboardTransport = {
-    async getEncrypted() { return {}; },
-    async postEncrypted(path, data) {
+    async getPortal() { return {}; },
+    async postPortal(path, data) {
       if (path.endsWith("getstudentexamevents")) return { response: { eventcode: { examevent: events } } };
       if (data.exameventid === "7") throw new Error("unavailable");
       return { response: { viewmarksbystudent: data.exameventid === "8" ? [{ subjectcode: "S", marks: 0, fullmarks: 10 }] : [] } };
@@ -176,7 +176,7 @@ test("event fetch visits events beyond eight, keeps their labels, and distinguis
   const rows = await fetchMarkRows(transport, { ...args, onIncomplete: () => { partial = true; } });
   assert.equal(partial, true);
   assert.equal(mapRecentMarks(rows)[0].event, "Event 8");
-  await assert.rejects(fetchMarkRows({ ...transport, async postEncrypted() { throw new Error("offline"); } }, args), /offline/);
+  await assert.rejects(fetchMarkRows({ ...transport, async postPortal() { throw new Error("offline"); } }, args), /offline/);
 });
 
 test("portalExam: normalizeDateString preserves space before time and parses in IST", () => {
@@ -282,7 +282,7 @@ test("portalAttendance: deduplicates by code+title, retries NetworkError (not ti
   // Genuine 0% officialPercentage must override log-derived percentage cleanly
   const zeroPctDetail = await fetchAttendanceDetail(
     {
-      postEncrypted: async () => ({
+      postPortal: async () => ({
         status: { responseStatus: "Success" },
         response: {
           studentAttdsummarylist: [{ datetime: "01/12/2026", present: "Present" }],
@@ -304,7 +304,7 @@ test("portalAttendance: deduplicates by code+title, retries NetworkError (not ti
   let netCalls = 0;
   const recovered = await fetchAttendanceSummary(
     {
-      postEncrypted: async () => {
+      postPortal: async () => {
         netCalls++;
         if (netCalls === 1) throw new NetworkError("You are offline.");
         return { status: { responseStatus: "Success" }, response: { studentattendancelist: [] } };
@@ -319,7 +319,7 @@ test("portalAttendance: deduplicates by code+title, retries NetworkError (not ti
   await assert.rejects(
     fetchAttendanceSummary(
       {
-        postEncrypted: async () => {
+        postPortal: async () => {
           timeoutCalls++;
           throw new RequestTimeoutError();
         },
@@ -335,7 +335,7 @@ test("portalGrades: sorts semesters descending regardless of ERP response order"
   const session = { enrollment: "231B001", token: "tok", instituteid: "INST" } as JuetSession;
   const cards = await fetchGradeCard(
     {
-      postEncrypted: async (path, payload) => {
+      postPortal: async (path, payload) => {
         if (path.includes("getstudentinfo")) {
           return { response: { studentinfo: [{ branchid: "B1", programid: "P1" }] } };
         }
@@ -373,7 +373,7 @@ test("portalGrades: sorts semesters descending regardless of ERP response order"
   await assert.rejects(
     fetchGradeCard(
       {
-        postEncrypted: async () => {
+        postPortal: async () => {
           throw new SessionExpiredError();
         },
       },
@@ -381,4 +381,43 @@ test("portalGrades: sorts semesters descending regardless of ERP response order"
     ),
     SessionExpiredError
   );
+});
+
+test("portalDashboard PDF: extracts compressed and plain text streams with UTF-16BE hex strings", async () => {
+  const plain = "BT\n<FEFF005300750062006A006500630074> Tj\nET";
+  const raw = "BT\n[(Data) 10 ( Structures)] TJ\nET";
+  const pdf = Buffer.concat([
+    Buffer.from("%PDF-1.4\nstream\r\n"), deflateSync(plain), Buffer.from("\r\nendstream\n"),
+    Buffer.from("stream\n"), Buffer.from(raw), Buffer.from("\nendstream\n"),
+  ]);
+  assert.equal(await extractTextFromPdf(pdf), "Subject\nData Structures");
+});
+
+test("portalDashboard PDF: empty, non-PDF and unterminated streams return no marks", async () => {
+  for (const input of ["", '{"error":"unavailable"}', "%PDF-1.4\nstream\n(Broken) Tj"]) {
+    const extracted = await extractTextFromPdf(new TextEncoder().encode(input));
+    assert.equal(extracted, "");
+    assert.deepEqual(parsePdfMarks(extracted), []);
+  }
+  assert.deepEqual(parsePdfMarks("CampusLynx\nNo results available"), []);
+  assert.deepEqual(parsePdfMarks("Subject Code\nOM/FM\nOW/WT"), []);
+});
+
+test("portalDashboard PDF: incomplete subject rows do not shift the next subject's raw or weighted marks", () => {
+  const lines = [
+    "Course Code", "T1", "T2", "OM/FM", "OW/WT",
+    "12/20", // Orphan score before any subject: ignore it.
+    "Discrete Maths", "(MA101)", "8.5/10", "4.25/5",
+    "Algorithms (CS202)", "0/20", "0/10", "9/10", "-",
+    "Legend", "Ignored (CS999)", "20/20", "10/10",
+  ];
+  const rows = parsePdfMarks(lines.join("\n"));
+  assert.deepEqual(rows.map((row) => [
+    row.subjectcode, row.subjectdesc, row.eventcode, row.obtainedmarks,
+    row.fullmarks, row.obtainedWeightage, row.weightage,
+  ]), [
+    ["MA101", "Discrete Maths", "T1", 8.5, 10, 4.25, 5],
+    ["CS202", "Algorithms", "T1", 0, 20, 0, 10],
+    ["CS202", "Algorithms", "T2", 9, 10, undefined, undefined],
+  ]);
 });
