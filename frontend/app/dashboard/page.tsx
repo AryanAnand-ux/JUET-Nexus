@@ -4,7 +4,7 @@ import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import type { MarksRegistration } from "@/types";
-import type { DashboardTabId } from "@/components/MobileBottomNav";
+import { DASHBOARD_NAV_HREFS, type DashboardTabId } from "@/utils/dashboardNav";
 import { AttendanceTracker } from "@/components/AttendanceTracker";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { ExamScheduleSection } from "@/components/ExamScheduleSection";
@@ -20,6 +20,7 @@ import { SettingsPanel } from "@/components/SettingsPanel";
 import { useAttendanceTarget } from "@/context/AttendanceTargetContext";
 import { Typing } from "@/components/loading-ui/typing";
 
+// Grades has its own route, not a dashboard hash panel.
 const VALID_TABS: DashboardTabId[] = ["attendance", "performance", "exam", "settings"];
 
 function tabFromHash(): DashboardTabId {
@@ -122,6 +123,10 @@ export default function DashboardPage() {
   }, []);
 
   const handleTabChange = useCallback((nextTab: DashboardTabId) => {
+    if (nextTab === "grades") {
+      router.push(DASHBOARD_NAV_HREFS.grades);
+      return;
+    }
     setActiveTab(nextTab);
     setVisited((prev) => {
       if (prev.has(nextTab)) return prev;
@@ -139,7 +144,7 @@ export default function DashboardPage() {
         );
       }
     }
-  }, []);
+  }, [router]);
 
   const activeEnrollment = isHydrated
     ? enrollment || loadSession()?.enrollment || null
