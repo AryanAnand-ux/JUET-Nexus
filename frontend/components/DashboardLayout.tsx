@@ -4,13 +4,14 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import clsx from "clsx";
-import { Settings, RefreshCw, WifiOff } from "lucide-react";
+import { Award, Settings, RefreshCw, WifiOff } from "lucide-react";
 import {
   DASHBOARD_NAV_LABELS,
   MobileBottomNav,
   isDashboardNavActive,
   type DashboardTabId,
 } from "./MobileBottomNav";
+import { DASHBOARD_NAV_HREFS } from "@/utils/dashboardNav";
 import { handleTabListKeyDown } from "@/hooks/useDialogFocusTrap";
 import { PwaInstallBanner } from "./PwaInstallBanner";
 import { useAttendancePrefetch } from "@/hooks/useAttendancePrefetch";
@@ -189,7 +190,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   }> = [
       {
         id: "attendance",
-        href: "/dashboard",
+        href: DASHBOARD_NAV_HREFS.attendance,
         label: DASHBOARD_NAV_LABELS.attendance,
         icon: (
           <svg aria-hidden="true" className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -199,7 +200,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       },
       {
         id: "performance",
-        href: "/dashboard#performance",
+        href: DASHBOARD_NAV_HREFS.performance,
         label: DASHBOARD_NAV_LABELS.performance,
         icon: (
           <svg aria-hidden="true" className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -208,8 +209,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         ),
       },
       {
+        id: "grades",
+        href: DASHBOARD_NAV_HREFS.grades,
+        label: DASHBOARD_NAV_LABELS.grades,
+        icon: <Award aria-hidden="true" className="w-5 h-5 shrink-0" />,
+      },
+      {
         id: "exam",
-        href: "/dashboard#exam",
+        href: DASHBOARD_NAV_HREFS.exam,
         label: DASHBOARD_NAV_LABELS.exam,
         icon: (
           <svg aria-hidden="true" className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -219,7 +226,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       },
       {
         id: "settings",
-        href: "/dashboard#settings",
+        href: DASHBOARD_NAV_HREFS.settings,
         label: DASHBOARD_NAV_LABELS.settings,
         icon: <Settings aria-hidden="true" className="w-5 h-5 shrink-0" />,
       },

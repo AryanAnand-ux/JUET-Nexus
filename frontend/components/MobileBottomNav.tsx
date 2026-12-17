@@ -6,12 +6,14 @@ import { usePathname } from "next/navigation";
 import {
   CheckCircle2,
   TrendingUp,
+  Award,
   CalendarCheck,
   Settings,
 } from "lucide-react";
 import { handleTabListKeyDown } from "@/hooks/useDialogFocusTrap";
 
 import {
+  DASHBOARD_NAV_HREFS,
   DASHBOARD_NAV_LABELS,
   isDashboardNavActive,
   type DashboardTabId,
@@ -39,25 +41,31 @@ export function MobileBottomNav({
   const navItems: NavItem[] = [
     {
       id: "attendance",
-      href: "/dashboard",
+      href: DASHBOARD_NAV_HREFS.attendance,
       label: DASHBOARD_NAV_LABELS.attendance,
       icon: <CheckCircle2 className="w-5 h-5" />,
     },
     {
       id: "performance",
-      href: "/dashboard#performance",
+      href: DASHBOARD_NAV_HREFS.performance,
       label: DASHBOARD_NAV_LABELS.performance,
       icon: <TrendingUp className="w-5 h-5" />,
     },
     {
+      id: "grades",
+      href: DASHBOARD_NAV_HREFS.grades,
+      label: DASHBOARD_NAV_LABELS.grades,
+      icon: <Award className="w-5 h-5" />,
+    },
+    {
       id: "exam",
-      href: "/dashboard#exam",
+      href: DASHBOARD_NAV_HREFS.exam,
       label: DASHBOARD_NAV_LABELS.exam,
       icon: <CalendarCheck className="w-5 h-5" />,
     },
     {
       id: "settings",
-      href: "/dashboard#settings",
+      href: DASHBOARD_NAV_HREFS.settings,
       label: DASHBOARD_NAV_LABELS.settings,
       icon: <Settings className="w-5 h-5" />,
     },
@@ -70,12 +78,12 @@ export function MobileBottomNav({
     >
       <div
         role={onTabChange ? "tablist" : undefined}
-        className="grid grid-cols-4 items-center max-w-lg mx-auto"
+        className="grid grid-cols-5 items-center max-w-lg mx-auto"
       >
         {navItems.map((item) => {
           const isActive = isDashboardNavActive(item.id, pathname, activeTab);
 
-          const className = `flex flex-col items-center justify-center py-1.5 px-1 min-h-[48px] rounded-xl transition-colors duration-150 relative touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-card)] ${isActive
+          const className = `flex flex-col items-center justify-center py-1.5 px-0 sm:px-1 min-w-0 min-h-[48px] rounded-xl transition-colors duration-150 relative touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-card)] ${isActive
               ? "text-brand-600 dark:text-white font-bold"
               : "text-[var(--ink-muted)] hover:text-[var(--ink-strong)] font-medium"
             }`;
@@ -89,7 +97,7 @@ export function MobileBottomNav({
               >
                 {item.icon}
               </div>
-              <span className="text-[10px] tracking-tight mt-0.5">{item.label}</span>
+              <span className="max-w-full break-words text-center text-[10px] tracking-tight mt-0.5">{item.label}</span>
               {isActive && (
                 <span className="absolute bottom-0 w-1.5 h-1.5 rounded-full bg-brand-600 dark:bg-white" />
               )}
