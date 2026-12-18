@@ -1,6 +1,27 @@
 import type { GradeCardResponse, GradeSubject } from "@/types";
 import { isAuthError } from "./errors.ts";
 import type { JuetSession } from "./session";
+import { eligibleSemesterNumber } from "./portalExam.ts";
+import type { MarksRegistration } from "@/types";
+
+export function eligibleGradeCards(cards: GradeCardResponse[], currentSemester: string, registrations: MarksRegistration[]): GradeCardResponse[] {
+  if (!/^[1-9]\d?$/.test(currentSemester)) throw new Error("The portal did not provide your current semester.");
+  const current = Number(currentSemester);
+  const bySemester = new Map<number, GradeCardResponse>();
+  const byId = new Map(registrations.map(reg => [reg.registrationid, reg]));
+  for (const card of cards) {
+    const registration = byId.get(card.registrationId ?? "") ??
+      { registrationid: card.registrationId ?? "", registrationcode: card.semester, registrationdesc: card.semester };
+    const number = eligibleSemesterNumber(registration, currentSemester, registrations[0]);
+    if (!number) continue;
+    const existing = bySemester.get(number);
+    if (!existing || (!existing.subjects.length && card.subjects.length)) bySemester.set(number, card);
+  }
+  return Array.from({ length: current }, (_, i) => {
+    const number = current - i;
+    return { ...(bySemester.get(number) ?? { subjects: [], sgpa: 0, cgpa: 0 }), semester: String(number) };
+  });
+}
 
 type PortalIdentity = JuetSession;
 
@@ -37,12 +58,15 @@ function parseGradeSubject(raw: any): GradeSubject {
     }
   }
 
+  const credit = [raw.earnedcredit, raw.credits, raw.course_credits, raw.coursecredits, raw.credit]
+    .find(value => (typeof value === "number" || typeof value === "string") &&
+      text(value) !== "" && Number.isFinite(Number(value)) && Number(value) >= 0);
   return {
     subjectdesc: text(raw.subjectdesc || raw.subjectname || raw.subject || ""),
     subjectcode: text(raw.subjectcode || raw.subjectid || raw.code || ""),
     grade,
     gradepoint: num(raw.gradepoint ?? raw.grade_point ?? raw.gp),
-    credits: num(raw.credits ?? raw.course_credits ?? raw.coursecredits ?? raw.credit),
+    credits: credit === undefined ? null : Number(credit),
     status,
   };
 }
@@ -66,7 +90,7 @@ function semesterSortRank(semesterLabel: string): number {
   const yearMatch = s.match(/(20\d{2})/);
   if (yearMatch) {
     const year = parseInt(yearMatch[1], 10);
-    const termWeight = s.includes("EVEN") || s.includes("SUMMER") ? 2 : s.includes("ODD") ? 1 : 0;
+    const termWeight = s.includes("ODD") ? 3 : s.includes("SUMMER") ? 2 : s.includes("EVE") ? 1 : 0;
     return year * 10 + termWeight;
   }
   return 0;
@@ -82,7 +106,7 @@ function sortGradeCardsDescending(cards: GradeCardResponse[]): GradeCardResponse
 
 function parseGradeCardPayload(
   rawData: unknown,
-  fallbackSemester = "Semester"
+  registrationLabel?: string
 ): GradeCardResponse[] {
   if (!rawData) {
     return [];
@@ -109,7 +133,7 @@ function parseGradeCardPayload(
           : [];
 
         results.push({
-          semester: text(sem.semester || sem.semesterdesc || sem.stynumber || fallbackSemester),
+          semester: text(sem.semester || sem.semesterdesc || sem.stynumber || registrationLabel || "Semester"),
           sgpa: num(sem.sgpa),
           cgpa: num(sem.cgpa),
           subjects,
@@ -120,7 +144,7 @@ function parseGradeCardPayload(
 
       for (const row of rawData) {
         if (!row) continue;
-        const semKey = text(row.semester || row.semesterdesc || row.stynumber || fallbackSemester);
+        const semKey = text(registrationLabel || row.semester || row.semesterdesc || row.stynumber || "Semester");
         let group = groups.get(semKey);
         if (!group) {
           group = {
@@ -153,7 +177,7 @@ function parseGradeCardPayload(
       : [];
 
     results.push({
-      semester: text(obj.semester || obj.semesterdesc || obj.stynumber || fallbackSemester),
+      semester: text(registrationLabel || obj.semester || obj.semesterdesc || obj.stynumber || "Semester"),
       sgpa: num(obj.sgpa),
       cgpa: num(obj.cgpa),
       subjects,
@@ -189,8 +213,9 @@ export async function fetchGradeCard(
       infoRes?.response?.studentInfo ||
       infoRes?.response?.studentList;
 
-    if (Array.isArray(infoList) && infoList.length > 0) {
-      const info = infoList[0];
+    // CampusLynx returns a studentinfo object. Some deployments wrap it in a list.
+    const info = Array.isArray(infoList) ? infoList[0] : infoList;
+    if (info && typeof info === "object") {
       stynumber = text(info.stynumber || info.semester || "");
       studentid = text(info.studentid || info.id || "");
       branchid = text(info.branchid || info.branch_id || "");
@@ -211,7 +236,8 @@ export async function fetchGradeCard(
 
   if (branchid && programid && registrations.length > 0) {
     try {
-      const eligibleRegs = registrations.filter((r) => text(r?.registrationid));
+      const eligibleRegs = [...new Map(registrations.filter(r => text(r?.registrationid))
+        .map(r => [text(r.registrationid), r])).values()];
       const cardResults: Array<PromiseSettledResult<GradeCardResponse[]>> = new Array(
         eligibleRegs.length
       );
@@ -226,7 +252,7 @@ export async function fetchGradeCard(
             try {
               const registrationid = text(reg.registrationid);
               const fallbackSem = text(
-                reg.registrationdesc || reg.registrationcode || "Semester"
+                reg.registrationcode || reg.registrationdesc || registrationid
               );
               const cardRes = (await transport.postPortal(SHOW_GRADECARD_PATH, {
                 instituteid: identity.instituteid,
@@ -236,7 +262,8 @@ export async function fetchGradeCard(
               })) as any;
               cardResults[idx] = {
                 status: "fulfilled",
-                value: parseGradeCardPayload(extractGradeRawData(cardRes), fallbackSem),
+                value: parseGradeCardPayload(extractGradeRawData(cardRes), fallbackSem)
+                  .map(card => ({ ...card, registrationId: registrationid })),
               };
             } catch (reason) {
               cardResults[idx] = { status: "rejected", reason };
@@ -256,7 +283,7 @@ export async function fetchGradeCard(
           throw res.reason;
         }
       }
-      if (combined.length > 0) {
+      if (combined.length > 0 || (cardResults.length && cardResults.every(result => result.status === "fulfilled"))) {
         return sortGradeCardsDescending(combined);
       }
     } catch (err) {

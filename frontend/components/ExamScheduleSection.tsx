@@ -74,7 +74,7 @@ export const ExamScheduleSection: React.FC<ExamScheduleSectionProps> = ({
         <SemesterHeading
           title="Exam Schedule"
           as={headingAs}
-          currentSemester={currentSemester}
+          currentSemester={examData?.currentSemester ?? currentSemester}
           currentRegistration={currentRegistration}
           registrations={availableSemesters}
           selectedId={activeSemesterId}

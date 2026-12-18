@@ -41,6 +41,7 @@ export interface ExamOptions {
   cachedSemesters?: ExamSemester[] | null;
   cachedMetadata?: ExamMetadataCache | null;
   force?: boolean;
+  semesterContext?: { currentSemester: string; registrations: MarksRegistration[] };
   onSemestersResolved?: (semesters: ExamSemester[]) => void;
   onMetadataResolved?: (meta: ExamMetadataCache) => void;
 }
@@ -175,31 +176,50 @@ export function getExamTiming(item: Pick<ExamScheduleItem, "datetime" | "datetim
 
 // JUET's even term starts the calendar year, followed by the odd term.
 function termIndex(registration: MarksRegistration): number | undefined {
-  const label = registration.registrationcode || registration.registrationdesc || "";
-  const match = label.match(/^(20\d{2})[\s_-]*(ODD|EVE(?:N)?)(?:[\s_-]*SEM(?:ESTER)?)?$/i);
-  if (!match) return undefined;
-  return Number(match[1]) * 2 + Number(match[2].toUpperCase() === "ODD");
+  for (const label of [registration.registrationcode, registration.registrationdesc]) {
+    const term = label?.trim().toUpperCase().replace(/[\s_-]/g, "").replace(/SEM(?:ESTER)?$/, "");
+    const match = term?.match(/^(?:(20\d{2})(ODD|EVEN?)|(ODD|EVEN?)(20\d{2}))$/);
+    if (match) return Number(match[1] || match[4]) * 2 + Number((match[2] || match[3]) === "ODD");
+  }
 }
 
-export function semesterLabel(
+export function semesterNumber(
   registration: MarksRegistration,
   currentSemester?: string,
   currentRegistration?: MarksRegistration,
-): string {
-  const label = registration.registrationdesc || registration.registrationcode || registration.registrationid;
+): number | undefined {
   const explicit = registration.registrationdesc?.trim().match(/^(?:SEM(?:ESTER)?[\s_-]*)?([1-9]\d?)$/i);
-  if (explicit) return `SEM ${explicit[1]}`;
+  if (explicit) return Number(explicit[1]);
 
   const current = Number(currentSemester);
+  if (Number.isInteger(current) && current > 0 && registration.registrationid === currentRegistration?.registrationid) return current;
   const term = termIndex(registration);
   if (Number.isInteger(current) && current > 0 && currentRegistration && term !== undefined) {
     const anchor = termIndex(currentRegistration);
     if (anchor !== undefined) {
       const semester = current + term - anchor;
-      if (semester > 0) return `SEM ${semester}`;
+      if (semester > 0) return semester;
     }
   }
-  return label;
+}
+
+export function eligibleSemesterNumber(registration: MarksRegistration, currentSemester?: string, currentRegistration?: MarksRegistration) {
+  const number = semesterNumber(registration, currentSemester, currentRegistration);
+  return number && number <= Number(currentSemester) ? number : undefined;
+}
+
+export function eligibleRegistrations<T extends MarksRegistration>(rows: T[], currentSemester?: string, anchor?: MarksRegistration) {
+  const options = new Map<number, T>();
+  for (const row of rows) {
+    const number = eligibleSemesterNumber(row, currentSemester, anchor);
+    if (number && !options.has(number)) options.set(number, row);
+  }
+  return [...options].sort(([a], [b]) => b - a).map(([, row]) => row);
+}
+
+export function semesterLabel(registration: MarksRegistration, currentSemester?: string, currentRegistration?: MarksRegistration): string {
+  const number = semesterNumber(registration, currentSemester, currentRegistration);
+  return number ? `Sem ${number}` : "";
 }
 
 function semesterTimestamp(semester: ExamSemester): number {
@@ -464,8 +484,13 @@ export async function fetchExamSchedule(
   options?: ExamOptions
 ): Promise<ExamScheduleResponse> {
   const force = options?.force === true;
-  const requestedRegistrationId = asText(options?.registrationid);
-  const requestedEventId = asText(options?.exameventid);
+  const context = options?.semesterContext;
+  const requestedId = asText(options?.registrationid);
+  const known = context?.registrations.find(reg => reg.registrationid === requestedId) ??
+    options?.cachedSemesters?.find(reg => reg.registrationid === requestedId);
+  const requestedRegistrationId = context && known &&
+    !eligibleSemesterNumber(known, context.currentSemester, context.registrations[0]) ? "" : requestedId;
+  const requestedEventId = requestedId === requestedRegistrationId ? asText(options?.exameventid) : "";
 
   let semesters = force ? [] : options?.cachedSemesters ?? [];
   const needSemesters = semesters.length === 0;
@@ -577,6 +602,14 @@ export async function fetchExamSchedule(
     semesters = await fetchSemesters();
   }
 
+  if (context) {
+    semesters = semesters.map(reg => {
+      const ref = context.registrations.find(row => row.registrationid === reg.registrationid);
+      const number = eligibleSemesterNumber(ref ?? reg, context.currentSemester, context.registrations[0]);
+      return { ...reg, registrationdesc: number ? `Sem ${number}` : "" };
+    }).filter(reg => reg.registrationdesc);
+    semesters = eligibleRegistrations(semesters, context.currentSemester);
+  }
   if (semesters.length === 0) {
     return {
       semester: "",
@@ -590,7 +623,7 @@ export async function fetchExamSchedule(
   const selectedSemester =
     (requestedRegistrationId &&
       semesters.find((semester) => semester.registrationid === requestedRegistrationId)) ||
-    pickLatestSemester(semesters);
+    (context ? semesters[0] : pickLatestSemester(semesters));
   const registrationid = selectedSemester.registrationid;
   const semesterDesc = selectedSemester.registrationdesc;
 

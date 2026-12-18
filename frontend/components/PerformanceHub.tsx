@@ -10,6 +10,7 @@ import {
   type MarkItem,
 } from "@/lib/marksHelpers";
 import { ClipboardList } from "lucide-react";
+import { SummaryMetrics } from "./SummaryMetrics";
 import { FilterPills } from "./FilterPills";
 
 export const ASSESSMENT_OPTIONS: { id: AssessmentType; label: string; fullLabel: string }[] = [
@@ -135,27 +136,12 @@ const PerformanceHubComponent: React.FC<PerformanceHubProps> = ({
       {performance.marksPartial && (
         <p className="mb-3 text-sm text-[var(--ink-muted)]">The portal could not confirm every assessment. Totals use the marks shown.</p>
       )}
-      <section className="mb-3 grid grid-cols-2 overflow-hidden rounded-2xl border border-[var(--line-subtle)] bg-[var(--surface-card)]">
-        <div className="border-r border-[var(--line-subtle)] px-4 py-3.5 sm:px-5">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
-            Total Scored
-          </p>
-          <p className="mt-1 text-lg font-extrabold tabular-nums text-[var(--ink-strong)] sm:text-xl">
-            {formatMarkValue(summary.scored)}
-            <span className="ml-1.5 text-sm font-semibold text-[var(--ink-muted)] sm:text-base">
-              / {formatMarkValue(summary.maximum)}
-            </span>
-          </p>
-        </div>
-        <div className="px-4 py-3.5 sm:px-5">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
-            Overall Percentage
-          </p>
-          <p className="mt-1 text-lg font-extrabold tabular-nums text-[var(--ink-strong)] sm:text-xl">
-            {summary.percentage === null ? "—" : `${formatMarkValue(summary.percentage)}%`}
-          </p>
-        </div>
-      </section>
+      <div className="mb-3">
+        <SummaryMetrics metrics={[
+          ["Total Scored", <>{formatMarkValue(summary.scored)}<span className="ml-1.5 text-sm font-semibold text-[var(--ink-muted)] sm:text-base">/ {formatMarkValue(summary.maximum)}</span></>],
+          ["Overall Percentage", summary.percentage === null ? "—" : <>{formatMarkValue(summary.percentage)}%</>],
+        ]} />
+      </div>
 
       <FilterPills
         options={ASSESSMENT_OPTIONS.map((option) => ({

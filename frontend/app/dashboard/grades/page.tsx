@@ -10,8 +10,7 @@ import { useGrades } from "@/hooks/useGrades";
 import { loadSession } from "@/lib/session";
 import { GradeCard } from "@/components/GradeCard";
 import { logoutAndRedirect } from "@/utils/logout";
-import { ArrowLeft, Award } from "lucide-react";
-import Link from "next/link";
+import { Award } from "lucide-react";
 import { Typing } from "@/components/loading-ui/typing";
 
 const LoadingSkeleton: React.FC = () => (
@@ -20,13 +19,7 @@ const LoadingSkeleton: React.FC = () => (
       <Typing size="lg" duration={0.9} className="text-[var(--accent-text)]" />
       <p className="text-sm font-medium tracking-wide animate-pulse">Loading your grades…</p>
     </div>
-    <div className="flex gap-2">
-      {[1, 2, 3, 4].map((i) => (
-        <div key={i} className="h-9 w-24 rounded-2xl bg-[var(--surface-subtle)] border border-[var(--line-subtle)] animate-pulse" />
-      ))}
-    </div>
-    <div className="h-44 rounded-3xl bg-[var(--surface-subtle)] border border-[var(--line-subtle)] animate-pulse" />
-    <div className="h-80 rounded-2xl bg-[var(--surface-subtle)] border border-[var(--line-subtle)] animate-pulse" />
+    <div className="h-20 bg-[var(--surface-subtle)] animate-pulse" />
   </div>
 );
 
@@ -65,19 +58,10 @@ export default function GradesPage() {
       lastSyncedAt={cachedAt}
     >
       <div className="space-y-6">
-        <div>
-          <Link
-            href="/dashboard"
-            className="inline-flex items-center gap-2 text-xs font-semibold text-brand-600 dark:text-brand-100 hover:text-brand-700 transition-colors w-fit mb-2"
-          >
-            <ArrowLeft aria-hidden="true" className="w-4 h-4" />
-            <span>Back to Dashboard</span>
-          </Link>
-          <h1 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)] flex items-center gap-2.5">
+        {!gradesData?.length && <h1 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)] flex items-center gap-2.5">
             Gradebook
             <Award aria-hidden="true" className="w-5 h-5 text-brand-600" />
-          </h1>
-        </div>
+          </h1>}
 
         {error && (
           <ErrorBanner

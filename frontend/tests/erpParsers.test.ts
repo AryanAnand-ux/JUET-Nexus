@@ -7,6 +7,7 @@ import {
   mapDetailedMarks,
   mapRecentMarks,
   fetchPerformanceExtras,
+  fetchAttendanceOverview,
   fetchSemesterMarks,
   marksRegistrations,
   fetchMarkRows,
@@ -18,11 +19,62 @@ import {
   fetchAttendanceSummary,
   fetchRegistrationsOrdered,
 } from "../lib/portalAttendance.ts";
-import { fetchGradeCard } from "../lib/portalGrades.ts";
-import { NetworkError, RequestTimeoutError, SessionExpiredError } from "../lib/errors.ts";
+import { eligibleGradeCards, fetchGradeCard } from "../lib/portalGrades.ts";
+import { NetworkError, PortalError, RequestTimeoutError, SessionExpiredError } from "../lib/errors.ts";
 import type { JuetSession } from "../lib/session.ts";
 import { deflateSync } from "node:zlib";
 import { matchesAssessment, summarizeMarks } from "../lib/marksHelpers.ts";
+
+test("Gradebook uses each student's current semester and keeps unpublished terms selectable", () => {
+  const registrations = [
+    { registrationid: "current", registrationcode: "2026ODDSEM" },
+    { registrationid: "past", registrationcode: "2025ODDSEM" },
+    { registrationid: "future", registrationcode: "2027EVESEM" },
+  ];
+  const cards = registrations.slice(1).map(reg => ({
+    registrationId: reg.registrationid, semester: reg.registrationcode, subjects: [], sgpa: 8, cgpa: 8,
+  }));
+  for (const current of [5, 3]) {
+    const eligible = eligibleGradeCards(cards, String(current), registrations);
+    assert.deepEqual(eligible.map(card => card.semester), Array.from({ length: current }, (_, i) => String(current - i)));
+    assert.equal(eligible[2].registrationId, "past");
+    assert.ok(eligible.every(card => card.registrationId !== "future"));
+    assert.deepEqual(eligible[0].subjects, []);
+  }
+});
+
+test("attendance uses its own semester context without the GPA profile endpoint", async () => {
+  const success = (response: object) => ({ status: { responseStatus: "Success" }, response });
+  let headerAttempts = 0;
+  const result = await fetchAttendanceOverview({
+    async getPortal() { return success({}); },
+    async postPortal(path, payload) {
+      switch (path) {
+        case "/StudentClassAttendance/getstudentInforegistrationforattendence":
+          if (++headerAttempts === 1) throw new PortalError("Gateway Timeout", 504);
+          return success({
+            headerlist: [{ stynumber: 3 }],
+            semlist: [{ registrationid: "attendance", registrationcode: "ODD2026" }],
+          });
+        case "/studentcommonsontroller/getsemestercode-exammarks":
+          return success({ semestercode: [{ registrationid: "marks" }] });
+        case "/StudentClassAttendance/getstudentattendancedetail":
+          assert.equal(payload.registrationid, "attendance");
+          assert.equal(payload.stynumber, "3");
+          return success({ studentattendancelist: [{ subjectcode: "Math" }] });
+        default:
+          assert.fail(`Unexpected request to ${path}`);
+      }
+    },
+  }, { instituteid: "I", companyid: "C", username: "student" }, {
+    enrollment: "STUDENT",
+    name: "Student",
+    branch: "CSE",
+  });
+  assert.equal(headerAttempts, 2);
+  assert.equal(result.dashboard.attendance[0]?.subject, "Math");
+  assert.equal(result.dashboard.marksRegistrations[0]?.registrationid, "marks");
+});
 
 test("semester options retain ERP identifiers, prefer the latest started term and skip duplicate IDs", () => {
   const now = Date.parse("2026-12-10T00:00:00Z");

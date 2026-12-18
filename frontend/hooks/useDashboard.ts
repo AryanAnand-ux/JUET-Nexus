@@ -221,9 +221,13 @@ export function useDashboard(enrollment: string | null, waitForMarks = false): U
           };
 
           // Phase 1 (Fast Path): fetch profile + attendance overview immediately (~700ms)
-          const overview = await fetchAttendanceOverview(transport, args);
+          const overview = await fetchAttendanceOverview(transport, args, session);
           if (!active() || overview.profile.enrollment.trim().toUpperCase() !== key) throw new SessionExpiredError();
           const fetchedAt = new Date();
+          setCached(sessionCacheKey("semesters", key), {
+            currentSemester: overview.profile.stynumber,
+            registrations: overview.dashboard.marksRegistrations,
+          });
 
           // Preserve previously cached performance/marks while background extras load
           const existing = readCachedDashboard(key);

@@ -7,7 +7,7 @@ import { ErrorBanner } from "@/components/ErrorBanner";
 import { logoutAndRedirect } from "@/utils/logout";
 import { SemesterHeading } from "@/components/SemesterHeading";
 import { PerformanceHub } from "@/components/PerformanceHub";
-import { usePerformanceSemester } from "@/hooks/usePerformanceSemester";
+import { useSectionSemester } from "@/hooks/useSectionSemester";
 import { useDashboard } from "@/hooks/useDashboard";
 import { useHydrated } from "@/hooks/useHydrated";
 import { loadSession } from "@/lib/session";
@@ -47,7 +47,7 @@ export default function PerformancePage() {
 
   const dashboard = useDashboard(activeEnrollment, true);
   const { data, isLoading, isRefreshing, error, invalidateCache, registrations, selectedId, selectSemester } =
-    usePerformanceSemester(dashboard, activeEnrollment, true);
+    useSectionSemester(dashboard, activeEnrollment, true);
   const toast = useToast();
   const [isSyncing, setIsSyncing] = React.useState(false);
 
@@ -89,7 +89,7 @@ export default function PerformancePage() {
         <SemesterHeading
           title="Academic Performance"
           currentSemester={data?.student.semester}
-          currentRegistration={registrations?.[0]}
+          currentRegistration={data?.marksRegistrations?.[0]}
           registrations={registrations}
           selectedId={selectedId}
           selectSemester={selectSemester}

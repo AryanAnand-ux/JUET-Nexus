@@ -104,7 +104,7 @@ test("featureCache: deduplicates concurrent requestFeature calls and aborts on l
   assert.deepEqual(getCached<{ fresh: boolean }>(nextKey)?.data, { fresh: true });
 });
 
-test("portalGrades: uses showstudentgradecard when branchid & programid resolve, and falls back otherwise", async () => {
+test("portalGrades: reads the portal studentinfo object to request the grade card", async () => {
   const session = {
     enrollment: "241B610",
     token: "tok",
@@ -128,16 +128,19 @@ test("portalGrades: uses showstudentgradecard when branchid & programid resolve,
       async postPortal(path) {
         calledPaths.push(path);
         if (path === "/studentgradecard/getstudentinfo") {
-          return { response: { studentinfo: [{ branchid: "B1", programid: "P1", stynumber: "2", studentid: "S1" }] } };
+          return { response: { studentinfo: { branchid: "B1", programid: "P1", stymax: "2" } } };
         }
         if (path === "/studentgradecard/getregistrationList") {
-          return { response: { registrations: [{ registrationid: "R1", registrationdesc: "EVEN 2026" }] } };
+          const registration = { registrationid: "R1", registrationdesc: "EVEN 2026" };
+          return { response: { registrations: [registration, registration] } };
         }
         if (path === "/studentgradecard/showstudentgradecard") {
           return {
             response: {
               gradecard: [
-                { subjectcode: "CS101", subjectdesc: "Intro", grade: "A", gradepoint: 9, credits: 4, stynumber: "EVEN 2026", sgpa: 9.0, cgpa: 9.0 },
+                { subjectcode: "CS101", subjectdesc: "Intro", grade: "A", gradepoint: 9, earnedcredit: "3.5", credits: "", stynumber: "2", sgpa: 9.0, cgpa: 9.0 },
+                { subjectcode: "CS102", earnedcredit: 0, credits: 3, stynumber: "1" },
+                { subjectcode: "CS103", credits: "" },
               ],
             },
           };
@@ -156,4 +159,5 @@ test("portalGrades: uses showstudentgradecard when branchid & programid resolve,
   assert.equal(cards.length, 1);
   assert.equal(cards[0].semester, "EVEN 2026");
   assert.equal(cards[0].subjects[0].grade, "A");
+  assert.deepEqual(cards[0].subjects.map(s => s.credits), [3.5, 0, null]);
 });

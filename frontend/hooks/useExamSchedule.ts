@@ -7,6 +7,7 @@ import {
   type ExamMetadataCache,
 } from "@/lib/portalExam";
 import { loadSession } from "@/lib/session";
+import { getStudentSemesters } from "@/lib/studentSemesters";
 import { isAuthError, toUiError } from "@/lib/errors";
 import {
   getCached,
@@ -316,7 +317,7 @@ export function useExamSchedule(enabled = true) {
         seedMetadataFromSchedule(enrollmentKey, entry.data, entry.ts);
       }
 
-      if (!force && entry && Date.now() - entry.ts < EXAM_CACHE_TTL_MS) {
+      if (!force && entry?.data.currentSemester && Date.now() - entry.ts < EXAM_CACHE_TTL_MS) {
         setState({
           data: entry.data,
           isLoading: false,
@@ -372,7 +373,8 @@ export function useExamSchedule(enabled = true) {
             semEntry && isFresh(semEntry.ts) ? semEntry.semesters : undefined;
 
           let nextPromise!: Promise<ExamScheduleResponse>;
-          nextPromise = fetchExamSchedule(
+          nextPromise = getStudentSemesters(session, force).then(async semesterContext => ({
+            ...await fetchExamSchedule(
             { postPortal: (path, payload, opts) => postPortal(path, payload, opts) },
             session,
             {
@@ -380,6 +382,7 @@ export function useExamSchedule(enabled = true) {
               exameventid: effectiveEventId,
               cachedSemesters: freshSemesters,
               cachedMetadata: freshMetadata,
+              semesterContext,
               force,
               onSemestersResolved: (semesters) => {
                 if (!ownsSession()) return;
@@ -398,7 +401,7 @@ export function useExamSchedule(enabled = true) {
                 persistExamMeta(enrollmentKey);
               },
             }
-          )
+          ), currentSemester: semesterContext.currentSemester }))
             .then((responseData) => {
               if (ownsSession()) {
                 setCached(key, responseData);
@@ -556,9 +559,9 @@ export function useExamSchedule(enabled = true) {
     cachedAt: state.cachedAt ?? syncInitial?.ts ?? null,
     isLoading: state.data || syncInitial ? false : state.isLoading,
     selectedSemesterId:
-      selection.registrationId ?? state.data?.registrationid ?? syncInitial?.data.registrationid ?? "",
+      (state.isLoading || state.isRefreshing ? selection.registrationId : null) ?? state.data?.registrationid ?? syncInitial?.data.registrationid ?? "",
     selectedEventId:
-      selection.eventId ?? state.data?.exameventid ?? syncInitial?.data.exameventid ?? "",
+      (state.isLoading || state.isRefreshing ? selection.eventId : null) ?? state.data?.exameventid ?? syncInitial?.data.exameventid ?? "",
     applySelection,
     selectSemester,
     selectEvent,

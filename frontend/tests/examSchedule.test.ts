@@ -1,19 +1,54 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchExamSchedule, getExamTiming, semesterLabel } from "../lib/portalExam.ts";
+import { eligibleRegistrations, fetchExamSchedule, getExamTiming, semesterLabel } from "../lib/portalExam.ts";
+
+test("section registration IDs stay intact across promotion, gaps and future registrations", () => {
+  const rows = [
+    { registrationid: "future", registrationcode: "2027EVESEM" },
+    { registrationid: "attendance-now", registrationcode: "ODD 2026" },
+    { registrationid: "old", registrationcode: "2025ODDSEM" },
+    { registrationid: "outside", registrationcode: "2024EVESEM" },
+    { registrationid: "other", registrationdesc: "Summer" },
+  ];
+  const current = { registrationid: "marks-now", registrationcode: "2026ODDSEM" };
+  const eligible = eligibleRegistrations(rows, "3", current);
+  assert.deepEqual(eligible.map(r => r.registrationid), ["attendance-now", "old"]);
+  assert.deepEqual(eligible.map(r => semesterLabel(r, "3", current)), ["Sem 3", "Sem 1"]);
+  assert.equal(eligibleRegistrations(rows, "4", rows[0])[0].registrationid, "future");
+});
+
+test("Exams drops a cached future term and requests the eligible exam registration", async () => {
+  const current = { registrationid: "marks-now", registrationcode: "2026ODDSEM" };
+  const semesters = [
+    { registrationid: "exam-future", registrationdesc: "2027 EVEN SEMESTER" },
+    { registrationid: "exam-now", registrationdesc: "2026 ODD SEMESTER" },
+  ];
+  const result = await fetchExamSchedule({
+    async postPortal(path, payload) {
+      assert.ok(path.includes("getstudentexamevents"));
+      assert.equal(payload.registationid, "exam-now");
+      return { response: { eventcode: { examevent: [] } } };
+    },
+  }, identity, {
+    cachedSemesters: semesters, registrationid: "exam-future", exameventid: "future-event",
+    semesterContext: { currentSemester: "3", registrations: [current] },
+  });
+  assert.equal(result.registrationid, "exam-now");
+  assert.deepEqual(result.availableSemesters?.map(s => s.registrationdesc), ["Sem 3"]);
+});
 
 const identity = { clientid: "client", instituteid: "institute" } as any;
 
 test("exam and performance labels count back from the profile even with gaps in the ERP list", () => {
   const current = { registrationid: "now", registrationcode: "2026ODDSEM" };
-  assert.equal(semesterLabel(current, "5", current), "SEM 5");
-  assert.equal(semesterLabel(current, "3", current), "SEM 3");
-  assert.equal(semesterLabel({ registrationid: "prev", registrationcode: "2026EVESEM" }, "3", current), "SEM 2");
-  assert.equal(semesterLabel(current, undefined, current), current.registrationcode);
-  assert.equal(semesterLabel({ registrationid: "prev", registrationdesc: "2026 EVEN SEMESTER" }, "5", current), "SEM 4");
-  assert.equal(semesterLabel({ registrationid: "old", registrationcode: "2025ODDSEM" }, "5", current), "SEM 3");
-  assert.equal(semesterLabel({ registrationid: "first", registrationdesc: "Semester 1" }), "SEM 1");
-  assert.equal(semesterLabel({ registrationid: "extra", registrationdesc: "Summer" }, "5", current), "Summer");
+  assert.equal(semesterLabel(current, "5", current), "Sem 5");
+  assert.equal(semesterLabel(current, "3", current), "Sem 3");
+  assert.equal(semesterLabel({ registrationid: "prev", registrationcode: "2026EVESEM" }, "3", current), "Sem 2");
+  assert.equal(semesterLabel(current, undefined, current), "");
+  assert.equal(semesterLabel({ registrationid: "prev", registrationdesc: "2026 EVEN SEMESTER" }, "5", current), "Sem 4");
+  assert.equal(semesterLabel({ registrationid: "old", registrationcode: "2025ODDSEM" }, "5", current), "Sem 3");
+  assert.equal(semesterLabel({ registrationid: "first", registrationdesc: "Semester 1" }), "Sem 1");
+  assert.equal(semesterLabel({ registrationid: "extra", registrationdesc: "Summer" }, "5", current), "");
 });
 
 test("same-day papers advance at their IST start and end times", () => {

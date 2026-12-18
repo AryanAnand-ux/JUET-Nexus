@@ -7,16 +7,26 @@ import { getBuffer, getPortal, postPortal } from "@/lib/portalClient";
 import { getCached, hydrateCacheKeyFromIdb, isFresh, requestFeature, sessionCacheKey } from "@/lib/featureCache";
 import { SessionExpiredError, toUiError } from "@/lib/errors";
 import { loadSession } from "@/lib/session";
+import { fetchAttendanceSummary, parseDetailLink } from "@/lib/portalAttendance";
+import { eligibleRegistrations } from "@/lib/portalExam";
+import type { AttendanceRecord } from "@/types";
 
 type Marks = Awaited<ReturnType<typeof fetchSemesterMarks>>;
 
-export function usePerformanceSemester(dashboard: UseDashboardReturn, enrollment: string | null, enabled: boolean) {
-  const [choice, setChoice] = useState<{ enrollment: string; id: string }>();
-  const registrations = dashboard.data?.marksRegistrations;
-  const latest = registrations?.[0];
-  const selected = (choice?.enrollment === enrollment && registrations?.find(r => r.registrationid === choice?.id)) || latest;
-  const historical = enabled && selected && selected.registrationid !== latest?.registrationid;
-  const key = historical && enrollment ? sessionCacheKey("marks", enrollment, selected.registrationid) : "";
+export function useSectionSemester(dashboard: UseDashboardReturn, enrollment: string | null, enabled: boolean, section: "marks" | "attendance" = "marks") {
+  const [choices, setChoices] = useState<Partial<Record<typeof section, { enrollment: string; id: string }>>>({});
+  const choice = choices[section];
+  const data = dashboard.data;
+  const currentSemester = data?.student.semester;
+  const anchor = data?.marksRegistrations?.[0];
+  const attendance = section === "attendance";
+  const rows = attendance ? data?.attendanceRegistrations : data?.marksRegistrations;
+  const registrations = eligibleRegistrations(rows ?? [], currentSemester, anchor);
+  const loadedId = attendance ? parseDetailLink(data?.attendance[0]?.detailLink)?.registrationid ?? registrations[0]?.registrationid : anchor?.registrationid;
+  const selected = (choice?.enrollment === enrollment && registrations.find(r => r.registrationid === choice?.id))
+    || registrations.find(r => r.registrationid === loadedId) || registrations[0];
+  const historical = enabled && selected && selected.registrationid !== loadedId;
+  const key = historical && enrollment ? sessionCacheKey(section, enrollment, selected.registrationid) : "";
   const id = selected?.registrationid;
   const code = selected?.registrationcode;
   const description = selected?.registrationdesc;
@@ -29,7 +39,7 @@ export function usePerformanceSemester(dashboard: UseDashboardReturn, enrollment
     version.current = request;
     setStatus({ key, loading: true, error: null });
     try {
-      const cached = await hydrateCacheKeyFromIdb<Marks>(key, enrollment);
+      const cached = await hydrateCacheKeyFromIdb<Marks | AttendanceRecord[]>(key, enrollment);
       if (request !== version.current) return false;
       if (!force && cached && (isFresh(cached) || !navigator.onLine)) return true;
       const result = await requestFeature(key, async signal => {
@@ -37,22 +47,25 @@ export function usePerformanceSemester(dashboard: UseDashboardReturn, enrollment
         if (session?.enrollment.trim().toUpperCase() !== enrollment.trim().toUpperCase() || !session?.token) {
           throw new SessionExpiredError();
         }
-        const marks = await fetchSemesterMarks({
+        const transport = {
           getPortal,
-          postPortal: (path, payload) => postPortal(path, payload, { signal }),
-          getBuffer: path => getBuffer(path, { signal }),
-        }, session, { registrationid: id, registrationcode: code, registrationdesc: description });
+          postPortal: (path: string, payload: Record<string, unknown>) => postPortal(path, payload, { signal }),
+          getBuffer: (path: string) => getBuffer(path, { signal }),
+        };
+        const result = attendance
+          ? await fetchAttendanceSummary(transport, { instituteid: session.instituteid, registrationid: id, registrationcode: code ?? "", stynumber: currentSemester! })
+          : await fetchSemesterMarks(transport, session, { registrationid: id, registrationcode: code, registrationdesc: description });
         if (signal.aborted || loadSession()?.enrollment !== session.enrollment) throw new SessionExpiredError();
-        return marks;
+        return result;
       });
-      return !result.marksPartial;
+      return Array.isArray(result) || !result.marksPartial;
     } catch (error) {
-      if (request === version.current) setStatus({ key, loading: false, error: toUiError(error, "Could not load this semester's marks.") });
+      if (request === version.current) setStatus({ key, loading: false, error: toUiError(error, "Could not load this semester.") });
       return false;
     } finally {
       if (request === version.current) setStatus(prev => prev?.loading ? { ...prev, loading: false } : prev);
     }
-  }, [key, id, code, description, enrollment]);
+  }, [key, id, code, description, enrollment, attendance, currentSemester]);
 
   useEffect(() => {
     if (!key) return;
@@ -67,13 +80,13 @@ export function usePerformanceSemester(dashboard: UseDashboardReturn, enrollment
     };
   }, [key, load]);
 
-  const cache = key ? getCached<Marks>(key) : null;
+  const cache = key && !attendance ? getCached<Marks>(key) : null;
+  const attendanceCache = key && attendance ? getCached<AttendanceRecord[]>(key) : null;
   const error = status?.key === key ? status.error : null;
-  const data = dashboard.data;
   return {
     ...dashboard,
     ...(key && data ? {
-      data: { ...data, detailedMarks: cache?.data.detailedMarks ?? [], performance: {
+      data: attendance ? { ...data, attendance: attendanceCache?.data ?? [] } : { ...data, detailedMarks: cache?.data.detailedMarks ?? [], performance: {
         ...data.performance,
         recentMarks: cache?.data.recentMarks ?? [],
         marksRegistrationId: id,
@@ -82,13 +95,13 @@ export function usePerformanceSemester(dashboard: UseDashboardReturn, enrollment
         marksFetchedAt: cache?.ts,
       } },
       error,
-      isLoading: !cache && !error,
+      isLoading: !cache && !attendanceCache && !error,
       isRefreshing: status?.key === key && status.loading,
       invalidateCache: () => load(true),
       refresh: async () => { await load(true); },
     } : {}),
     registrations,
     selectedId: selected?.registrationid,
-    selectSemester: (id: string) => { if (enrollment) setChoice({ enrollment, id }); },
+    selectSemester: (id: string) => { if (enrollment) setChoices(prev => ({ ...prev, [section]: { enrollment, id } })); },
   };
 }
