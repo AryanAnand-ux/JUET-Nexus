@@ -10,7 +10,7 @@ import { ErrorBanner } from "@/components/ErrorBanner";
 import { ExamScheduleSection } from "@/components/ExamScheduleSection";
 import { SemesterHeading } from "@/components/SemesterHeading";
 import { PerformanceHub } from "@/components/PerformanceHub";
-import { usePerformanceSemester } from "@/hooks/usePerformanceSemester";
+import { useSectionSemester } from "@/hooks/useSectionSemester";
 import { useDashboard } from "@/hooks/useDashboard";
 import { useExamSchedule } from "@/hooks/useExamSchedule";
 import { useHydrated } from "@/hooks/useHydrated";
@@ -160,7 +160,7 @@ export default function DashboardPage() {
     invalidateCache,
     cachedAt,
     registrations, selectedId, selectSemester,
-  } = usePerformanceSemester(dashboard, activeEnrollment, activeTab === "performance");
+  } = useSectionSemester(dashboard, activeEnrollment, activeTab === "performance");
 
   const hasMarksSnapshot = Boolean(data?.performance.marksFetchedAt || data?.performance.recentMarks?.length || data?.detailedMarks?.length);
   const loadingMarks = (isLoading || isRefreshing) && !hasMarksSnapshot;
@@ -308,7 +308,7 @@ export default function DashboardPage() {
             <SemesterHeading
               title="Academic Performance"
               currentSemester={data?.student.semester}
-              currentRegistration={registrations?.[0]}
+              currentRegistration={data?.marksRegistrations?.[0]}
               registrations={registrations}
               selectedId={selectedId}
               selectSemester={selectSemester}

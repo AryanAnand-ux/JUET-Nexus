@@ -66,15 +66,11 @@ export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
 
   return (
     <div className="font-sans">
-      <h2 className="mb-4 border-b border-[var(--line-subtle)] pb-3 text-lg font-bold text-[var(--ink-strong)]">
-        <span className="font-editorial-italic text-2xl text-[var(--ink-strong)] font-normal">
-          Attendance
-        </span>
-      </h2>
+      <h2 className="mb-4 border-b border-[var(--line-subtle)] pb-3 font-editorial-italic text-2xl text-[var(--ink-strong)]">Attendance</h2>
       {attendanceRecords.length === 0 ? (
         <div className="text-center py-12">
           <p className="text-sm text-[var(--ink-muted)]">
-            No attendance data available. Connect to your student portal to view.
+            {isRefreshing ? "Loading attendance…" : "No attendance records for this semester."}
           </p>
         </div>
       ) : (

@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { postPortal } from "@/lib/portalClient";
-import { fetchGradeCard } from "@/lib/portalGrades";
+import { eligibleGradeCards, fetchGradeCard } from "@/lib/portalGrades";
+import { getStudentSemesters } from "@/lib/studentSemesters";
 import { loadSession } from "@/lib/session";
 import { isAuthError, toUiError } from "@/lib/errors";
 import {
@@ -38,7 +39,7 @@ export function useGrades(enabled = true) {
     const session = loadSession();
     if (session?.enrollment) {
       const entry = getCached<GradeCardResponse[]>(
-        sessionCacheKey("grades", session.enrollment)
+        sessionCacheKey("grades", session.enrollment, "v3")
       );
       if (entry) {
         return {
@@ -76,7 +77,7 @@ export function useGrades(enabled = true) {
       return;
     }
 
-    const key = sessionCacheKey("grades", session.enrollment);
+    const key = sessionCacheKey("grades", session.enrollment, "v3");
     let entry = getCached<GradeCardResponse[]>(key);
     if (!entry) {
       await hydrateFeatureCacheFromIdb(session.enrollment);
@@ -123,10 +124,16 @@ export function useGrades(enabled = true) {
       const enrollmentKey = session.enrollment.trim().toUpperCase();
       let promise = !force ? inFlightGradesByEnrollment.get(enrollmentKey) : undefined;
       if (!promise) {
-        const nextPromise = fetchGradeCard(
-          { postPortal: (path, payload) => postPortal(path, payload) },
-          session
-        ).finally(() => {
+        const transport = { postPortal };
+        const nextPromise = Promise.allSettled([
+          fetchGradeCard(transport, session),
+          getStudentSemesters(session, force),
+        ]).then(([gradeResult, profileResult]) => {
+          if (profileResult.status === "rejected") throw profileResult.reason;
+          if (gradeResult.status === "rejected") throw gradeResult.reason;
+          const { currentSemester, registrations } = profileResult.value;
+          return eligibleGradeCards(gradeResult.value, currentSemester, registrations);
+        }).finally(() => {
           if (inFlightGradesByEnrollment.get(enrollmentKey) === nextPromise) {
             inFlightGradesByEnrollment.delete(enrollmentKey);
           }
@@ -150,7 +157,7 @@ export function useGrades(enabled = true) {
         error: null,
       });
     } catch (error: unknown) {
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current || loadSession()?.enrollment !== session.enrollment) return;
       const isOffline =
         typeof navigator !== "undefined" && navigator.onLine === false;
       if ((!force || isOffline) && entry?.data) {
@@ -211,7 +218,7 @@ export function useGrades(enabled = true) {
     const session = loadSession();
     if (!session?.enrollment) return null;
     return getCached<GradeCardResponse[]>(
-      sessionCacheKey("grades", session.enrollment)
+      sessionCacheKey("grades", session.enrollment, "v3")
     );
   })();
 

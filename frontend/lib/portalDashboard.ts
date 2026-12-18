@@ -20,6 +20,7 @@ import {
 import { normalizeExamEvents, parseExamDateTime } from "./portalExam.ts";
 
 const LOAD_DATA_PATH = "/studentsgpacgpa/loadData";
+const ATTENDANCE_HEADER_PATH = "/StudentClassAttendance/getstudentInforegistrationforattendence";
 const MASTER_CHECK_PATH = "/studentsgpacgpa/checkIfstudentmasterexist";
 const ALL_SEMESTERS_PATH = "/studentsgpacgpa/getallsemesterdata";
 const EXAM_MARKS_PATH = "/studentsexamview/getstudent-exammarks";
@@ -1110,20 +1111,68 @@ export interface AttendanceOverviewResult {
   profile: CampusLynxProfile;
 }
 
+export async function fetchAttendanceContext(
+  transport: DashboardTransport,
+  args: CampusLynxDashboardArgs,
+  student: Pick<StudentInfo, "enrollment" | "name" | "branch">,
+): Promise<{ profile: CampusLynxProfile; registrations?: PortalRegistration[] }> {
+  const readHeader = () => transport.postPortal(ATTENDANCE_HEADER_PATH, { instituteid: args.instituteid });
+  try {
+    const response = extractDashboardResponse(
+      await readHeader().catch((error: unknown) => {
+        if (error instanceof PortalError && error.httpStatus === 504) return readHeader();
+        throw error;
+      }),
+      ATTENDANCE_HEADER_PATH
+    );
+    const header = Array.isArray(response.headerlist)
+      ? response.headerlist[0] as PortalStudentInfoRow | undefined
+      : undefined;
+    const stynumber = text(header?.stynumber);
+    if (!stynumber || !Array.isArray(response.semlist)) {
+      throw new PortalError("The portal returned an incomplete attendance header.", 502);
+    }
+    const enrollment = text(header?.enrollmentno) || student.enrollment;
+    if (enrollment.toUpperCase() !== student.enrollment.trim().toUpperCase()) {
+      throw new PortalError("The portal returned a different student profile.", 401);
+    }
+    const registrations = (response.semlist as PortalRegistration[])
+      .filter(row => text(row?.registrationid) && text(row?.registrationcode));
+    return {
+      profile: {
+        enrollment,
+        name: text(header?.name) || student.name,
+        branch: text(header?.branchdesc) || student.branch,
+        branchcode: text(header?.branchcode),
+        studentid: text(header?.studentid),
+        stynumber,
+      },
+      registrations,
+    };
+  } catch (error) {
+    if (isAuthError(error)) throw error;
+    return { profile: await fetchStudentProfile(transport, args.instituteid) };
+  }
+}
+
 export async function fetchAttendanceOverview(
   transport: DashboardTransport,
-  args: CampusLynxDashboardArgs
+  args: CampusLynxDashboardArgs,
+  student: Pick<StudentInfo, "enrollment" | "name" | "branch">,
 ): Promise<AttendanceOverviewResult> {
-  const [profileSettled, regSettled, noticesSettled] = await Promise.allSettled([
-    fetchStudentProfile(transport, args.instituteid),
+  const [contextSettled, regSettled, noticesSettled] = await Promise.allSettled([
+    fetchAttendanceContext(transport, args, student),
     fetchRegistrationsOrdered(transport, args.instituteid),
     fetchNotices(transport),
   ]);
 
-  if (profileSettled.status === "rejected") {
-    throw profileSettled.reason;
+  if (contextSettled.status === "rejected") {
+    throw contextSettled.reason;
   }
-  const profile = profileSettled.value;
+  const { profile, registrations: attendanceRegistrations } = contextSettled.value;
+  if (profile.enrollment.trim().toUpperCase() !== student.enrollment.trim().toUpperCase()) {
+    throw new PortalError("The portal returned a different student profile.", 401);
+  }
 
   if (regSettled.status === "rejected") {
     throw regSettled.reason;
@@ -1139,13 +1188,14 @@ export async function fetchAttendanceOverview(
     transport,
     args.instituteid,
     profile.stynumber,
-    registrations,
+    attendanceRegistrations?.length ? attendanceRegistrations : registrations,
     profile.enrollment
   );
 
   return {
     profile,
     dashboard: {
+      attendanceRegistrations: marksRegistrations(attendanceRegistrations?.length ? attendanceRegistrations : registrations),
       marksRegistrations: marksRegistrations(registrations),
       student: {
         name: profile.name,
@@ -1191,12 +1241,21 @@ export async function fetchPerformanceExtras(
   >();
 
   const semesterPromise = Promise.race([
-    fetchSemesters(transport, {
-      instituteid: args.instituteid,
-      studentid: profile.studentid,
-      name: profile.name,
-      enrollmentno: profile.enrollment,
-    }),
+    (async () => {
+      const semesterProfile = profile.studentid
+        ? profile
+        : await fetchStudentProfile(transport, args.instituteid).catch(() => null);
+      if (!semesterProfile?.studentid ||
+          semesterProfile.enrollment.toUpperCase() !== profile.enrollment.toUpperCase()) {
+        return null;
+      }
+      return fetchSemesters(transport, {
+        instituteid: args.instituteid,
+        studentid: semesterProfile.studentid,
+        name: semesterProfile.name,
+        enrollmentno: semesterProfile.enrollment,
+      });
+    })(),
     new Promise<null>((resolve) => setTimeout(() => resolve(null), 4500)),
   ]);
 

@@ -89,6 +89,7 @@ export interface DetailedCourseMarks {
 }
 
 export interface DashboardResponse {
+  attendanceRegistrations?: MarksRegistration[];
   marksRegistrations?: MarksRegistration[];
   student: StudentInfo;
   attendance: AttendanceRecord[];
@@ -120,6 +121,7 @@ export interface ExamScheduleItem {
 }
 
 export interface ExamScheduleResponse {
+  currentSemester?: string;
   semester: string;
   event: string;
   items: ExamScheduleItem[];
@@ -134,11 +136,12 @@ export interface GradeSubject {
   subjectcode: string;
   grade: string;
   gradepoint: number;
-  credits: number;
+  credits: number | null;
   status: string;
 }
 
 export interface GradeCardResponse {
+  registrationId?: string;
   semester: string;
   sgpa: number;
   cgpa: number;
