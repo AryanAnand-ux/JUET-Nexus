@@ -48,7 +48,7 @@ const ProfileField: React.FC<{ label: string; value: string; mono?: boolean }> =
   mono = false,
 }) => (
   <div className="min-w-0">
-    <dt className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+    <dt className="metric-label">
       {label}
     </dt>
     <dd
@@ -113,7 +113,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
   return (
     <div className="space-y-5">
-      <section className="rounded-[24px] border border-[var(--line-subtle)] bg-[var(--surface-card)] p-5 shadow-card">
+      <section className="rounded-2xl surface-card p-5 shadow-card">
         <div className="flex items-center gap-3 mb-5">
           <div className="w-10 h-10 rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-subtle)] text-[var(--ink-strong)] flex items-center justify-center text-sm font-extrabold shrink-0">
             {initials(name)}
@@ -133,7 +133,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         </dl>
       </section>
 
-      <section className="overflow-hidden rounded-[24px] border border-[var(--line-subtle)] bg-[var(--surface-card)] divide-y divide-[var(--line-subtle)] shadow-card">
+      <section className="overflow-hidden rounded-2xl surface-card divide-y divide-[var(--line-subtle)] shadow-card">
         <div className="px-5 py-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">

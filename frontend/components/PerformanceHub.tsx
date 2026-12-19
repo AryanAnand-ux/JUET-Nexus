@@ -54,7 +54,7 @@ interface ScoreCardProps {
 
 const ScoreCard: React.FC<ScoreCardProps> = ({ title, meta, obtained, max, children }) => {
   return (
-    <section className="mb-3 rounded-2xl border border-[var(--line-subtle)] bg-[var(--surface-card)] shadow-none transition-colors hover:border-[var(--ink-muted)]">
+    <section className="mb-3 rounded-2xl surface-card shadow-none transition-colors hover:border-[var(--ink-muted)]">
       <div className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
         <div className="min-w-0">
           <h2
@@ -155,7 +155,7 @@ const PerformanceHubComponent: React.FC<PerformanceHubProps> = ({
       />
 
       {!hasAnyMarks ? (
-        <section className="rounded-2xl border border-[var(--line-subtle)] bg-[var(--surface-card)] p-8 text-center">
+        <section className="rounded-2xl surface-card p-8 text-center">
           <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-[var(--line-subtle)] bg-[var(--surface-subtle)]">
             <ClipboardList aria-hidden="true" className="h-5 w-5 text-[var(--ink-muted)]" />
           </div>
@@ -165,7 +165,7 @@ const PerformanceHubComponent: React.FC<PerformanceHubProps> = ({
           </p>
         </section>
       ) : assessmentItems.length === 0 ? (
-        <section className="rounded-2xl border border-[var(--line-subtle)] bg-[var(--surface-card)] p-8 text-center">
+        <section className="rounded-2xl surface-card p-8 text-center">
           <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-[var(--line-subtle)] bg-[var(--surface-subtle)]">
             <ClipboardList aria-hidden="true" className="h-5 w-5 text-[var(--ink-muted)]" />
           </div>

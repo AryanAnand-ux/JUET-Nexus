@@ -36,7 +36,7 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
     >
       <AlertTriangle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" aria-hidden="true" />
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-red-700 dark:text-red-300 font-nunito">
+        <p className="text-sm font-medium text-red-700 dark:text-red-300 font-sans">
           {displayMessage}
         </p>
         {(onRetry || showLogin) && (

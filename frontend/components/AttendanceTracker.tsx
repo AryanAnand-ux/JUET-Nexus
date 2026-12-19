@@ -66,7 +66,7 @@ export const AttendanceTracker: React.FC<AttendanceTrackerProps> = ({
 
   return (
     <div className="font-sans">
-      <h2 className="mb-4 border-b border-[var(--line-subtle)] pb-3 font-editorial-italic text-2xl text-[var(--ink-strong)]">Attendance</h2>
+      <h2 className="mb-4 border-b border-[var(--line-subtle)] pb-3 section-title">Attendance</h2>
       {attendanceRecords.length === 0 ? (
         <div className="text-center py-12">
           <p className="text-sm text-[var(--ink-muted)]">

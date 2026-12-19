@@ -21,7 +21,7 @@ export function SemesterHeading({
   const single = options.length === 1;
   return (
     <div className="flex items-center justify-between gap-3">
-      <Heading className="min-w-0 break-words font-editorial-italic text-[1.375rem] font-normal leading-tight text-[var(--ink-strong)] sm:text-2xl">
+      <Heading className="min-w-0 break-words section-title">
         {title}
       </Heading>
       <div className="relative flex h-11 w-28 shrink-0 items-center sm:w-32">

@@ -22,12 +22,12 @@ interface CampusLynxLoginFormProps {
 }
 
 const inputBase = [
-  "w-full bg-transparent border-0 p-0 text-sm text-[#172033] placeholder:text-[#5e6878] focus:ring-0 focus:outline-none focus:shadow-none disabled:opacity-60",
+  "w-full bg-transparent border-0 p-0 text-sm text-[var(--ink-strong)] placeholder:text-[var(--ink-muted)] focus:ring-0 focus:outline-none focus:shadow-none disabled:opacity-60",
 ].join(" ");
 
 const fieldShell = [
-  "flex items-center border border-[#e4e6e3] rounded-xl px-4 py-3 bg-white transition-colors duration-150",
-  "focus-within:border-[#121212] focus-within:shadow-[0_0_0_3px_rgba(18,18,18,0.12)]",
+  "flex items-center border border-[var(--line-subtle)] rounded-xl px-4 py-3 bg-[var(--surface-card)] transition-colors duration-150",
+  "focus-within:border-[var(--focus-ring)] focus-within:ring-2 focus-within:ring-[var(--focus-ring)]",
 ].join(" ");
 
 export function CampusLynxLoginForm({
@@ -93,7 +93,7 @@ export function CampusLynxLoginForm({
       <header className="text-center mb-7">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/apple-touch-icon.png" alt="JUET Nexus" className="mx-auto mb-4 rounded-2xl shadow-sm" width={72} height={72} />
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-[#17171A] tracking-tight">
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-[var(--ink-strong)] tracking-tight">
           Sign In to JUET Nexus
         </h1>
       </header>
@@ -115,7 +115,7 @@ export function CampusLynxLoginForm({
         <div>
           <label
             htmlFor="enrollment"
-            className="block text-xs font-semibold text-[#5e6878] mb-1.5"
+            className="block text-xs font-semibold text-[var(--ink-muted)] mb-1.5"
           >
             Enrollment Number
           </label>
@@ -127,7 +127,7 @@ export function CampusLynxLoginForm({
                 : ""
             }`}
           >
-            <span className="text-[#5e6878] mr-3 flex items-center">
+            <span className="text-[var(--ink-muted)] mr-3 flex items-center">
               <User className="w-4 h-4" aria-hidden="true" />
             </span>
             <input
@@ -171,12 +171,12 @@ export function CampusLynxLoginForm({
         <div>
           <label
             htmlFor="password"
-            className="block text-xs font-semibold text-[#5e6878] mb-1.5"
+            className="block text-xs font-semibold text-[var(--ink-muted)] mb-1.5"
           >
             Password
           </label>
           <div className={`${fieldShell} ${error?.field === "password" ? "border-rose-300 focus-within:border-rose-400 focus-within:shadow-[0_0_0_3px_rgba(244,63,94,0.12)]" : ""}`}>
-            <span className="text-[#5e6878] mr-3 flex items-center">
+            <span className="text-[var(--ink-muted)] mr-3 flex items-center">
               <Lock className="w-4 h-4" aria-hidden="true" />
             </span>
             <input
@@ -200,7 +200,7 @@ export function CampusLynxLoginForm({
               type="button"
               onClick={() => setShowPassword(!showPassword)}
               aria-label={showPassword ? "Hide password" : "Show password"}
-              className="p-1.5 min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center text-[#5e6878] hover:text-[#17171A] transition-colors cursor-pointer touch-manipulation active:scale-95"
+              className="p-1.5 min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink-strong)] transition-colors cursor-pointer touch-manipulation active:scale-95"
             >
               {showPassword ? (
                 <EyeOff className="w-4 h-4" aria-hidden="true" />
@@ -220,15 +220,15 @@ export function CampusLynxLoginForm({
           <div className="flex justify-between items-center mb-1.5">
             <label
               htmlFor="captchaInput"
-              className="block text-xs font-semibold text-[#5e6878]"
+              className="block text-xs font-semibold text-[var(--ink-muted)]"
             >
               Security Captcha
             </label>
-            <span className="text-[11px] text-[#5e6878] font-medium">Case-sensitive</span>
+            <span className="text-[11px] text-[var(--ink-muted)] font-medium">Case-sensitive</span>
           </div>
 
           <div className={`${fieldShell} ${error?.field === "captcha" ? "border-rose-300 focus-within:border-rose-400 focus-within:shadow-[0_0_0_3px_rgba(244,63,94,0.12)]" : ""}`}>
-            <span className="text-[#5e6878] mr-3 flex items-center">
+            <span className="text-[var(--ink-muted)] mr-3 flex items-center">
               <ShieldCheck className="w-4 h-4" aria-hidden="true" />
             </span>
             <input
@@ -251,7 +251,7 @@ export function CampusLynxLoginForm({
             />
           </div>
 
-          <div className="mt-2 flex items-center justify-between gap-3 rounded-xl border border-[#e4e6e3] bg-[#f0f0ed] px-3 py-2 min-h-[72px]">
+          <div className="mt-2 flex items-center justify-between gap-3 rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-subtle)] px-3 py-2 min-h-[72px]">
             {captchaImage ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -260,7 +260,7 @@ export function CampusLynxLoginForm({
                 className="h-16 max-w-[240px] w-auto object-contain rounded filter contrast-125 select-none"
               />
             ) : isFetchingCaptcha ? (
-              <div className="flex items-center justify-center gap-2 w-full text-xs text-[#5e6878] font-medium animate-pulse h-16">
+              <div className="flex items-center justify-center gap-2 w-full text-xs text-[var(--ink-muted)] font-medium animate-pulse h-16">
                 <div className="w-4 h-4 border-2 border-[#17171A] border-t-transparent rounded-full animate-spin" />
                 <span>Loading security captcha...</span>
               </div>
@@ -271,7 +271,7 @@ export function CampusLynxLoginForm({
                 <button
                   type="button"
                   onClick={onRefreshCaptcha}
-                  className="font-bold underline text-[#17171A] hover:text-[#262626] ml-1 cursor-pointer"
+                  className="font-bold underline text-[var(--ink-strong)] hover:text-[#262626] ml-1 cursor-pointer"
                 >
                   Retry
                 </button>
@@ -284,7 +284,7 @@ export function CampusLynxLoginForm({
               disabled={isLoading || isFetchingCaptcha}
               title="Refresh Captcha"
               aria-label="Refresh Captcha"
-              className="p-2.5 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#5e6878] hover:text-[#17171A] hover:bg-white rounded-lg border border-transparent hover:border-[#e4e6e3] transition-all cursor-pointer touch-manipulation active:scale-95 disabled:opacity-50"
+              className="p-2.5 min-w-[44px] min-h-[44px] flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink-strong)] hover:bg-white rounded-lg border border-transparent hover:border-[var(--line-subtle)] transition-all cursor-pointer touch-manipulation active:scale-95 disabled:opacity-50"
             >
               <RotateCw className={`w-5 h-5 ${isFetchingCaptcha ? "animate-spin" : ""}`} />
             </button>
@@ -299,7 +299,7 @@ export function CampusLynxLoginForm({
         <button
           type="submit"
           disabled={!isFormValid || isLoading}
-          className="w-full py-3.5 px-4 rounded-xl bg-[#121212] hover:bg-[#262626] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm shadow-md transition duration-150 ease-in-out flex items-center justify-center gap-2 cursor-pointer touch-manipulation active:scale-[0.98]"
+          className="w-full py-3.5 px-4 rounded-xl bg-midnight hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm shadow-md transition duration-150 ease-in-out flex items-center justify-center gap-2 cursor-pointer touch-manipulation active:scale-[0.98]"
         >
           {isLoading ? (
             <>
@@ -315,12 +315,12 @@ export function CampusLynxLoginForm({
         </button>
 
         <div className="pt-2 text-center">
-          <p className="text-xs text-[#5e6878]">
+          <p className="text-xs text-[var(--ink-muted)]">
             By continuing, you agree to our{" "}
             <button
               type="button"
               onClick={() => setIsTermsOpen(true)}
-              className="font-semibold text-[#17171A] hover:underline underline-offset-2 cursor-pointer rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17171A]"
+              className="font-semibold text-[var(--ink-strong)] hover:underline underline-offset-2 cursor-pointer rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
             >
               Terms &amp; Conditions
             </button>

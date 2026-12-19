@@ -20,7 +20,7 @@ export const FigmaCard = React.forwardRef<HTMLDivElement, FigmaCardProps>(
       <div
         ref={ref}
         className={clsx(
-          "bg-[var(--surface-card)] border border-[var(--line-subtle)] rounded-2xl shadow-card font-sans transition-all duration-200 hover:shadow-elevated",
+          "surface-card rounded-2xl shadow-card font-sans transition-all duration-200 hover:shadow-elevated",
           paddingStyles[padding],
           className
         )}

@@ -35,7 +35,7 @@ const LoadingSkeleton: React.FC<{ label?: string }> = ({
   <div className="space-y-6">
     <div className="flex flex-col items-center justify-center gap-4 py-16 text-[var(--ink-muted)]">
       <Typing size="lg" duration={0.9} className="text-[var(--accent-text)]" />
-      <p className="text-sm font-semibold font-nunito tracking-wide animate-pulse">
+      <p className="text-sm font-semibold font-sans tracking-wide animate-pulse">
         {label}
       </p>
     </div>
@@ -198,7 +198,7 @@ export default function DashboardPage() {
 
   if (!activeEnrollment) {
     return (
-      <div className="min-h-screen bg-[var(--surface-page)] flex items-center justify-center font-nunito">
+      <div className="min-h-screen bg-[var(--surface-page)] flex items-center justify-center font-sans">
         <div className="flex flex-col items-center gap-3 text-center">
           <Typing size="lg" duration={0.85} className="text-accent-primary" />
           <p className="text-sm font-semibold text-[var(--ink-muted)]">Checking session...</p>
@@ -233,7 +233,7 @@ export default function DashboardPage() {
         ) : data ? (
           <div className="space-y-6">
             {totalHeld > 0 && (
-              <div className="bg-[var(--surface-card)] border border-[var(--line-subtle)] rounded-[24px] p-6 shadow-card flex flex-col md:flex-row items-center justify-between gap-6 transition-colors">
+              <div className="surface-card rounded-2xl p-6 shadow-card flex flex-col md:flex-row items-center justify-between gap-6 transition-colors">
                 <div className="flex items-center gap-5 w-full md:w-auto">
                   <div className={`w-16 h-16 rounded-2xl flex items-center justify-center shrink-0 text-2xl font-extrabold tabular-nums ${
                     overallPct >= attendanceTarget
@@ -275,7 +275,7 @@ export default function DashboardPage() {
             />
           </div>
         ) : (
-          <div className="rounded-2xl border border-[var(--line-subtle)] bg-[var(--surface-card)] p-8 text-center shadow-card">
+          <div className="rounded-2xl surface-card p-8 text-center shadow-card">
             <h2 className="text-lg font-bold text-[var(--ink-strong)]">
               Your dashboard is temporarily unavailable
             </h2>
@@ -293,7 +293,7 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => logoutAndRedirect(router)}
-                className="rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-card)] px-4 py-2.5 text-sm font-semibold text-[var(--ink-body)] hover:bg-[var(--surface-subtle)] active:scale-95 transition"
+                className="rounded-xl surface-card px-4 py-2.5 text-sm font-semibold text-[var(--ink-body)] hover:bg-[var(--surface-subtle)] active:scale-95 transition"
               >
                 Sign in again
               </button>
@@ -353,11 +353,11 @@ export default function DashboardPage() {
         <div hidden={activeTab !== "settings"}>
           <div className="mx-auto w-full max-w-lg">
             {activeTab === "settings" ? (
-              <h1 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)] mb-6">
+              <h1 className="section-title mb-6">
                 Settings
               </h1>
             ) : (
-              <h2 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)] mb-6">
+              <h2 className="section-title mb-6">
                 Settings
               </h2>
             )}

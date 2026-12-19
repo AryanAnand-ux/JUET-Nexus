@@ -294,17 +294,17 @@ function SubjectDetailContent() {
               {officialPct % 1 === 0 ? officialPct.toFixed(0) : officialPct.toFixed(1)}% Overall
             </span>
             {activeLp > 0 && (
-              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider border border-[var(--line-subtle)] bg-[var(--surface-card)] text-[var(--ink-muted)]">
+              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider surface-card text-[var(--ink-muted)]">
                 L: {activeLp}%
               </span>
             )}
             {activeTp > 0 && (
-              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider border border-[var(--line-subtle)] bg-[var(--surface-card)] text-[var(--ink-muted)]">
+              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider surface-card text-[var(--ink-muted)]">
                 T: {activeTp}%
               </span>
             )}
             {activePp > 0 && (
-              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider border border-[var(--line-subtle)] bg-[var(--surface-card)] text-[var(--ink-muted)]">
+              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider surface-card text-[var(--ink-muted)]">
                 P: {activePp}%
               </span>
             )}
@@ -354,13 +354,13 @@ function SubjectDetailContent() {
               </div>
 
               {totalCount > 0 && (
-                <p className="text-xs font-semibold text-[var(--ink-muted)] font-nunito tabular-nums">
+                <p className="text-xs font-semibold text-[var(--ink-muted)] font-sans tabular-nums">
                   {Math.round(attendedCount)} attended · {totalCount} total
                 </p>
               )}
 
               {totalCount > 0 && actionText && (
-                <p className={`text-[11px] font-bold text-center font-nunito mt-0.5 ${
+                <p className={`text-[11px] font-bold text-center font-sans mt-0.5 ${
                   isMeetingTarget ? "text-green-600 dark:text-green-400" : "text-red-500 dark:text-red-400"
                 }`}>
                   {actionText}
@@ -369,7 +369,7 @@ function SubjectDetailContent() {
             </div>
 
             {practicalsExcluded && (
-              <p className="mb-4 text-center text-[11px] font-medium text-[var(--ink-muted)] font-nunito">
+              <p className="mb-4 text-center text-[11px] font-medium text-[var(--ink-muted)] font-sans">
                 Practicals excluded from overall %, matching your portal.
               </p>
             )}
@@ -377,7 +377,7 @@ function SubjectDetailContent() {
             {!hasDetailData && isLoading && (
               <div className="mb-4 py-2 flex flex-col items-center gap-2">
                 <Typing size="sm" duration={0.8} className="text-[var(--accent-text)]" />
-                <p className="text-xs font-medium text-[var(--ink-muted)] font-nunito">
+                <p className="text-xs font-medium text-[var(--ink-muted)] font-sans">
                   Loading class counts from portal…
                 </p>
               </div>
@@ -385,7 +385,7 @@ function SubjectDetailContent() {
 
             {!hasDetailData && !isLoading && !activeDetailLink && (
               <div className="mb-4 py-2 text-center">
-                <p className="text-xs font-medium text-[var(--ink-muted)] font-nunito">
+                <p className="text-xs font-medium text-[var(--ink-muted)] font-sans">
                   Daily log unavailable — showing overall percentage only.
                 </p>
               </div>
@@ -395,7 +395,7 @@ function SubjectDetailContent() {
               <>
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-green-600 dark:text-green-400 font-nunito w-12">Attend</span>
+                    <span className="text-xs font-bold text-green-600 dark:text-green-400 font-sans w-12">Attend</span>
                     <div className="flex items-center gap-2.5 ml-auto">
                       <button
                         type="button"
@@ -406,7 +406,7 @@ function SubjectDetailContent() {
                       >
                         −
                       </button>
-                      <span className="w-6 text-center text-sm font-black text-[var(--ink-strong)] tabular-nums font-nunito">
+                      <span className="w-6 text-center text-sm font-black text-[var(--ink-strong)] tabular-nums font-sans">
                         {extraAttends}
                       </span>
                       <button
@@ -421,7 +421,7 @@ function SubjectDetailContent() {
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-red-500 dark:text-red-400 font-nunito w-12">Skip</span>
+                    <span className="text-xs font-bold text-red-500 dark:text-red-400 font-sans w-12">Skip</span>
                     <div className="flex items-center gap-2.5 ml-auto">
                       <button
                         type="button"
@@ -432,7 +432,7 @@ function SubjectDetailContent() {
                       >
                         −
                       </button>
-                      <span className="w-6 text-center text-sm font-black text-[var(--ink-strong)] tabular-nums font-nunito">
+                      <span className="w-6 text-center text-sm font-black text-[var(--ink-strong)] tabular-nums font-sans">
                         {extraBunks}
                       </span>
                       <button
@@ -450,7 +450,7 @@ function SubjectDetailContent() {
                 {data && (extraAttends > 0 || extraBunks > 0 || fixes > 0) && (
                   <button
                     onClick={resetSimulation}
-                    className="w-full mt-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)] hover:text-[var(--ink-strong)] transition-colors cursor-pointer"
+                    className="w-full mt-3 py-1.5 metric-label hover:text-[var(--ink-strong)] transition-colors cursor-pointer"
                   >
                     ↻ Reset to Actual
                   </button>
@@ -465,7 +465,7 @@ function SubjectDetailContent() {
                   <p className="text-sm font-bold text-[var(--ink-strong)]">
                     {officialPct.toFixed(1)}% → {retroPct.toFixed(1)}%
                   </p>
-                  <p className="text-[11px] text-[var(--ink-muted)] mt-0.5 font-nunito">
+                  <p className="text-[11px] text-[var(--ink-muted)] mt-0.5 font-sans">
                     {retroNeeded === 0
                       ? `Already at or above ${targetPercentage}%.`
                       : retroNeeded > recordedAbsences
@@ -483,7 +483,7 @@ function SubjectDetailContent() {
                   >
                     −
                   </button>
-                  <span className="text-xs font-black text-[var(--ink-strong)] tabular-nums font-nunito w-8 text-center">
+                  <span className="text-xs font-black text-[var(--ink-strong)] tabular-nums font-sans w-8 text-center">
                     {fixes}/{recordedAbsences}
                   </span>
                   <button
@@ -581,7 +581,7 @@ const SubjectDailyLogPanel = React.memo(function SubjectDailyLogPanel({
                   type="button"
                   aria-pressed={logFilter === "all"}
                   onClick={() => setLogFilter("all")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold font-nunito transition-colors ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold font-sans transition-colors ${
                     logFilter === "all"
                       ? "bg-[var(--surface-card)] text-[var(--ink-strong)] shadow-card"
                       : "text-[var(--ink-muted)] hover:text-[var(--ink-strong)]"
@@ -593,7 +593,7 @@ const SubjectDailyLogPanel = React.memo(function SubjectDailyLogPanel({
                   type="button"
                   aria-pressed={logFilter === "present"}
                   onClick={() => setLogFilter("present")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold font-nunito transition-colors ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold font-sans transition-colors ${
                     logFilter === "present"
                       ? "bg-[var(--surface-card)] text-emerald-600 shadow-card"
                       : "text-[var(--ink-muted)] hover:text-green-600 dark:hover:text-green-400"
@@ -605,7 +605,7 @@ const SubjectDailyLogPanel = React.memo(function SubjectDailyLogPanel({
                   type="button"
                   aria-pressed={logFilter === "absent"}
                   onClick={() => setLogFilter("absent")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold font-nunito transition-colors ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold font-sans transition-colors ${
                     logFilter === "absent"
                       ? "bg-[var(--surface-card)] text-rose-600 shadow-card"
                       : "text-[var(--ink-muted)] hover:text-red-600 dark:hover:text-red-400"
@@ -633,7 +633,7 @@ const SubjectDailyLogPanel = React.memo(function SubjectDailyLogPanel({
                 </span>
               </div>
 
-              <div className="bg-[var(--surface-card)] border border-[var(--line-subtle)] rounded-2xl overflow-hidden shadow-card">
+              <div className="surface-card rounded-2xl overflow-hidden shadow-card">
                 <div className="bg-[var(--surface-subtle)] border-b border-[var(--line-subtle)] grid grid-cols-3 p-4">
                   <div className="h-3 w-16 bg-[var(--line-subtle)] rounded animate-pulse" />
                   <div className="h-3 w-16 bg-[var(--line-subtle)] rounded animate-pulse" />
@@ -662,7 +662,7 @@ const SubjectDailyLogPanel = React.memo(function SubjectDailyLogPanel({
                 )}
               </div>
               <div className="space-y-1.5 max-w-md mx-auto">
-                <h4 className="text-base font-bold text-[var(--ink-strong)] font-nunito">
+                <h4 className="text-base font-bold text-[var(--ink-strong)] font-sans">
                   {error.code === "SESSION_EXPIRED"
                     ? "Session Expired"
                     : error.code === "ATTENDANCE_TIMEOUT"
@@ -693,7 +693,7 @@ const SubjectDailyLogPanel = React.memo(function SubjectDailyLogPanel({
               </div>
             </div>
           ) : totalLogs > 0 ? (
-            <div className="bg-[var(--surface-card)] border border-[var(--line-subtle)] rounded-2xl overflow-x-auto shadow-card">
+            <div className="surface-card rounded-2xl overflow-x-auto shadow-card">
               {error && (
                 <div className="p-3 bg-amber-500/10 border-b border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -712,13 +712,13 @@ const SubjectDailyLogPanel = React.memo(function SubjectDailyLogPanel({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-[var(--surface-subtle)] border-b border-[var(--line-subtle)]">
-                    <th className="p-3 sm:p-4 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+                    <th className="p-3 sm:p-4 metric-label">
                       Date
                     </th>
-                    <th className="p-3 sm:p-4 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+                    <th className="p-3 sm:p-4 metric-label">
                       Type
                     </th>
-                    <th className="p-3 sm:p-4 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)] text-right sm:text-left">
+                    <th className="p-3 sm:p-4 metric-label text-right sm:text-left">
                       Status
                     </th>
                   </tr>
@@ -726,7 +726,7 @@ const SubjectDailyLogPanel = React.memo(function SubjectDailyLogPanel({
                 <tbody>
                   {filteredLogs.length === 0 ? (
                     <tr>
-                      <td colSpan={3} className="p-8 text-center text-sm font-medium text-[var(--ink-muted)] font-nunito">
+                      <td colSpan={3} className="p-8 text-center text-sm font-medium text-[var(--ink-muted)] font-sans">
                         No logs match the selected filter.
                       </td>
                     </tr>
@@ -803,7 +803,7 @@ export function SubjectDetailView() {
   return (
     <Suspense
       fallback={
-        <div className="flex h-screen items-center justify-center bg-[var(--surface-page)] font-nunito">
+        <div className="flex h-screen items-center justify-center bg-[var(--surface-page)] font-sans">
           <p className="text-sm font-medium text-[var(--ink-muted)] animate-pulse">
             Loading…
           </p>

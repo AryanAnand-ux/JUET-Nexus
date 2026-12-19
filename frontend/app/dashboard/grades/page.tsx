@@ -58,7 +58,7 @@ export default function GradesPage() {
       lastSyncedAt={cachedAt}
     >
       <div className="space-y-6">
-        {!gradesData?.length && <h1 className="text-2xl font-editorial-italic font-normal text-[var(--ink-strong)] flex items-center gap-2.5">
+        {!gradesData?.length && <h1 className="section-title flex items-center gap-2.5">
             Gradebook
             <Award aria-hidden="true" className="w-5 h-5 text-brand-600" />
           </h1>}
