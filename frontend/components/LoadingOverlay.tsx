@@ -78,7 +78,7 @@ export const LoadingOverlay: React.FC<LoadingOverlayProps> = ({
           <>
             <Typing size="lg" duration={0.85} count={3} className="text-accent-primary" />
             <div className="space-y-1">
-              <p className="text-sm font-semibold text-[var(--ink-strong)] font-nunito tracking-wide">
+              <p className="text-sm font-semibold text-[var(--ink-strong)] font-sans tracking-wide">
                 {getDynamicMessage()}
               </p>
             </div>

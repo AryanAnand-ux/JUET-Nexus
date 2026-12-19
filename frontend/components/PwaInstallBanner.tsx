@@ -122,7 +122,7 @@ export const PwaInstallBanner: React.FC = () => {
     <div
       role="region"
       aria-label="Install JUET Nexus app"
-      className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-card)] px-3.5 py-2.5 text-xs text-[var(--ink-strong)] shadow-sm"
+      className="mb-4 flex items-center justify-between gap-3 rounded-xl surface-card px-3.5 py-2.5 text-xs text-[var(--ink-strong)] shadow-sm"
     >
       <div className="flex items-center gap-2.5 min-w-0">
         {showIosTip ? (

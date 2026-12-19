@@ -45,7 +45,7 @@ export default function SettingsPage() {
 
   if (!activeEnrollment) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[var(--surface-page)] font-nunito">
+      <div className="flex min-h-screen items-center justify-center bg-[var(--surface-page)] font-sans">
         <div className="flex flex-col items-center gap-3 text-center">
           <Typing size="lg" duration={0.85} className="text-accent-primary" />
           <p className="text-sm font-semibold text-[var(--ink-muted)]">Checking session...</p>
@@ -64,7 +64,7 @@ export default function SettingsPage() {
       lastSyncedAt={cachedAt}
     >
       <div className="mx-auto w-full max-w-lg">
-        <h1 className="mb-6 text-2xl font-editorial-italic font-normal text-[var(--ink-strong)]">
+        <h1 className="mb-6 section-title">
           Settings
         </h1>
         <SettingsPanel

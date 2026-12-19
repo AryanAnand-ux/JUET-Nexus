@@ -4,7 +4,7 @@ import { MapPin } from "lucide-react";
 
 export default function NotFound() {
   return (
-    <main id="main-content" tabIndex={-1} className="min-h-screen bg-[var(--surface-page)] flex items-center justify-center p-6 font-nunito">
+    <main id="main-content" tabIndex={-1} className="min-h-screen bg-[var(--surface-page)] flex items-center justify-center p-6 font-sans">
       <div className="w-full max-w-md">
         <FigmaCard className="text-center">
           <div className="flex justify-center mb-6">

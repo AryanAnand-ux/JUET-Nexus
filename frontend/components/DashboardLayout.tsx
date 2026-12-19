@@ -233,7 +233,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     ];
 
   return (
-    <div className="flex h-screen bg-[var(--surface-page)] font-nunito overflow-hidden transition-colors duration-200">
+    <div className="flex h-screen bg-[var(--surface-page)] font-sans overflow-hidden transition-colors duration-200">
 
       <aside
         ref={sidebarRef}
@@ -249,7 +249,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {!sidebarCollapsed ? (
             <div className="flex items-center gap-3 min-w-0">
               <img src="/icon-192x192.png" alt="" className="h-9 w-9 rounded-xl shrink-0" />
-              <span className="font-nunito text-xl font-extrabold tracking-tight text-[var(--ink-strong)] truncate">
+              <span className="font-sans text-xl font-extrabold tracking-tight text-[var(--ink-strong)] truncate">
                 JUET <span className="text-accent-primary">Nexus</span>
               </span>
             </div>
@@ -369,7 +369,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         <header className="md:hidden flex items-center justify-between px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] bg-[var(--surface-card)] border-b border-[var(--line-subtle)] shrink-0 z-20">
           <div className="flex items-center gap-2.5 min-w-0">
             <img src="/icon-192x192.png" alt="" className="h-7 w-7 rounded-lg shrink-0" />
-            <span className="font-nunito text-base font-extrabold tracking-tight text-[var(--ink-strong)] truncate">
+            <span className="font-sans text-base font-extrabold tracking-tight text-[var(--ink-strong)] truncate">
               JUET <span className="text-accent-primary">Nexus</span>
             </span>
           </div>

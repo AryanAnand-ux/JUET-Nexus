@@ -10,13 +10,13 @@ export interface FigmaButtonProps extends React.ButtonHTMLAttributes<HTMLButtonE
 export const FigmaButton = React.forwardRef<HTMLButtonElement, FigmaButtonProps>(
   ({ className, variant = "primary", size = "md", isLoading, children, disabled, ...props }, ref) => {
     const baseStyles =
-      "inline-flex items-center justify-center font-semibold font-sans rounded-xl transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed";
+      "inline-flex items-center justify-center font-semibold font-sans rounded-xl transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-card)] disabled:opacity-50 disabled:cursor-not-allowed";
 
     const variants = {
-      primary: "bg-accent-primary hover:bg-accent-hover text-white focus:ring-accent-primary",
-      secondary: "bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-[var(--ink-strong)] focus:ring-slate-500 dark:focus:ring-offset-slate-900",
-      danger: "bg-figma-red hover:bg-[#9d3c31] text-white focus:ring-figma-red",
-      ghost: "bg-transparent hover:bg-neutral-100 dark:hover:bg-neutral-800 text-[var(--ink-muted)] hover:text-[var(--ink-strong)] focus:ring-slate-600",
+      primary: "bg-accent-primary hover:bg-accent-hover text-white",
+      secondary: "bg-[var(--surface-subtle)] hover:bg-[var(--line-subtle)] text-[var(--ink-strong)]",
+      danger: "bg-red-500 hover:bg-[#9d3c31] text-white",
+      ghost: "bg-transparent hover:bg-[var(--surface-subtle)] text-[var(--ink-muted)] hover:text-[var(--ink-strong)]",
     };
 
     const sizes = {
