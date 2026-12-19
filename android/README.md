@@ -30,7 +30,7 @@ The website association includes the certificate of this workstation's debug APK
 
 Open **JUET Nexus from its launcher icon**. If the dashboard opens without a browser URL bar, USB debugging is unnecessary.
 
-The [production association file](https://juetnexus.vercel.app/.well-known/assetlinks.json) should return HTTP 200 directly with JSON for package `app.vercel.juetnexus.twa`. The existing debug certificate SHA-256 is `69:20:35:30:77:6A:C5:34:B8:7A:03:E3:22:09:37:40:94:A7:BC:F3:E6:A8:61:79:A6:CA:DE:CC:42:01:66:7D`. Before Play Store release, add the Google Play **app signing certificate** SHA-256 and deploy the updated association file as described below.
+The [production association file](https://juetnexus.vercel.app/.well-known/assetlinks.json) should return HTTP 200 directly with JSON for package `app.vercel.juetnexus.twa`. The existing debug certificate SHA-256 is `69:20:35:30:77:6A:C5:34:B8:7A:03:E3:22:09:37:40:94:A7:BC:F3:E6:A8:61:79:A6:CA:DE:CC:42:01:66:7D`. Direct releases require a second association for the release certificate.
 
 For optional diagnostics on Android 12 or later, connect the device with ADB and run:
 
@@ -42,58 +42,51 @@ $adb = Join-Path $env:ANDROID_HOME 'platform-tools/adb.exe'
 
 Allow time for verification, then repeat the second command and look for `juetnexus.vercel.app: verified`. This checks Android App Links. Launching the app checks the browser's TWA behavior.
 
-While the debug fingerprint is published, this domain trusts APKs signed by that debug key for this package. To end that trust after testing, run the following from `android/` and redeploy the website. The command preserves any separately registered Play certificate.
+## Set up direct release signing once
 
-```powershell
-$debugFingerprint = ((Get-Content twa-manifest.json -Raw | ConvertFrom-Json).fingerprints | Where-Object name -eq 'local-debug').value
-npm.cmd exec --yes --package=@bubblewrap/cli@1.28.1 -- bubblewrap fingerprint remove $debugFingerprint --output=../frontend/public/.well-known/assetlinks.json
-```
+Use the same private release key and package ID for every GitHub release. A debug installation has a different signer and cannot accept the release APK as an in-place update. For the first switch, use a separate test device or uninstall the debug app first.
 
-## Sign a release bundle
+If you already distributed a signed release, locate its original keystore and alias. Compare its public SHA-256 with the signer of the previously distributed APK using the verification command above. Losing that key prevents normal in-place updates.
 
-Confirm the application ID `app.vercel.juetnexus.twa` before the first Play upload. Play uses that ID permanently. For each subsequent release, increase `appVersionCode` and set the user-visible `appVersion` in the TWA manifest. The build script regenerates the project when that manifest changes. If only the hosted icon artwork changes, run the following from `android/project/` before building:
-
-```powershell
-npm.cmd exec --yes --package=@bubblewrap/cli@1.28.1 -- bubblewrap update --manifest=../twa-manifest.json --skipVersionUpgrade
-```
-
-Use the existing registered upload key for an existing Play listing. For a new listing, create an upload key once outside the repository, enter the passwords at the prompts and keep a secure backup:
+For a **first release only**, the owner can run these commands locally. Choose strong passwords at the interactive prompts and keep an encrypted offline backup of the keystore and a separate password backup.
 
 ```powershell
 $keyDir = Join-Path $env:USERPROFILE '.juet-signing'
 New-Item -ItemType Directory -Force $keyDir | Out-Null
-$uploadKey = Join-Path $keyDir 'juet-upload.jks'
-& "$env:JAVA_HOME/bin/keytool.exe" -genkeypair -keystore $uploadKey -storetype JKS -alias upload -keyalg RSA -keysize 3072 -validity 10000
+$releaseKey = Join-Path $keyDir 'juet-release.jks'
+if (Test-Path -LiteralPath $releaseKey) { throw 'Keystore already exists.' }
+& "$env:JAVA_HOME/bin/keytool.exe" -genkeypair -keystore $releaseKey -storetype JKS -alias release -keyalg RSA -keysize 3072 -validity 10000
 ```
 
-From the repository root, supply your keystore path and alias. The script builds the release bundle, signs it interactively and verifies the resulting signature:
+Display the public certificate digest with the following command. Substitute your actual alias if reusing an existing key.
 
 ```powershell
-.\android\build.ps1 -Mode Release -UploadKey $uploadKey -KeyAlias upload
+& "$env:JAVA_HOME/bin/keytool.exe" -list -v -keystore $releaseKey -alias release
 ```
 
-Upload `android/project/juet-nexus-release.aab`. Keep private keys and passwords outside source control. Play App Signing uses a separate app signing key to sign APKs distributed to devices. [Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)
-
-## Associate the production domain
-
-1. Create the app in Play Console, enable Play App Signing and upload the signed AAB to an internal testing release.
-2. In Play Console's app integrity settings, copy the SHA-256 fingerprint under **App signing key certificate**. The upload certificate identifies uploads to Play and serves a different purpose.
-3. From the repository root, run the commands below once for that fingerprint. They update the Android manifest configuration and the website association file together.
+From the repository root, register the SHA-256 value once. This appends the named release fingerprint alongside the existing debug association. Review both JSON files and deploy the web change through the existing production integration before distributing the APK.
 
 ```powershell
 Push-Location android
-$playFingerprint = Read-Host 'Play app signing certificate SHA-256 (colon-separated)'
-npm.cmd exec --yes --package=@bubblewrap/cli@1.28.1 -- bubblewrap fingerprint add $playFingerprint --name=play --output=../frontend/public/.well-known/assetlinks.json
+$releaseFingerprint = Read-Host 'Public release certificate SHA-256 (colon-separated)'
+npm.cmd exec --yes --package=@bubblewrap/cli@1.28.1 -- bubblewrap fingerprint add $releaseFingerprint --name=github-release --output=../frontend/public/.well-known/assetlinks.json
 Pop-Location
+curl.exe -i https://juetnexus.vercel.app/.well-known/assetlinks.json
 ```
 
-4. Deploy the updated web application to the production host. Check the response with `curl.exe -i https://juetnexus.vercel.app/.well-known/assetlinks.json`. It must return HTTP 200 directly, serve JSON and include `delegate_permission/common.handle_all_urls`, the application ID and the Play app signing fingerprint. The Play fingerprint is recorded separately under the name `play`. [Digital Asset Links configuration](https://developer.android.com/training/app-links/configure-assetlinks)
-5. Install the Play-distributed build through the internal testing opt-in link. Use a separate device or remove any debug installation with the same application ID first. Repeat the launcher check in [Verify the Trusted Web Activity](#verify-the-trusted-web-activity).
+Check for HTTP 200, JSON content type, the package ID and both expected fingerprints. Keep the release fingerprint pinned across updates.
 
-## Test and publish
+## Build and distribute a release APK
 
-- On a device with a TWA-capable browser, launch from the icon and each shortcut. Check the splash, toolbar-free dashboard, Android Back, rotation and compact layouts.
-- Sign in, open attendance, marks, exams and grades, then close and reopen the app. Check session renewal and sign-out. Browser storage is scoped to the origin and browser profile.
-- Visit the dashboard online first. Switch to airplane mode and reopen a previously visited page. Check the existing offline experience, restore connectivity and refresh the academic data.
-- Complete the Play listing, screenshots, feature graphic, privacy policy, Data safety, content rating and app access instructions. Give reviewers an authorized test account for sign-in. Describe the project's relationship to the university accurately.
-- Complete Play Console's required testing and release checks for your account, then promote the tested bundle to production. Review the target API requirement before each submission. [Google Play target API requirements](https://developer.android.com/google/play/requirements/target-sdk)
+1. In `android/twa-manifest.json`, set `appVersion` to the release version and increase `appVersionCode` above the last distributed build. Keep `app.vercel.juetnexus.twa` and the original signing key.
+2. Run the build from the repository root. Signing is interactive. The script checks the key's public certificate before invoking Gradle and checks the APK identity, alignment and signature before writing the release output.
+
+```powershell
+.\android\build.ps1 -Mode Release -ReleaseKey $releaseKey -KeyAlias release
+$apk = 'android/project/juet-nexus-release.apk'
+Get-FileHash -Algorithm SHA256 $apk
+```
+
+3. After a successful build, install the APK on a test device. For updates, install over the previous **release** with `adb install -r android/project/juet-nexus-release.apk`. Check toolbar-free launch, login, navigation and the offline dashboard.
+4. Create a draft GitHub Release for the reviewed source commit. Use a three-part version tag such as `v1.0.0` matching `appVersion`. Attach only `juet-nexus-release.apk` and include the file's SHA-256 in the release notes. This checksum identifies the download. Publish the tested draft and check the **Verify release APK** workflow result. It downloads the published asset, checks its signature, package and version against the tag, and reports its checksum using read-only access. The signing key stays on your machine.
+5. Users can download the APK from GitHub Releases, allow installation from their download app when Android prompts, and open the file to install or update. Future installations over a release require the same package and signing key.

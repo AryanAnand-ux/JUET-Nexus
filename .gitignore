@@ -17,6 +17,14 @@ dist/
 *.tsbuildinfo
 
 # Environment
+*.apk
+*.aab
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.key
+key.properties
 .env
 .env.local
 .env.*.local

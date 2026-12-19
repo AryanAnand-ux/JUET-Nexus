@@ -1,0 +1,35 @@
+name: Verify release APK
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Check published APK against its tagged configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          gh api --method GET "repos/$GITHUB_REPOSITORY/contents/android/twa-manifest.json" \
+            -f ref="$TAG" --jq .content | base64 --decode > manifest.json
+          jq -e --arg version "${TAG#v}" '.appVersion == $version and .packageId == "app.vercel.juetnexus.twa"' manifest.json
+          pin=$(jq -er '[.fingerprints[] | select(.name == "github-release")] | select(length == 1) | .[0].value' manifest.json)
+          [[ "$pin" =~ ^([[:xdigit:]]{2}:){31}[[:xdigit:]]{2}$ ]]
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern juet-nexus-release.apk
+          tools="$ANDROID_SDK_ROOT/build-tools/35.0.0"
+          "$tools/apksigner" verify --print-certs juet-nexus-release.apk > signer.txt
+          digest=${pin//:/}
+          grep -Fxi "Signer #1 certificate SHA-256 digest: $digest" signer.txt
+          "$tools/aapt" dump badging juet-nexus-release.apk > package.txt
+          code=$(jq -er '.appVersionCode' manifest.json)
+          grep -F "package: name='app.vercel.juetnexus.twa' versionCode='$code' versionName='${TAG#v}'" package.txt
+          sha256sum juet-nexus-release.apk >> "$GITHUB_STEP_SUMMARY"
