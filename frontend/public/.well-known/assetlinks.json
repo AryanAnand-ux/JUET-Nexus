@@ -3,6 +3,9 @@
   "target": {
     "namespace": "android_app",
     "package_name": "app.vercel.juetnexus.twa",
-    "sha256_cert_fingerprints": ["69:20:35:30:77:6A:C5:34:B8:7A:03:E3:22:09:37:40:94:A7:BC:F3:E6:A8:61:79:A6:CA:DE:CC:42:01:66:7D"]
+    "sha256_cert_fingerprints": [
+      "69:20:35:30:77:6A:C5:34:B8:7A:03:E3:22:09:37:40:94:A7:BC:F3:E6:A8:61:79:A6:CA:DE:CC:42:01:66:7D",
+      "86:2E:28:18:F2:DC:07:16:58:64:E2:47:7D:B9:72:9A:2E:BC:40:16:76:BE:7B:30:EC:7E:87:5C:CE:B5:9A:4F"
+    ]
   }
 }]
