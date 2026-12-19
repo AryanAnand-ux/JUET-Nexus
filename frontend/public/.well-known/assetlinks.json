@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "app.vercel.juetnexus.twa",
+    "sha256_cert_fingerprints": ["69:20:35:30:77:6A:C5:34:B8:7A:03:E3:22:09:37:40:94:A7:BC:F3:E6:A8:61:79:A6:CA:DE:CC:42:01:66:7D"]
+  }
+}]
