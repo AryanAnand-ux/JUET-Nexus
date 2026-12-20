@@ -25,7 +25,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   // Dark is the only application theme; the login screen opts out via ThemeEnforcer.
-  themeColor: "#0F0F10",
+  themeColor: "#1C1C1C",
 };
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://juetnexus.vercel.app";
@@ -156,7 +156,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             only light-design route and is exempted by path. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var p=location.pathname;var login=p==='/login'||p.indexOf('/login/')===0;var r=document.documentElement;r.classList.toggle('dark',!login);r.style.colorScheme=login?'light':'dark';window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__deferredInstallPrompt=e;window.dispatchEvent(new Event('juet:pwa-install-available'));});}catch(e){}})();`,
+            __html: `(function(){try{var p=location.pathname;var dash=p==='/dashboard'||p.indexOf('/dashboard/')===0;if(dash){var raw=localStorage.getItem('juet.session');var s=raw?JSON.parse(raw):null;if(!s||typeof s.token!=='string'||!s.token||typeof s.enrollment!=='string'||!s.enrollment){location.replace('/login');return;}}var login=p==='/login'||p.indexOf('/login/')===0;var r=document.documentElement;r.classList.toggle('dark',!login);r.style.colorScheme=login?'light':'dark';window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__deferredInstallPrompt=e;window.dispatchEvent(new Event('juet:pwa-install-available'));});}catch(e){}})();`,
           }}
         />
         <script

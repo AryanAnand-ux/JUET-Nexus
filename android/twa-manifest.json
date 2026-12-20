@@ -4,10 +4,10 @@
     "name":  "JUET Nexus",
     "launcherName":  "JUET Nexus",
     "display":  "standalone",
-    "themeColor":  "#0F0F10",
-    "themeColorDark":  "#0F0F10",
-    "navigationColor":  "#0F0F10",
-    "navigationColorDark":  "#0F0F10",
+    "themeColor":  "#1C1C1C",
+    "themeColorDark":  "#1C1C1C",
+    "navigationColor":  "#1C1C1C",
+    "navigationColorDark":  "#1C1C1C",
     "backgroundColor":  "#0F0F10",
     "enableNotifications":  false,
     "startUrl":  "/dashboard",
@@ -18,8 +18,8 @@
                        "path":  "../private/upload.jks",
                        "alias":  "upload"
                    },
-    "appVersion":  "1.0.0",
-    "appVersionCode":  1,
+    "appVersion":  "1.0.1",
+    "appVersionCode":  2,
     "shortcuts":  [
                       {
                           "name":  "Attendance",

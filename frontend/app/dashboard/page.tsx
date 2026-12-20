@@ -143,6 +143,7 @@ export default function DashboardPage() {
           `${window.location.pathname}${window.location.search}${targetHash}`
         );
       }
+      document.getElementById("main-content")?.scrollTo({ top: 0 });
     }
   }, [router]);
 

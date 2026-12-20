@@ -233,7 +233,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     ];
 
   return (
-    <div className="flex h-screen bg-[var(--surface-page)] font-sans overflow-hidden transition-colors duration-200">
+    <div className="flex h-screen h-[100dvh] bg-[var(--surface-page)] font-sans overflow-hidden transition-colors duration-200">
 
       <aside
         ref={sidebarRef}
@@ -391,7 +391,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           </div>
         </header>
 
-        <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto bg-[var(--surface-page)] p-4 md:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-6 touch-scroll-momentum transition-colors duration-200">
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto overscroll-y-contain bg-[var(--surface-page)] p-4 md:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-6 touch-scroll-momentum transition-colors duration-200">
           <div className="max-w-7xl mx-auto">
             <OfflineBanner enrollment={enrollment} lastSyncedAt={lastSyncedAt} />
             <PwaInstallBanner />

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Download, Share, X } from "lucide-react";
 
 const DISMISS_KEY = "juet.pwa.install.dismissed.v1";
+const TWA_SESSION_KEY = "juet.twa.mode";
 const ANDROID_APK_URL =
   "https://github.com/AryanAnand-ux/JUET-Nexus/releases/latest/download/juet-nexus-release.apk";
 
@@ -30,7 +31,19 @@ function isStandaloneMode(): boolean {
 
 function isTwaMode(): boolean {
   if (typeof document === "undefined") return false;
-  return document.referrer.startsWith("android-app://");
+  if (document.referrer.startsWith("android-app://")) {
+    try {
+      sessionStorage.setItem(TWA_SESSION_KEY, "1");
+    } catch {
+      /* ignore */
+    }
+    return true;
+  }
+  try {
+    return sessionStorage.getItem(TWA_SESSION_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
 function isAndroid(): boolean {

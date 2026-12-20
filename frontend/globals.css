@@ -119,6 +119,7 @@ html:not(.dark) {
     @apply scroll-smooth;
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
+    overscroll-behavior-y: contain;
   }
 
   body {
@@ -128,6 +129,7 @@ html:not(.dark) {
     font-family: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    overscroll-behavior-y: contain;
   }
 
   /* Editorial italic — Playfair Display for section headings */
