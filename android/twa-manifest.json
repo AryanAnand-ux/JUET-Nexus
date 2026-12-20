@@ -1,58 +1,66 @@
 {
-  "packageId": "app.vercel.juetnexus.twa",
-  "host": "juetnexus.vercel.app",
-  "name": "JUET Nexus",
-  "launcherName": "JUET Nexus",
-  "display": "standalone",
-  "themeColor": "#0F0F10",
-  "themeColorDark": "#0F0F10",
-  "navigationColor": "#0F0F10",
-  "navigationColorDark": "#0F0F10",
-  "backgroundColor": "#0F0F10",
-  "enableNotifications": false,
-  "startUrl": "/dashboard",
-  "iconUrl": "https://juetnexus.vercel.app/icon-512x512.png",
-  "maskableIconUrl": "https://juetnexus.vercel.app/icon-maskable.png",
-  "splashScreenFadeOutDuration": 300,
-  "signingKey": {
-    "path": "../private/upload.jks",
-    "alias": "upload"
-  },
-  "appVersion": "1.0.0",
-  "appVersionCode": 1,
-  "shortcuts": [
-    {
-      "name": "Attendance",
-      "shortName": "Attendance",
-      "url": "https://juetnexus.vercel.app/dashboard",
-      "chosenIconUrl": "https://juetnexus.vercel.app/icon-192x192.png"
-    },
-    {
-      "name": "Exam Schedule",
-      "shortName": "Exams",
-      "url": "https://juetnexus.vercel.app/dashboard/exam",
-      "chosenIconUrl": "https://juetnexus.vercel.app/icon-192x192.png"
-    },
-    {
-      "name": "Grade Card",
-      "shortName": "Grades",
-      "url": "https://juetnexus.vercel.app/dashboard/grades",
-      "chosenIconUrl": "https://juetnexus.vercel.app/icon-192x192.png"
-    }
-  ],
-  "generatorApp": "bubblewrap-cli",
-  "webManifestUrl": "https://juetnexus.vercel.app/manifest.json",
-  "fallbackType": "customtabs",
-  "features": {},
-  "enableSiteSettingsShortcut": true,
-  "fullScopeUrl": "https://juetnexus.vercel.app/",
-  "minSdkVersion": 24,
-  "orientation": "default",
-  "fingerprints": [
-    {
-      "name": "local-debug",
-      "value": "69:20:35:30:77:6A:C5:34:B8:7A:03:E3:22:09:37:40:94:A7:BC:F3:E6:A8:61:79:A6:CA:DE:CC:42:01:66:7D"
-    }
-  ],
-  "additionalTrustedOrigins": []
+    "packageId":  "app.vercel.juetnexus.twa",
+    "host":  "juetnexus.vercel.app",
+    "name":  "JUET Nexus",
+    "launcherName":  "JUET Nexus",
+    "display":  "standalone",
+    "themeColor":  "#0F0F10",
+    "themeColorDark":  "#0F0F10",
+    "navigationColor":  "#0F0F10",
+    "navigationColorDark":  "#0F0F10",
+    "backgroundColor":  "#0F0F10",
+    "enableNotifications":  false,
+    "startUrl":  "/dashboard",
+    "iconUrl":  "https://juetnexus.vercel.app/icon-512x512.png",
+    "maskableIconUrl":  "https://juetnexus.vercel.app/icon-maskable.png",
+    "splashScreenFadeOutDuration":  300,
+    "signingKey":  {
+                       "path":  "../private/upload.jks",
+                       "alias":  "upload"
+                   },
+    "appVersion":  "1.0.0",
+    "appVersionCode":  1,
+    "shortcuts":  [
+                      {
+                          "name":  "Attendance",
+                          "shortName":  "Attendance",
+                          "url":  "https://juetnexus.vercel.app/dashboard",
+                          "chosenIconUrl":  "https://juetnexus.vercel.app/icon-192x192.png"
+                      },
+                      {
+                          "name":  "Exam Schedule",
+                          "shortName":  "Exams",
+                          "url":  "https://juetnexus.vercel.app/dashboard/exam",
+                          "chosenIconUrl":  "https://juetnexus.vercel.app/icon-192x192.png"
+                      },
+                      {
+                          "name":  "Grade Card",
+                          "shortName":  "Grades",
+                          "url":  "https://juetnexus.vercel.app/dashboard/grades",
+                          "chosenIconUrl":  "https://juetnexus.vercel.app/icon-192x192.png"
+                      }
+                  ],
+    "generatorApp":  "bubblewrap-cli",
+    "webManifestUrl":  "https://juetnexus.vercel.app/manifest.json",
+    "fallbackType":  "customtabs",
+    "features":  {
+
+                 },
+    "enableSiteSettingsShortcut":  true,
+    "fullScopeUrl":  "https://juetnexus.vercel.app/",
+    "minSdkVersion":  24,
+    "orientation":  "default",
+    "fingerprints":  [
+                         {
+                             "name":  "local-debug",
+                             "value":  "69:20:35:30:77:6A:C5:34:B8:7A:03:E3:22:09:37:40:94:A7:BC:F3:E6:A8:61:79:A6:CA:DE:CC:42:01:66:7D"
+                         },
+                         {
+                             "name":  "github-release",
+                             "value":  "86:2E:28:18:F2:DC:07:16:58:64:E2:47:7D:B9:72:9A:2E:BC:40:16:76:BE:7B:30:EC:7E:87:5C:CE:B5:9A:4F"
+                         }
+                     ],
+    "additionalTrustedOrigins":  [
+
+                                 ]
 }
