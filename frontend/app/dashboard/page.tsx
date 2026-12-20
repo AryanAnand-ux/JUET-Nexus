@@ -200,22 +200,23 @@ export default function DashboardPage() {
 
   if (!activeEnrollment) {
     return (
-      <div className="min-h-screen bg-[var(--surface-page)] flex items-center justify-center font-sans">
+      <div className="min-h-screen min-h-[100dvh] bg-[var(--surface-page)] flex items-center justify-center font-sans">
         <div className="flex flex-col items-center gap-3 text-center">
-          <Typing size="lg" duration={0.85} className="text-accent-primary" />
+          <Typing size="lg" duration={0.85} className="text-[var(--accent-text)]" />
           <p className="text-sm font-semibold text-[var(--ink-muted)]">Checking session...</p>
         </div>
       </div>
     );
   }
 
+  const sessionName = loadSession()?.name;
   const totalAttended = data?.attendance.reduce((sum, r) => sum + r.classesAttended, 0) || 0;
   const totalHeld = data?.attendance.reduce((sum, r) => sum + r.classesHeld, 0) || 0;
   const overallPct = totalHeld > 0 ? (totalAttended / totalHeld) * 100 : 0;
 
   return (
     <DashboardLayout
-      studentName={data?.student.name || "Student"}
+      studentName={data?.student.name || sessionName || "Student"}
       enrollment={data?.student.enrollment || activeEnrollment}
       attendanceRecords={data?.attendance}
       onRefresh={handleRefresh}
@@ -276,7 +277,7 @@ export default function DashboardPage() {
               isRefreshing={isRefreshingData || isLoading || isRefreshing}
             />
           </div>
-        ) : (
+        ) : !error ? (
           <div className="rounded-2xl surface-card p-8 text-center shadow-card">
             <h2 className="text-lg font-bold text-[var(--ink-strong)]">
               Your dashboard is temporarily unavailable
@@ -301,7 +302,7 @@ export default function DashboardPage() {
               </button>
             </div>
           </div>
-        )}
+        ) : null}
       </div>
 
       {visited.has("performance") && (

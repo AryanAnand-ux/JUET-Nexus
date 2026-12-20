@@ -3,7 +3,7 @@ import { Typing } from "@/components/loading-ui/typing";
 
 export default function GradesLoading() {
   return (
-    <DashboardLayout studentName="Student" enrollment="">
+    <DashboardLayout studentName="" enrollment="">
       <div className="space-y-6">
         <div className="flex flex-col items-center justify-center gap-3 py-12 text-[var(--ink-muted)]">
           <Typing size="lg" duration={0.9} className="text-[var(--accent-text)]" />

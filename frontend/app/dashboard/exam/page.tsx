@@ -11,6 +11,7 @@ import { loadSession } from "@/lib/session";
 import { logoutAndRedirect } from "@/utils/logout";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import { Typing } from "@/components/loading-ui/typing";
 
 export default function ExamPage() {
   const router = useRouter();
@@ -51,6 +52,8 @@ export default function ExamPage() {
     if (!isHydrated || typeof window === "undefined" || !activeEnrollment) {
       return { studentName: name, courseMap: map };
     }
+    const sessionName = loadSession()?.name;
+    if (sessionName) name = sessionName;
     const dashboardData = readCachedDashboard(activeEnrollment)?.data;
     try {
       if (dashboardData) {
@@ -79,7 +82,16 @@ export default function ExamPage() {
     return { studentName: name, courseMap: map, dashboardData };
   }, [isHydrated, activeEnrollment]);
 
-  if (!activeEnrollment) return null;
+  if (!activeEnrollment) {
+    return (
+      <div className="min-h-screen min-h-[100dvh] bg-[var(--surface-page)] flex items-center justify-center font-sans">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <Typing size="lg" duration={0.85} className="text-[var(--accent-text)]" />
+          <p className="text-sm font-semibold text-[var(--ink-muted)]">Checking session...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <DashboardLayout

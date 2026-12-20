@@ -63,14 +63,24 @@ export default function PerformancePage() {
     }
   };
 
-  if (!activeEnrollment) return null;
+  if (!activeEnrollment) {
+    return (
+      <div className="min-h-screen min-h-[100dvh] bg-[var(--surface-page)] flex items-center justify-center font-sans">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <Typing size="lg" duration={0.85} className="text-[var(--accent-text)]" />
+          <p className="text-sm font-semibold text-[var(--ink-muted)]">Checking session...</p>
+        </div>
+      </div>
+    );
+  }
 
+  const sessionName = loadSession()?.name;
   const hasResults = Boolean(data?.performance.marksFetchedAt || data?.performance.recentMarks?.length || data?.detailedMarks?.length);
   const loadingMarks = (isLoading || isRefreshing) && !hasResults;
 
   return (
     <DashboardLayout
-      studentName={data?.student.name || "Loading..."}
+      studentName={data?.student.name || sessionName || "Student"}
       enrollment={activeEnrollment}
       attendanceRecords={data?.attendance}
       onRefresh={handleSync}

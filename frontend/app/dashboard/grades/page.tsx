@@ -46,16 +46,17 @@ export default function GradesPage() {
     Boolean(activeEnrollment)
   );
 
-  if (!isHydrated) {
+  if (!isHydrated || !activeEnrollment) {
     return (
-      <DashboardLayout studentName="Student" enrollment="">
+      <DashboardLayout studentName="" enrollment="">
         <LoadingSkeleton />
       </DashboardLayout>
     );
   }
-
-  if (!activeEnrollment) return null;
-  const studentName = readCachedDashboard(activeEnrollment)?.data.student.name || "Student";
+  const studentName =
+    readCachedDashboard(activeEnrollment)?.data.student.name ||
+    loadSession()?.name ||
+    "Student";
 
   return (
     <DashboardLayout
@@ -66,10 +67,9 @@ export default function GradesPage() {
       lastSyncedAt={cachedAt}
     >
       <div className="space-y-6">
-        {!gradesData?.length && <h1 className="section-title flex items-center gap-2.5">
-            Gradebook
-            <Award aria-hidden="true" className="w-5 h-5 text-brand-600" />
-          </h1>}
+        {!gradesData?.length && (
+          <h1 className="section-title">Gradebook</h1>
+        )}
 
         {error && (
           <ErrorBanner
@@ -83,7 +83,7 @@ export default function GradesPage() {
           <LoadingSkeleton />
         ) : gradesData ? (
           <GradeCard grades={gradesData} />
-        ) : (
+        ) : !error ? (
           <div className="rounded-3xl border border-dashed border-[var(--line-subtle)] bg-[var(--surface-card)] p-12 text-center">
             <Award aria-hidden="true" className="w-12 h-12 text-[var(--ink-muted)] opacity-50 mx-auto mb-3" />
             <h2 className="text-base font-bold text-[var(--ink-strong)]">
@@ -93,7 +93,7 @@ export default function GradesPage() {
               Could not retrieve grade records for this student.
             </p>
           </div>
-        )}
+        ) : null}
       </div>
     </DashboardLayout>
   );

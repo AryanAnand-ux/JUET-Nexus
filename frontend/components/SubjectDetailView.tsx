@@ -803,10 +803,11 @@ export function SubjectDetailView() {
   return (
     <Suspense
       fallback={
-        <div className="flex h-screen items-center justify-center bg-[var(--surface-page)] font-sans">
-          <p className="text-sm font-medium text-[var(--ink-muted)] animate-pulse">
-            Loading…
-          </p>
+        <div className="flex min-h-screen min-h-[100dvh] items-center justify-center bg-[var(--surface-page)] font-sans">
+          <div className="flex flex-col items-center gap-3 text-center">
+            <Typing size="lg" duration={0.85} className="text-[var(--accent-text)]" />
+            <p className="text-sm font-semibold text-[var(--ink-muted)]">Loading subject…</p>
+          </div>
         </div>
       }
     >
