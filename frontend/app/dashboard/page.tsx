@@ -178,6 +178,7 @@ export default function DashboardPage() {
     const session = loadSession();
     if (session?.token && session?.enrollment) {
       setEnrollment(session.enrollment);
+      router.prefetch(DASHBOARD_NAV_HREFS.grades);
     } else {
       router.replace("/login");
     }

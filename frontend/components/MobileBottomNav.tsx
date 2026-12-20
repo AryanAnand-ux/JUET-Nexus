@@ -104,7 +104,7 @@ export function MobileBottomNav({
             </>
           );
 
-          if (onTabChange) {
+          if (onTabChange && item.id !== "grades") {
             return (
               <button
                 key={item.id}

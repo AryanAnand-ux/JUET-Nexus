@@ -46,6 +46,14 @@ export default function GradesPage() {
     Boolean(activeEnrollment)
   );
 
+  if (!isHydrated) {
+    return (
+      <DashboardLayout studentName="Student" enrollment="">
+        <LoadingSkeleton />
+      </DashboardLayout>
+    );
+  }
+
   if (!activeEnrollment) return null;
   const studentName = readCachedDashboard(activeEnrollment)?.data.student.name || "Student";
 

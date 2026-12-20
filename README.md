@@ -1,6 +1,5 @@
-
 <p align="center">
-  <img src="https://raw.githubusercontent.com/AryanAnand-ux/JUET-Nexus/main/frontend/public/icon.svg" width="72" alt="JUET Nexus logo" />
+  <img src="https://raw.githubusercontent.com/AryanAnand-ux/JUET-Nexus/main/frontend/public/icon-192x192.png" width="72" alt="JUET Nexus logo" />
 </p>
 
 <h1 align="center">JUET Nexus</h1>
@@ -27,6 +26,13 @@
 - **Exam Schedule** — View upcoming exams.
 - **Offline Access** — Access previously synced data.
 - **Mobile Friendly** — Website and Android app support.
+
+## Android App
+
+An official signed Android APK (`v1.0.1`) is available on [GitHub Releases](https://github.com/AryanAnand-ux/JUET-Nexus/releases/latest):
+
+- **Latest APK:** [Download juet-nexus-release.apk](https://github.com/AryanAnand-ux/JUET-Nexus/releases/latest/download/juet-nexus-release.apk)
+- Existing `v1.0.0` installations can update directly without uninstalling.
 
 ## Tech Stack
 

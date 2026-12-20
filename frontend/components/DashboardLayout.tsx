@@ -250,7 +250,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             <div className="flex items-center gap-3 min-w-0">
               <img src="/icon-192x192.png" alt="" className="h-9 w-9 rounded-xl shrink-0" />
               <span className="font-sans text-xl font-extrabold tracking-tight text-[var(--ink-strong)] truncate">
-                JUET <span className="text-accent-primary">Nexus</span>
+                JUET Nexus
               </span>
             </div>
           ) : (
@@ -302,7 +302,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                   : "text-[var(--ink-muted)] hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-[var(--ink-strong)]",
                 sidebarCollapsed && "justify-center"
               );
-              if (onTabChange) {
+              if (onTabChange && item.id !== "grades") {
                 return (
                   <button
                     key={item.id}
@@ -370,7 +370,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           <div className="flex items-center gap-2.5 min-w-0">
             <img src="/icon-192x192.png" alt="" className="h-7 w-7 rounded-lg shrink-0" />
             <span className="font-sans text-base font-extrabold tracking-tight text-[var(--ink-strong)] truncate">
-              JUET <span className="text-accent-primary">Nexus</span>
+              JUET Nexus
             </span>
           </div>
 

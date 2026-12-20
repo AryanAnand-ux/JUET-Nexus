@@ -13,7 +13,7 @@
     "startUrl":  "/dashboard",
     "iconUrl":  "https://juetnexus.vercel.app/icon-512x512.png",
     "maskableIconUrl":  "https://juetnexus.vercel.app/icon-maskable.png",
-    "splashScreenFadeOutDuration":  300,
+    "splashScreenFadeOutDuration":  150,
     "signingKey":  {
                        "path":  "../private/upload.jks",
                        "alias":  "upload"

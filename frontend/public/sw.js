@@ -21,7 +21,6 @@ const PRECACHE_ASSETS = [
   ...HTML_ROUTES,
   "/favicon.ico",
   "/manifest.json",
-  "/icon.svg",
   "/apple-touch-icon.png",
   "/icon-192x192.png",
   "/icon-512x512.png",
@@ -280,64 +279,111 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Network-First for document navigations: prefer latest online HTML shell in PAGE_CACHE_NAME,
-  // then fall back to precached shells in CACHE_NAME, then bundled OFFLINE_HTML.
+  const NAV_TIMEOUT_MS = 2500;
+
+  async function findCachedNavigationPage(request, url) {
+    try {
+      const normalizedPath =
+        url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
+      const isDashboardOrRoot =
+        normalizedPath === "/" || normalizedPath.startsWith("/dashboard");
+      const pageCache = await caches.open(PAGE_CACHE_NAME);
+      const precache = await caches.open(CACHE_NAME);
+
+      const cachedPage =
+        (await pageCache.match(request, { ignoreSearch: true })) ||
+        (await precache.match(request, { ignoreSearch: true })) ||
+        (normalizedPath !== url.pathname
+          ? (await pageCache.match(normalizedPath)) ||
+          (await precache.match(normalizedPath))
+          : null) ||
+        (isDashboardOrRoot
+          ? (await pageCache.match("/dashboard")) || (await precache.match("/dashboard"))
+          : null) ||
+        (normalizedPath.startsWith("/login")
+          ? (await pageCache.match("/login")) || (await precache.match("/login"))
+          : null) ||
+        (await pageCache.match("/dashboard")) ||
+        (await precache.match("/dashboard")) ||
+        (await precache.match("/login"));
+
+      if (!cachedPage) return null;
+      if (!cachedPage.redirected) return cachedPage;
+      return new Response(cachedPage.body, {
+        status: cachedPage.status,
+        statusText: cachedPage.statusText,
+        headers: cachedPage.headers,
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  // Network-First with fast cached-shell fallback for document navigations so slow/stalled
+  // connections never leave the Android TWA stuck on the splash logo.
   if (event.request.mode === "navigate") {
     event.respondWith(
-      Promise.resolve(event.preloadResponse)
-        .then((preloaded) => preloaded || fetch(event.request))
-        .then((networkResponse) => {
-          if (isCacheableResponse(networkResponse)) {
-            const copy = networkResponse.clone();
-            event.waitUntil(
-              caches.open(PAGE_CACHE_NAME).then((cache) => cache.put(event.request, copy))
-            );
-          }
-          return networkResponse;
-        })
-        .catch(async () => {
-          try {
-            const normalizedPath =
-              url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
-            const isDashboardOrRoot =
-              normalizedPath === "/" || normalizedPath.startsWith("/dashboard");
-            const pageCache = await caches.open(PAGE_CACHE_NAME);
-            const precache = await caches.open(CACHE_NAME);
-
-            const cachedPage =
-              (await pageCache.match(event.request, { ignoreSearch: true })) ||
-              (await precache.match(event.request, { ignoreSearch: true })) ||
-              (normalizedPath !== url.pathname
-                ? (await pageCache.match(normalizedPath)) ||
-                  (await precache.match(normalizedPath))
-                : null) ||
-              (isDashboardOrRoot
-                ? (await pageCache.match("/dashboard")) || (await precache.match("/dashboard"))
-                : null) ||
-              (normalizedPath.startsWith("/login")
-                ? (await pageCache.match("/login")) || (await precache.match("/login"))
-                : null) ||
-              (await pageCache.match("/dashboard")) ||
-              (await precache.match("/dashboard")) ||
-              (await precache.match("/login"));
-
-            if (cachedPage && !cachedPage.redirected) return cachedPage;
-            if (cachedPage) {
-              return new Response(cachedPage.body, {
-                status: cachedPage.status,
-                statusText: cachedPage.statusText,
-                headers: cachedPage.headers,
-              });
+      (async () => {
+        const cachedPromise = findCachedNavigationPage(event.request, url);
+        const networkPromise = Promise.resolve(event.preloadResponse)
+          .then((preloaded) => preloaded || fetch(event.request))
+          .then((networkResponse) => {
+            if (isCacheableResponse(networkResponse)) {
+              const copy = networkResponse.clone();
+              event.waitUntil(
+                caches.open(PAGE_CACHE_NAME).then((cache) => cache.put(event.request, copy))
+              );
             }
+            return networkResponse;
+          });
+
+        // Prevent unhandled rejection if timeout wins and network later rejects
+        networkPromise.catch(() => undefined);
+
+        let timerId;
+        const racePromises = [
+          networkPromise
+            .then((res) => ({ kind: "network", res }))
+            .catch(() => ({ kind: "error" })),
+        ];
+        if (typeof setTimeout === "function") {
+          racePromises.push(
+            new Promise((resolve) => {
+              timerId = setTimeout(() => resolve({ kind: "timeout" }), NAV_TIMEOUT_MS);
+            })
+          );
+        }
+
+        const timeoutResult = await Promise.race(racePromises).finally(() => {
+          if (timerId !== undefined && typeof clearTimeout === "function") {
+            clearTimeout(timerId);
+          }
+        });
+
+        if (timeoutResult.kind === "network") {
+          return timeoutResult.res;
+        }
+
+        const cachedPage = await cachedPromise;
+        if (cachedPage) {
+          event.waitUntil(networkPromise.catch(() => undefined));
+          return cachedPage;
+        }
+
+        if (timeoutResult.kind === "timeout") {
+          try {
+            return await networkPromise;
           } catch {
             /* fall back to OFFLINE_HTML */
           }
-          return new Response(OFFLINE_HTML, {
-            status: 503,
-            statusText: "Offline",
-            headers: { "Content-Type": "text/html; charset=utf-8" },
-          });
-        })
+        }
+
+        return new Response(OFFLINE_HTML, {
+          status: 503,
+          statusText: "Offline",
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        });
+      })()
     );
   }
 });
