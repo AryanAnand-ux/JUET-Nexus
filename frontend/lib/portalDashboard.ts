@@ -59,9 +59,11 @@ interface PortalSemesterRow {
   cgpa?: unknown;
   course_credits?: unknown;
   coursecredits?: unknown;
+  totalcoursecredit?: unknown;
   credits?: unknown;
   earned_credit?: unknown;
   earnedcredits?: unknown;
+  totalearnedcredit?: unknown;
   earned?: unknown;
 }
 
@@ -164,15 +166,15 @@ export function mapSemesterRow(row: PortalSemesterRow): SemesterRecord {
     semester: Math.trunc(num(row.stynumber)),
     sgpa: num(row.sgpa),
     cgpa: num(row.cgpa),
-    credits: firstNumber(row.course_credits, row.coursecredits, row.credits),
-    earnedCredits: firstNumber(row.earned_credit, row.earnedcredits, row.earned),
+    credits: firstNumber(row.course_credits, row.coursecredits, row.totalcoursecredit, row.credits),
+    earnedCredits: firstNumber(row.earned_credit, row.earnedcredits, row.totalearnedcredit, row.earned),
   };
 }
 
 /** Returns null if the portal has no result data (500s on some students) so dashboard degrades gracefully. */
 export async function fetchSemesters(
   transport: DashboardTransport,
-  args: { instituteid: string; studentid: string; name: string; enrollmentno: string }
+  args: { instituteid: string; studentid: string; name: string; enrollmentno: string; stynumber?: string }
 ): Promise<{ semesters: SemesterRecord[]; currentStynumber: string } | null> {
   if (args.studentid && unsupportedAllSemesters.has(args.studentid)) {
     return null;
@@ -192,9 +194,9 @@ export async function fetchSemesters(
   } catch {
     return null;
   }
-  const currentStynumber = text(
-    (master.studentlov as { currentsemester?: unknown } | undefined)?.currentsemester
-  );
+  const currentStynumber =
+    text((master.studentlov as { currentsemester?: unknown } | undefined)?.currentsemester) ||
+    text(args.stynumber);
 
   let list: Record<string, unknown>;
   try {
@@ -1254,6 +1256,7 @@ export async function fetchPerformanceExtras(
         studentid: semesterProfile.studentid,
         name: semesterProfile.name,
         enrollmentno: semesterProfile.enrollment,
+        stynumber: semesterProfile.stynumber,
       });
     })(),
     new Promise<null>((resolve) => setTimeout(() => resolve(null), 4500)),
