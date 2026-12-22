@@ -11,6 +11,7 @@ import {
   fetchSemesterMarks,
   marksRegistrations,
   fetchMarkRows,
+  mapSemesterRow,
   type DashboardTransport,
 } from "../lib/portalDashboard.ts";
 import {
@@ -19,7 +20,7 @@ import {
   fetchAttendanceSummary,
   fetchRegistrationsOrdered,
 } from "../lib/portalAttendance.ts";
-import { eligibleGradeCards, fetchGradeCard } from "../lib/portalGrades.ts";
+import { eligibleGradeCards, fetchGradeCard, mergeSemesterGpa } from "../lib/portalGrades.ts";
 import { NetworkError, PortalError, RequestTimeoutError, SessionExpiredError } from "../lib/errors.ts";
 import type { JuetSession } from "../lib/session.ts";
 import { deflateSync } from "node:zlib";
@@ -472,4 +473,33 @@ test("portalDashboard PDF: incomplete subject rows do not shift the next subject
     ["CS202", "Algorithms", "T1", 0, 20, 0, 10],
     ["CS202", "Algorithms", "T2", 9, 10, undefined, undefined],
   ]);
+});
+
+test("studentresult: mapSemesterRow reads totalcoursecredit/totalearnedcredit and mergeSemesterGpa fills SGPA/CGPA", () => {
+  const sem = mapSemesterRow({
+    stynumber: 4,
+    sgpa: 8.65,
+    cgpa: 8.32,
+    totalcoursecredit: 22,
+    totalearnedcredit: 22,
+  });
+  assert.deepEqual(sem, {
+    semester: 4,
+    sgpa: 8.65,
+    cgpa: 8.32,
+    credits: 22,
+    earnedCredits: 22,
+  });
+
+  const merged = mergeSemesterGpa(
+    [
+      { semester: "4", sgpa: 0, cgpa: 0, subjects: [] },
+      { semester: "3", sgpa: 7.9, cgpa: 8.0, subjects: [] },
+    ],
+    [sem]
+  );
+  assert.equal(merged[0].sgpa, 8.65);
+  assert.equal(merged[0].cgpa, 8.32);
+  assert.equal(merged[1].sgpa, 7.9);
+  assert.equal(merged[1].cgpa, 8.0);
 });

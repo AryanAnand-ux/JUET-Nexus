@@ -1,8 +1,29 @@
-import type { GradeCardResponse, GradeSubject } from "@/types";
+import type { GradeCardResponse, GradeSubject, MarksRegistration, SemesterRecord } from "@/types";
 import { isAuthError } from "./errors.ts";
 import type { JuetSession } from "./session";
 import { eligibleSemesterNumber } from "./portalExam.ts";
-import type { MarksRegistration } from "@/types";
+
+export function mergeSemesterGpa(
+  cards: GradeCardResponse[],
+  semesters: SemesterRecord[]
+): GradeCardResponse[] {
+  if (!semesters.length) return cards;
+  const bySemester = new Map<string, SemesterRecord>();
+  for (const sem of semesters) {
+    if (sem.semester > 0) {
+      bySemester.set(String(sem.semester), sem);
+    }
+  }
+  return cards.map((card) => {
+    const match = bySemester.get(String(card.semester).trim());
+    if (!match) return card;
+    return {
+      ...card,
+      sgpa: match.sgpa > 0 ? match.sgpa : card.sgpa,
+      cgpa: match.cgpa > 0 ? match.cgpa : card.cgpa,
+    };
+  });
+}
 
 export function eligibleGradeCards(cards: GradeCardResponse[], currentSemester: string, registrations: MarksRegistration[]): GradeCardResponse[] {
   if (!/^[1-9]\d?$/.test(currentSemester)) throw new Error("The portal did not provide your current semester.");

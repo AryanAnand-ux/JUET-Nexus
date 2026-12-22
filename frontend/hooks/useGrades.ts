@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { postPortal } from "@/lib/portalClient";
-import { eligibleGradeCards, fetchGradeCard } from "@/lib/portalGrades";
+import { getPortal, postPortal } from "@/lib/portalClient";
+import { eligibleGradeCards, fetchGradeCard, mergeSemesterGpa } from "@/lib/portalGrades";
+import { fetchSemesters, fetchStudentProfile } from "@/lib/portalDashboard";
 import { getStudentSemesters } from "@/lib/studentSemesters";
 import { loadSession } from "@/lib/session";
 import { isAuthError, toUiError } from "@/lib/errors";
@@ -39,7 +40,7 @@ export function useGrades(enabled = true) {
     const session = loadSession();
     if (session?.enrollment) {
       const entry = getCached<GradeCardResponse[]>(
-        sessionCacheKey("grades", session.enrollment, "v3")
+        sessionCacheKey("grades", session.enrollment, "v4")
       );
       if (entry) {
         return {
@@ -77,7 +78,7 @@ export function useGrades(enabled = true) {
       return;
     }
 
-    const key = sessionCacheKey("grades", session.enrollment, "v3");
+    const key = sessionCacheKey("grades", session.enrollment, "v4");
     let entry = getCached<GradeCardResponse[]>(key);
     if (!entry) {
       await hydrateFeatureCacheFromIdb(session.enrollment);
@@ -124,15 +125,33 @@ export function useGrades(enabled = true) {
       const enrollmentKey = session.enrollment.trim().toUpperCase();
       let promise = !force ? inFlightGradesByEnrollment.get(enrollmentKey) : undefined;
       if (!promise) {
-        const transport = { postPortal };
+        const transport = { getPortal, postPortal };
+        const resultSemestersPromise = fetchStudentProfile(transport, session.instituteid)
+          .then((studentProfile) =>
+            fetchSemesters(transport, {
+              instituteid: session.instituteid,
+              studentid: studentProfile.studentid,
+              name: studentProfile.name,
+              enrollmentno: studentProfile.enrollment,
+              stynumber: studentProfile.stynumber,
+            })
+          )
+          .catch(() => null);
+
         const nextPromise = Promise.allSettled([
           fetchGradeCard(transport, session),
           getStudentSemesters(session, force),
-        ]).then(([gradeResult, profileResult]) => {
+          resultSemestersPromise,
+        ]).then(([gradeResult, profileResult, semestersResult]) => {
           if (profileResult.status === "rejected") throw profileResult.reason;
           if (gradeResult.status === "rejected") throw gradeResult.reason;
           const { currentSemester, registrations } = profileResult.value;
-          return eligibleGradeCards(gradeResult.value, currentSemester, registrations);
+          const cards = eligibleGradeCards(gradeResult.value, currentSemester, registrations);
+          const semesters =
+            semestersResult.status === "fulfilled" && semestersResult.value
+              ? semestersResult.value.semesters
+              : [];
+          return mergeSemesterGpa(cards, semesters);
         }).finally(() => {
           if (inFlightGradesByEnrollment.get(enrollmentKey) === nextPromise) {
             inFlightGradesByEnrollment.delete(enrollmentKey);
