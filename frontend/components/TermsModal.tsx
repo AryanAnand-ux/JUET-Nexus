@@ -1,13 +1,32 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
-import { X, ShieldCheck, AlertTriangle, Lock, FileText, CheckCircle2 } from "lucide-react";
+import { X, FileText } from "lucide-react";
 import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
 
 export interface TermsModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
+
+const TERMS_ITEMS = [
+  {
+    label: "Your data:",
+    text: "We access your academic information from the official JUET portal. Your credentials stay on your device.",
+  },
+  {
+    label: "Independent project:",
+    text: "JUET Nexus is a student-built project, not an official JUET application.",
+  },
+  {
+    label: "Accuracy:",
+    text: "Information may vary if the university portal changes.",
+  },
+  {
+    label: "Safe use:",
+    text: "Keep your credentials private and use the app responsibly.",
+  },
+] as const;
 
 export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
   const modalRef = useRef<HTMLDivElement>(null);
@@ -28,9 +47,9 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-6 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-y-auto bg-[#0A0F0C]/80 backdrop-blur-sm">
       <div
-        className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -41,107 +60,57 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
         aria-modal="true"
         aria-labelledby="terms-modal-title"
         tabIndex={-1}
-        className="relative w-full max-w-lg rounded-t-3xl sm:rounded-3xl surface-card shadow-2xl overflow-hidden z-10 max-h-[92vh] flex flex-col pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-0 focus:outline-none"
+        className="relative w-full max-w-[540px] rounded-t-[24px] sm:rounded-[24px] border border-[#3D4A42] bg-[#171D19] p-5 sm:p-6 shadow-2xl z-10 max-h-[92dvh] flex flex-col gap-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 focus:outline-none text-[#DEE4DE]"
       >
-        <div className="flex items-start justify-between p-5 sm:p-6 pb-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 shrink-0">
+        <header className="flex items-center justify-between gap-4 pb-3 border-b border-[#3D4A42] shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-brand-600/10 dark:bg-brand-600/20 flex items-center justify-center text-[var(--accent-text)] shrink-0">
-              <FileText aria-hidden="true" className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 id="terms-modal-title" className="section-title text-xl tracking-normal">
-                Terms &amp; Conditions
-              </h2>
-              <p className="text-xs text-[var(--ink-muted)]">
-                Please review before continuing
-              </p>
-            </div>
+
+            <h2
+              id="terms-modal-title"
+              className="text-xl sm:text-2xl font-semibold tracking-[-0.25px] text-[#DEE4DE]"
+              style={{ fontFamily: "var(--font-stitch-display), var(--font-jakarta), sans-serif" }}
+            >
+              Terms &amp; Conditions
+            </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close Terms & Conditions"
-            className="min-w-[44px] min-h-[44px] -mr-2 -mt-2 flex items-center justify-center rounded-xl text-[var(--ink-muted)] hover:text-[var(--ink-strong)] hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer touch-manipulation active:scale-95"
+            aria-label="Close Terms and Conditions"
+            className="min-w-[44px] min-h-[44px] -mr-2 inline-flex items-center justify-center rounded-full text-[#BCCAC0] hover:bg-[#252B28] hover:text-[#DEE4DE] active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#68DBA9] transition-all duration-200 cursor-pointer touch-manipulation"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
+        </header>
+
+        <div className="flex-1 overflow-y-auto space-y-4">
+          <ul className="rounded-[16px] border border-[#3D4A42] bg-[#1B211D] p-4 space-y-3 text-sm leading-relaxed text-[#BCCAC0]">
+            {TERMS_ITEMS.map((item) => (
+              <li key={item.label} className="flex gap-2.5">
+                <span className="mt-2 h-1.5 w-1.5 rounded-full bg-[#68DBA9] shrink-0" aria-hidden="true" />
+                <span>
+                  <strong className="font-semibold text-[#DEE4DE]">{item.label}</strong>{" "}
+                  {item.text}
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          <p className="text-sm text-[#DEE4DE] leading-relaxed px-1">
+            By continuing, you agree to access your own academic data through{" "}
+            <span className="text-[#68DBA9] font-medium">JUET Nexus</span>.
+          </p>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5 text-sm text-[var(--ink-body)] leading-relaxed">
-          <div className="font-semibold text-slate-700 dark:text-slate-200 bg-brand-600/5 dark:bg-brand-600/10 border border-brand-600/15 rounded-2xl p-3.5 text-xs">
-            By using <span className="font-bold text-[var(--accent-text)]">JUET Nexus</span>, you agree to the following:
-          </div>
-
-          <div className="space-y-1.5 rounded-2xl p-3.5 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2 text-slate-900 dark:text-white font-bold text-sm">
-              <ShieldCheck aria-hidden="true" className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <h3>Data Usage</h3>
-            </div>
-            <ul className="list-disc pl-5 space-y-1 text-xs text-slate-600 dark:text-slate-300">
-              <li>
-                JUET Nexus accesses your academic data (like attendance, results, and schedules) directly from the official JUET portal.
-              </li>
-              <li>
-                No personal or academic data is stored on any external servers.
-              </li>
-              <li>
-                Your login credentials are saved only on your device for your convenience.
-              </li>
-            </ul>
-          </div>
-
-          <div className="space-y-1.5 rounded-2xl p-3.5 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2 text-slate-900 dark:text-white font-bold text-sm">
-              <AlertTriangle aria-hidden="true" className="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0" />
-              <h3>Disclaimer</h3>
-            </div>
-            <ul className="list-disc pl-5 space-y-1 text-xs text-slate-600 dark:text-slate-300">
-              <li>
-                JUET Nexus is an independent student project and is not officially affiliated with JUET University.
-              </li>
-              <li>
-                While we strive to ensure data accuracy, we are not responsible for discrepancies due to portal changes or downtime.
-              </li>
-            </ul>
-          </div>
-
-          <div className="space-y-1.5 rounded-2xl p-3.5 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2 text-slate-900 dark:text-white font-bold text-sm">
-              <Lock aria-hidden="true" className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
-              <h3>User Responsibility</h3>
-            </div>
-            <ul className="list-disc pl-5 space-y-1 text-xs text-slate-600 dark:text-slate-300">
-              <li>
-                You are responsible for keeping your credentials private and secure.
-              </li>
-              <li>
-                You agree not to misuse, modify, or reverse-engineer the app.
-              </li>
-            </ul>
-          </div>
-
-          <div className="space-y-1.5 rounded-2xl p-3.5 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2 text-slate-900 dark:text-white font-bold text-sm">
-              <CheckCircle2 aria-hidden="true" className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
-              <h3>Consent</h3>
-            </div>
-            <ul className="list-disc pl-5 space-y-1 text-xs text-slate-600 dark:text-slate-300">
-              <li>
-                By using the app, you consent to access and view your own data via secure scraping from the college portal.
-              </li>
-            </ul>
-          </div>
-        </div>
-
-        <div className="p-4 sm:p-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60 flex justify-end shrink-0">
+        <footer className="flex items-center justify-end pt-3 border-t border-[#3D4A42] shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-accent-primary hover:bg-accent-hover text-white font-bold text-xs tracking-wide shadow-sm transition-all duration-150 active:scale-[0.98] cursor-pointer"
+            className="w-full sm:w-auto inline-flex items-center justify-center rounded-full bg-[#68DBA9] text-[#003825] hover:bg-[#25A475] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#68DBA9] focus-visible:ring-offset-2 focus-visible:ring-offset-[#171D19] transition-all duration-200 px-8 py-2.5 min-h-[44px] text-sm font-semibold cursor-pointer"
           >
-            I Understand
+            Continue
           </button>
-        </div>
+        </footer>
       </div>
     </div>
   );

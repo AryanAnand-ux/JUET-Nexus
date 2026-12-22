@@ -152,11 +152,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${jakarta.variable} ${playfair.variable}`} suppressHydrationWarning>
       <head>
-        {/* Applies the dark theme before first paint. The login screen is the
-            only light-design route and is exempted by path. */}
+        {/* Applies the dark theme before first paint across all routes. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var p=location.pathname;var dash=p==='/dashboard'||p.indexOf('/dashboard/')===0;if(dash){var raw=localStorage.getItem('juet.session');var s=raw?JSON.parse(raw):null;if(!s||typeof s.token!=='string'||!s.token||typeof s.enrollment!=='string'||!s.enrollment){location.replace('/login');return;}}var login=p==='/login'||p.indexOf('/login/')===0;var r=document.documentElement;r.classList.toggle('dark',!login);r.style.colorScheme=login?'light':'dark';window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__deferredInstallPrompt=e;window.dispatchEvent(new Event('juet:pwa-install-available'));});}catch(e){}})();`,
+            __html: `(function(){try{var p=location.pathname;var dash=p==='/dashboard'||p.indexOf('/dashboard/')===0;if(dash){var raw=localStorage.getItem('juet.session');var s=raw?JSON.parse(raw):null;if(!s||typeof s.token!=='string'||!s.token||typeof s.enrollment!=='string'||!s.enrollment){location.replace('/login');return;}}var r=document.documentElement;r.classList.add('dark');r.style.colorScheme='dark';window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__deferredInstallPrompt=e;window.dispatchEvent(new Event('juet:pwa-install-available'));});}catch(e){}})();`,
           }}
         />
         <script

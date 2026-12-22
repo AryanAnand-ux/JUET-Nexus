@@ -25,7 +25,7 @@ const PRECACHE_ASSETS = [
   "/icon-192x192.png",
   "/icon-512x512.png",
   "/icon-maskable.png",
-  "/login-illustration.jpg",
+  "/campus-portal-illustration.jpg",
 ];
 
 const OFFLINE_HTML = `<!doctype html>
