@@ -1,5 +1,27 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { Red_Hat_Display, Instrument_Sans, Spline_Sans_Mono } from "next/font/google";
+
+const redHatDisplay = Red_Hat_Display({
+  subsets: ["latin"],
+  weight: ["600"],
+  display: "swap",
+  variable: "--font-stitch-display",
+});
+
+const instrumentSans = Instrument_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  display: "swap",
+  variable: "--font-stitch-body",
+});
+
+const splineSansMono = Spline_Sans_Mono({
+  subsets: ["latin"],
+  weight: ["500"],
+  display: "swap",
+  variable: "--font-stitch-mono",
+});
 
 export const metadata: Metadata = {
   title: {
@@ -58,7 +80,10 @@ export const metadata: Metadata = {
 
 export default function LoginLayout({ children }: { children: ReactNode }) {
   return (
-    <div style={{ fontFamily: "var(--font-jakarta)" }}>
+    <div
+      className={`${redHatDisplay.variable} ${instrumentSans.variable} ${splineSansMono.variable} login-stitch-scope bg-[#0F1511] text-[#DEE4DE]`}
+      style={{ fontFamily: "var(--font-stitch-body), var(--font-jakarta), sans-serif" }}
+    >
       {children}
     </div>
   );

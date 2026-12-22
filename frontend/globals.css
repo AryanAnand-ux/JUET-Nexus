@@ -275,6 +275,19 @@ html:not(.dark) ::selection {
   color: #21164f;
 }
 
+/* Stitch login autofill override */
+.login-stitch-scope input:-webkit-autofill,
+.login-stitch-scope input:-webkit-autofill:hover,
+.login-stitch-scope input:-webkit-autofill:focus,
+.login-stitch-scope input:-webkit-autofill:active,
+.login-stitch-scope input:autofill {
+  -webkit-box-shadow: 0 0 0 1000px #1B211D inset !important;
+  box-shadow: 0 0 0 1000px #1B211D inset !important;
+  -webkit-text-fill-color: #DEE4DE !important;
+  caret-color: #DEE4DE;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

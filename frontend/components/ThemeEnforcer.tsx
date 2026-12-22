@@ -1,20 +1,15 @@
 "use client";
 
 import { useEffect } from "react";
-import { usePathname } from "next/navigation";
 
 /**
- * Dark mode is the only application theme. The login screen is the sole
- * exception and keeps its existing light design (no `dark` class on <html>).
+ * Dark mode is the application theme across all routes.
  */
 export function ThemeEnforcer() {
-  const pathname = usePathname();
-
   useEffect(() => {
-    const isLogin = pathname === "/login" || pathname.startsWith("/login/");
     const root = document.documentElement;
-    root.classList.toggle("dark", !isLogin);
-    root.style.colorScheme = isLogin ? "light" : "dark";
+    root.classList.add("dark");
+    root.style.colorScheme = "dark";
 
     // Retired preference from the previous light/dark toggle.
     try {
@@ -22,7 +17,7 @@ export function ThemeEnforcer() {
     } catch {
       /* ignore */
     }
-  }, [pathname]);
+  }, []);
 
   return null;
 }
