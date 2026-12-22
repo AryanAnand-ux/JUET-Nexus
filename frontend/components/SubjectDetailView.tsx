@@ -4,7 +4,6 @@ import React, { useEffect, useState, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
-import { FigmaCard } from "@/components/base";
 import { useAttendanceDetails } from "@/hooks/useAttendanceDetails";
 import { readCachedDashboard } from "@/hooks/useDashboard";
 import { calculateBunkStatus } from "@/utils/bunkHelpers";
@@ -13,7 +12,7 @@ import { logoutAndRedirect } from "@/utils/logout";
 import { hydrateFeatureCacheFromIdb } from "@/lib/featureCache";
 import { loadSession } from "@/lib/session";
 import { Typing } from "@/components/loading-ui/typing";
-import { AlertTriangle, Clock, Lock, RefreshCw, Calendar } from "lucide-react";
+import { AlertTriangle, Clock, Lock, RefreshCw, Calendar, Minus, Plus, RotateCcw } from "lucide-react";
 
 function safeDecodeSubject(val: string | string[] | undefined): string {
   const str = Array.isArray(val) ? val[0] : val;
@@ -118,14 +117,14 @@ function SubjectDetailContent() {
       if (syncCached && applyDashboardAttendance(syncCached)) {
         return;
       }
-    } catch {}
+    } catch { }
 
     void (async () => {
       await hydrateFeatureCacheFromIdb(stored);
       if (cancelled) return;
       try {
         applyDashboardAttendance(readCachedDashboard(stored));
-      } catch {}
+      } catch { }
     })();
 
     return () => {
@@ -160,8 +159,6 @@ function SubjectDetailContent() {
   const baseHeld = logHeld;
   const baseAttended =
     baseHeld > 0 && hasExplicitPct ? (officialPct / 100) * baseHeld : logAttended;
-  const attendedCount = baseAttended + extraAttends;
-  const totalCount = baseHeld + extraAttends + extraBunks;
 
   // Practical logs only stay out of the counts when L/T classes exist too
   // (practical-only subjects are counted in full).
@@ -182,9 +179,8 @@ function SubjectDetailContent() {
     return { practicalsExcluded: excluded, recordedAbsences: absences };
   }, [data?.logs]);
   const fixes = Math.min(retroFixes, recordedAbsences);
-  const retroPct = baseHeld > 0 ? Math.min(100, ((baseAttended + fixes) / baseHeld) * 100) : 0;
-  // 1e-9 guards float error from the fractional baseAttended; fine for class counts.
-  const retroNeeded = Math.max(0, Math.ceil((targetPercentage * baseHeld) / 100 - baseAttended - 1e-9));
+  const attendedCount = baseAttended + extraAttends + fixes;
+  const totalCount = baseHeld + extraAttends + extraBunks;
 
   if (!enrollment) return null;
 
@@ -204,7 +200,7 @@ function SubjectDetailContent() {
               href="/dashboard"
               className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ink-strong)] px-4 py-2 text-xs font-bold text-[var(--surface-page)] hover:opacity-90 transition-opacity"
             >
-              Back to Attendance
+              Back
             </Link>
           </div>
         </div>
@@ -234,15 +230,14 @@ function SubjectDetailContent() {
     setRetroFixes(0);
   };
 
-  const displayPercent = totalCount > 0 ? (attendedCount / totalCount) * 100 : officialPct;
-
+  const displayPercent = totalCount > 0 ? Math.min(100, (attendedCount / totalCount) * 100) : officialPct;
   const isMeetingTarget = displayPercent >= targetPercentage;
-
-  const getRingColor = (percent: number) => {
-    if (percent >= Math.min(100, targetPercentage + 10)) return "text-green-500";
-    if (percent >= targetPercentage) return "text-amber-500";
-    return "text-red-500";
-  };
+  const isModified = extraAttends > 0 || extraBunks > 0 || fixes > 0;
+  const formatPct = (val: number) => (val % 1 === 0 ? val.toFixed(0) : val.toFixed(1));
+  const displayPctLabel = `${formatPct(displayPercent)}%`;
+  const officialPctLabel = `${formatPct(officialPct)}%`;
+  const ringCircumference = 2 * Math.PI * 26;
+  const ringOffset = ringCircumference * (1 - Math.min(100, Math.max(0, displayPercent)) / 100);
 
   const getStatusBadgeColor = (percent: number) => {
     if (percent >= Math.min(100, targetPercentage + 10))
@@ -281,7 +276,7 @@ function SubjectDetailContent() {
           onClick={() => router.push("/dashboard")}
           className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--ink-muted)] hover:text-[var(--accent-text)] transition-colors mb-3 inline-flex items-center gap-1.5"
         >
-          ← Back to Dashboard
+          ← Back
         </button>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex-1 min-w-0 pr-2">
@@ -314,192 +309,207 @@ function SubjectDetailContent() {
 
 
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
-        <div className="xl:col-span-1 space-y-6">
-          <FigmaCard heading="Attendance Calculator" headingAs="h2">
-            <div className="flex flex-col items-center gap-1 my-5">
-              <div className="relative w-36 h-36 flex items-center justify-center shrink-0">
-                <svg aria-hidden="true" className="transform -rotate-90 w-36 h-36">
-                  <circle
-                    cx="72"
-                    cy="72"
-                    r="60"
-                    stroke="currentColor"
-                    strokeWidth="10"
-                    fill="transparent"
-                    className="text-gray-100 dark:text-slate-800"
-                  />
-                  <circle
-                    cx="72"
-                    cy="72"
-                    r="60"
-                    stroke="currentColor"
-                    strokeWidth="10"
-                    fill="transparent"
-                    strokeDasharray={2 * Math.PI * 60}
-                    strokeDashoffset={2 * Math.PI * 60 - (Math.min(100, displayPercent) / 100) * 2 * Math.PI * 60}
-                    strokeLinecap="round"
-                    className={`transition-all duration-700 ${getRingColor(displayPercent)}`}
-                  />
-                </svg>
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                  <span className={`${
-                    (displayPercent % 1 === 0 ? displayPercent.toFixed(0) : displayPercent.toFixed(1)).length >= 4
-                      ? "text-3xl"
-                      : "text-4xl"
-                  } font-black tracking-tight text-[var(--ink-strong)] leading-none tabular-nums select-none`}>
-                    {displayPercent % 1 === 0 ? displayPercent.toFixed(0) : displayPercent.toFixed(1)}%
+      <div className="space-y-6">
+        <section
+          aria-label="Attendance Calculator"
+          className="w-full rounded-[16px] border border-[#3D4A42] bg-[#171D19] px-4 py-3.5 sm:px-6 sm:py-4"
+        >
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            {/* Summary Row: Compact Ring + Live Counts + Status */}
+            <div className="flex items-center justify-between gap-3 min-w-0">
+              <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                <div className="relative w-14 h-14 sm:w-16 sm:h-16 shrink-0 flex items-center justify-center">
+                  <svg className="w-14 h-14 sm:w-16 sm:h-16 -rotate-90" viewBox="0 0 64 64" aria-hidden="true">
+                    <circle
+                      cx="32"
+                      cy="32"
+                      r="26"
+                      fill="none"
+                      strokeWidth="6"
+                      className="stroke-[#252B28]"
+                    />
+                    <circle
+                      cx="32"
+                      cy="32"
+                      r="26"
+                      fill="none"
+                      strokeWidth="6"
+                      strokeLinecap="round"
+                      strokeDasharray={ringCircumference}
+                      strokeDashoffset={ringOffset}
+                      className={`transition-[stroke-dashoffset,stroke] duration-200 ease-out ${isMeetingTarget ? "stroke-[#68DBA9]" : "stroke-[#FFB3AE]"
+                        }`}
+                    />
+                  </svg>
+                  <span className="absolute text-xs sm:text-sm font-bold text-[#DEE4DE] tabular-nums select-none">
+                    {displayPctLabel}
                   </span>
+                </div>
+
+                <div className="flex flex-col gap-0.5 sm:gap-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm sm:text-base font-semibold text-[#DEE4DE]">
+                      Attendance Calculator
+                    </h2>
+                    {isModified && (
+                      <span className="rounded-full bg-[#252B28] text-[#BCCAC0] px-2 py-0.5 text-[11px] font-medium tabular-nums">
+                        {officialPctLabel} → {displayPctLabel}
+                      </span>
+                    )}
+                  </div>
+
+                  {totalCount > 0 ? (
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:text-sm">
+                      <span className="text-[#BCCAC0] tabular-nums">
+                        {Math.round(attendedCount)} / {totalCount} attended
+                      </span>
+                      {actionText && (
+                        <>
+                          <span className="text-[#3D4A42]" aria-hidden="true">·</span>
+                          <span className={`font-medium ${isMeetingTarget ? "text-[#68DBA9]" : "text-[#FFB3AE]"}`}>
+                            {actionText}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  ) : !hasDetailData && isLoading ? (
+                    <div className="flex items-center gap-2 text-xs text-[#BCCAC0]">
+                      <Typing size="xs" duration={0.8} className="text-[#68DBA9]" />
+                      <span>Loading class counts from portal…</span>
+                    </div>
+                  ) : !hasDetailData && !activeDetailLink ? (
+                    <p className="text-xs text-[#BCCAC0]">
+                      Daily log unavailable — showing overall percentage only.
+                    </p>
+                  ) : null}
+
+                  {practicalsExcluded && (
+                    <p className="text-[11px] text-[#BCCAC0]">
+                      Practicals excluded from overall %, matching your portal.
+                    </p>
+                  )}
                 </div>
               </div>
 
               {totalCount > 0 && (
-                <p className="text-xs font-semibold text-[var(--ink-muted)] font-sans tabular-nums">
-                  {Math.round(attendedCount)} attended · {totalCount} total
-                </p>
-              )}
-
-              {totalCount > 0 && actionText && (
-                <p className={`text-[11px] font-bold text-center font-sans mt-0.5 ${
-                  isMeetingTarget ? "text-green-600 dark:text-green-400" : "text-red-500 dark:text-red-400"
-                }`}>
-                  {actionText}
-                </p>
+                <button
+                  type="button"
+                  onClick={resetSimulation}
+                  disabled={!isModified}
+                  aria-label="Reset calculator"
+                  title="Reset calculator"
+                  className={`lg:hidden inline-flex items-center justify-center rounded-full p-2 text-[#BCCAC0] hover:bg-[#252B28] hover:text-[#DEE4DE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#68DBA9] transition-colors shrink-0 cursor-pointer ${!isModified ? "opacity-40 pointer-events-none" : ""
+                    }`}
+                >
+                  <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                </button>
               )}
             </div>
 
-            {practicalsExcluded && (
-              <p className="mb-4 text-center text-[11px] font-medium text-[var(--ink-muted)] font-sans">
-                Practicals excluded from overall %, matching your portal.
-              </p>
-            )}
-
-            {!hasDetailData && isLoading && (
-              <div className="mb-4 py-2 flex flex-col items-center gap-2">
-                <Typing size="sm" duration={0.8} className="text-[var(--accent-text)]" />
-                <p className="text-xs font-medium text-[var(--ink-muted)] font-sans">
-                  Loading class counts from portal…
-                </p>
-              </div>
-            )}
-
-            {!hasDetailData && !isLoading && !activeDetailLink && (
-              <div className="mb-4 py-2 text-center">
-                <p className="text-xs font-medium text-[var(--ink-muted)] font-sans">
-                  Daily log unavailable — showing overall percentage only.
-                </p>
-              </div>
-            )}
-
+            {/* Steppers + Desktop Reset */}
             {totalCount > 0 && (
-              <>
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-green-600 dark:text-green-400 font-sans w-12">Attend</span>
-                    <div className="flex items-center gap-2.5 ml-auto">
-                      <button
-                        type="button"
-                        onClick={undoAttend}
-                        disabled={extraAttends <= 0}
-                        aria-label="Remove an attended class"
-                        className="w-11 h-11 flex items-center justify-center rounded-xl border border-[var(--line-subtle)] text-[var(--ink-muted)] font-black text-base hover:bg-[var(--surface-subtle)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                      >
-                        −
-                      </button>
-                      <span className="w-6 text-center text-sm font-black text-[var(--ink-strong)] tabular-nums font-sans">
-                        {extraAttends}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleAttend}
-                        aria-label="Add an attended class"
-                        className="w-11 h-11 flex items-center justify-center rounded-xl bg-green-500 text-white font-black text-base hover:bg-green-600 transition-all active:scale-95"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-red-500 dark:text-red-400 font-sans w-12">Skip</span>
-                    <div className="flex items-center gap-2.5 ml-auto">
-                      <button
-                        type="button"
-                        onClick={undoBunk}
-                        disabled={extraBunks <= 0}
-                        aria-label="Remove a skipped class"
-                        className="w-11 h-11 flex items-center justify-center rounded-xl border border-[var(--line-subtle)] text-[var(--ink-muted)] font-black text-base hover:bg-[var(--surface-subtle)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                      >
-                        −
-                      </button>
-                      <span className="w-6 text-center text-sm font-black text-[var(--ink-strong)] tabular-nums font-sans">
-                        {extraBunks}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleBunk}
-                        aria-label="Add a skipped class"
-                        className="w-11 h-11 flex items-center justify-center rounded-xl bg-red-500 text-white font-black text-base hover:bg-red-600 transition-all active:scale-95"
-                      >
-                        +
-                      </button>
-                    </div>
+              <div className="grid grid-cols-3 lg:flex lg:flex-wrap lg:items-center gap-2 sm:gap-3 shrink-0">
+                {/* Attend */}
+                <div className="flex flex-col lg:flex-row items-center lg:gap-2 rounded-[12px] border border-[#3D4A42] bg-[#1B211D] p-1.5 lg:px-2.5 lg:py-1.5 gap-1">
+                  <span className="text-xs font-medium text-[#68DBA9] lg:px-1">Attend</span>
+                  <div className="w-full lg:w-auto flex items-center justify-between lg:justify-start gap-1">
+                    <button
+                      type="button"
+                      onClick={undoAttend}
+                      disabled={extraAttends <= 0}
+                      aria-label="Remove an attended class"
+                      className="w-7 h-7 inline-flex items-center justify-center rounded-[6px] bg-[#252B28] text-[#BCCAC0] hover:text-[#DEE4DE] hover:bg-[#343B37] active:scale-95 transition-all disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                    <span className="w-6 text-center text-sm font-medium text-[#DEE4DE] tabular-nums">
+                      {extraAttends}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleAttend}
+                      aria-label="Add an attended class"
+                      className="w-7 h-7 inline-flex items-center justify-center rounded-[6px] bg-[#28513E] text-[#68DBA9] hover:bg-[#25A475] hover:text-[#002114] active:scale-95 transition-all cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
                   </div>
                 </div>
 
-                {data && (extraAttends > 0 || extraBunks > 0 || fixes > 0) && (
-                  <button
-                    onClick={resetSimulation}
-                    className="w-full mt-3 py-1.5 metric-label hover:text-[var(--ink-strong)] transition-colors cursor-pointer"
-                  >
-                    ↻ Reset to Actual
-                  </button>
-                )}
-              </>
-            )}
-          </FigmaCard>
-          {hasDetailData && (
-            <FigmaCard heading="Marked Absent by Mistake?" headingAs="h2">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-[var(--ink-strong)]">
-                    {officialPct.toFixed(1)}% → {retroPct.toFixed(1)}%
-                  </p>
-                  <p className="text-[11px] text-[var(--ink-muted)] mt-0.5 font-sans">
-                    {retroNeeded === 0
-                      ? `Already at or above ${targetPercentage}%.`
-                      : retroNeeded > recordedAbsences
-                      ? `Correcting every absence still can't reach ${targetPercentage}%.`
-                      : `Correct ${retroNeeded} absence${retroNeeded !== 1 ? "s" : ""} to reach ${targetPercentage}%.`}
-                  </p>
+                {/* Skip */}
+                <div className="flex flex-col lg:flex-row items-center lg:gap-2 rounded-[12px] border border-[#3D4A42] bg-[#1B211D] p-1.5 lg:px-2.5 lg:py-1.5 gap-1">
+                  <span className="text-xs font-medium text-[#FFB3AE] lg:px-1">Skip</span>
+                  <div className="w-full lg:w-auto flex items-center justify-between lg:justify-start gap-1">
+                    <button
+                      type="button"
+                      onClick={undoBunk}
+                      disabled={extraBunks <= 0}
+                      aria-label="Remove a skipped class"
+                      className="w-7 h-7 inline-flex items-center justify-center rounded-[6px] bg-[#252B28] text-[#BCCAC0] hover:text-[#DEE4DE] hover:bg-[#343B37] active:scale-95 transition-all disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                    <span className="w-6 text-center text-sm font-medium text-[#DEE4DE] tabular-nums">
+                      {extraBunks}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleBunk}
+                      aria-label="Add a skipped class"
+                      className="w-7 h-7 inline-flex items-center justify-center rounded-[6px] bg-[#93000A] text-[#FFDAD6] hover:bg-[#DD706B] active:scale-95 transition-all cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setRetroFixes((n) => Math.max(0, n - 1))}
-                    disabled={fixes <= 0}
-                    aria-label="Correct one fewer absence"
-                    className="w-11 h-11 flex items-center justify-center rounded-xl border border-[var(--line-subtle)] font-black text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] transition-colors disabled:opacity-30"
-                  >
-                    −
-                  </button>
-                  <span className="text-xs font-black text-[var(--ink-strong)] tabular-nums font-sans w-8 text-center">
-                    {fixes}/{recordedAbsences}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setRetroFixes((n) => Math.min(recordedAbsences, n + 1))}
-                    disabled={fixes >= recordedAbsences}
-                    aria-label="Correct one more absence"
-                    className="w-11 h-11 flex items-center justify-center rounded-xl bg-accent-primary text-white font-black hover:bg-accent-primary/90 transition-colors disabled:opacity-30"
-                  >
-                    +
-                  </button>
+
+                {/* Fix Absent */}
+                <div
+                  className="flex flex-col lg:flex-row items-center lg:gap-2 rounded-[12px] border border-[#3D4A42] bg-[#1B211D] p-1.5 lg:px-2.5 lg:py-1.5 gap-1"
+                  title="Marked absent by mistake?"
+                >
+                  <span className="text-xs font-medium text-[#A4D0B8] lg:px-1 whitespace-nowrap">Fix Absent</span>
+                  <div className="w-full lg:w-auto flex items-center justify-between lg:justify-start gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setRetroFixes((n) => Math.max(0, n - 1))}
+                      disabled={fixes <= 0}
+                      aria-label="Correct one fewer absence"
+                      className="w-7 h-7 inline-flex items-center justify-center rounded-[6px] bg-[#252B28] text-[#BCCAC0] hover:text-[#DEE4DE] hover:bg-[#343B37] active:scale-95 transition-all disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                    <span className="min-w-[2.25rem] text-center text-sm font-medium text-[#DEE4DE] tabular-nums">
+                      {fixes}/{recordedAbsences}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setRetroFixes((n) => Math.min(recordedAbsences, n + 1))}
+                      disabled={fixes >= recordedAbsences}
+                      aria-label="Correct one more absence"
+                      className="w-7 h-7 inline-flex items-center justify-center rounded-[6px] bg-[#28513E] text-[#97C2AA] hover:bg-[#25A475] hover:text-[#002114] active:scale-95 transition-all disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
+
+                {/* Desktop Reset */}
+                <button
+                  type="button"
+                  onClick={resetSimulation}
+                  disabled={!isModified}
+                  aria-label="Reset calculator"
+                  title="Reset calculator"
+                  className={`hidden lg:inline-flex items-center justify-center rounded-full p-2 text-[#BCCAC0] hover:bg-[#252B28] hover:text-[#DEE4DE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#68DBA9] transition-colors cursor-pointer ${!isModified ? "opacity-40 pointer-events-none" : ""
+                    }`}
+                >
+                  <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                </button>
               </div>
-            </FigmaCard>
-          )}
-        </div>
+            )}
+          </div>
+        </section>
 
         <SubjectDailyLogPanel
           data={data}
@@ -562,240 +572,238 @@ const SubjectDailyLogPanel = React.memo(function SubjectDailyLogPanel({
   const totalLogs = data?.logs?.length ?? 0;
 
   return (
-        <div className="xl:col-span-2 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
-            <h2 className="text-xl font-editorial-italic font-normal text-[var(--ink-strong)] flex items-center gap-2">
-              <span>Day-by-Day Log</span>
-              {(isRetrying || (isLoading && data)) && (
-                <RefreshCw aria-hidden="true" className="w-3.5 h-3.5 animate-spin text-accent-primary shrink-0" />
-              )}
-            </h2>
+    <div className="xl:col-span-2 space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
+        <h2 className="text-xl font-editorial-italic font-normal text-[var(--ink-strong)] flex items-center gap-2">
+          <span>Day-by-Day Log</span>
+          {(isRetrying || (isLoading && data)) && (
+            <RefreshCw aria-hidden="true" className="w-3.5 h-3.5 animate-spin text-accent-primary shrink-0" />
+          )}
+        </h2>
 
-            {totalLogs > 0 && (
-              <div
-                role="group"
-                aria-label="Filter attendance log"
-                className="flex items-center gap-1 bg-[var(--surface-subtle)] border border-[var(--line-subtle)] p-1 rounded-xl w-fit"
-              >
-                <button
-                  type="button"
-                  aria-pressed={logFilter === "all"}
-                  onClick={() => setLogFilter("all")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold font-sans transition-colors ${
-                    logFilter === "all"
-                      ? "bg-[var(--surface-card)] text-[var(--ink-strong)] shadow-card"
-                      : "text-[var(--ink-muted)] hover:text-[var(--ink-strong)]"
-                  }`}
-                >
-                  All ({totalLogs})
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={logFilter === "present"}
-                  onClick={() => setLogFilter("present")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold font-sans transition-colors ${
-                    logFilter === "present"
-                      ? "bg-[var(--surface-card)] text-emerald-600 shadow-card"
-                      : "text-[var(--ink-muted)] hover:text-green-600 dark:hover:text-green-400"
-                  }`}
-                >
-                  Present ({presentCount})
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={logFilter === "absent"}
-                  onClick={() => setLogFilter("absent")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold font-sans transition-colors ${
-                    logFilter === "absent"
-                      ? "bg-[var(--surface-card)] text-rose-600 shadow-card"
-                      : "text-[var(--ink-muted)] hover:text-red-600 dark:hover:text-red-400"
-                  }`}
-                >
-                  Absent ({absentCount})
-                </button>
-              </div>
-            )}
+        {totalLogs > 0 && (
+          <div
+            role="group"
+            aria-label="Filter attendance log"
+            className="flex items-center gap-1 bg-[var(--surface-subtle)] border border-[var(--line-subtle)] p-1 rounded-xl w-fit"
+          >
+            <button
+              type="button"
+              aria-pressed={logFilter === "all"}
+              onClick={() => setLogFilter("all")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold font-sans transition-colors ${logFilter === "all"
+                ? "bg-[var(--surface-card)] text-[var(--ink-strong)] shadow-card"
+                : "text-[var(--ink-muted)] hover:text-[var(--ink-strong)]"
+                }`}
+            >
+              All ({totalLogs})
+            </button>
+            <button
+              type="button"
+              aria-pressed={logFilter === "present"}
+              onClick={() => setLogFilter("present")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold font-sans transition-colors ${logFilter === "present"
+                ? "bg-[var(--surface-card)] text-emerald-600 shadow-card"
+                : "text-[var(--ink-muted)] hover:text-green-600 dark:hover:text-green-400"
+                }`}
+            >
+              Present ({presentCount})
+            </button>
+            <button
+              type="button"
+              aria-pressed={logFilter === "absent"}
+              onClick={() => setLogFilter("absent")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold font-sans transition-colors ${logFilter === "absent"
+                ? "bg-[var(--surface-card)] text-rose-600 shadow-card"
+                : "text-[var(--ink-muted)] hover:text-red-600 dark:hover:text-red-400"
+                }`}
+            >
+              Absent ({absentCount})
+            </button>
+          </div>
+        )}
+      </div>
+
+      {isLoading && !data ? (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between p-4 rounded-2xl bg-[var(--surface-subtle)] border border-[var(--line-subtle)]">
+            <div className="flex items-center gap-3">
+              <Typing size="sm" duration={0.85} className="text-[var(--accent-text)]" />
+              <span className="text-xs font-semibold text-[var(--ink-muted)]">
+                {isRetrying
+                  ? "Re-connecting to CampusLynx..."
+                  : "Fetching attendance logs from CampusLynx..."}
+              </span>
+            </div>
+            <span className="text-[10px] font-medium text-[var(--ink-muted)] animate-pulse hidden sm:inline">
+              Live ERP Sync
+            </span>
           </div>
 
-          {isLoading && !data ? (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between p-4 rounded-2xl bg-[var(--surface-subtle)] border border-[var(--line-subtle)]">
-                <div className="flex items-center gap-3">
-                  <Typing size="sm" duration={0.85} className="text-[var(--accent-text)]" />
-                  <span className="text-xs font-semibold text-[var(--ink-muted)]">
-                    {isRetrying
-                      ? "Re-connecting to CampusLynx..."
-                      : "Fetching attendance logs from CampusLynx..."}
-                  </span>
-                </div>
-                <span className="text-[10px] font-medium text-[var(--ink-muted)] animate-pulse hidden sm:inline">
-                  Live ERP Sync
-                </span>
-              </div>
-
-              <div className="surface-card rounded-2xl overflow-hidden shadow-card">
-                <div className="bg-[var(--surface-subtle)] border-b border-[var(--line-subtle)] grid grid-cols-3 p-4">
-                  <div className="h-3 w-16 bg-[var(--line-subtle)] rounded animate-pulse" />
-                  <div className="h-3 w-16 bg-[var(--line-subtle)] rounded animate-pulse" />
-                  <div className="h-3 w-16 bg-[var(--line-subtle)] rounded animate-pulse justify-self-end sm:justify-self-start" />
-                </div>
-                <div className="divide-y divide-[var(--line-subtle)]">
-                  {[...Array(5)].map((_, i) => (
-                    <div key={i} className="grid grid-cols-3 p-4 items-center gap-4 animate-pulse">
-                      <div className="h-4 w-28 bg-[var(--surface-subtle)] rounded-lg" />
-                      <div className="h-4 w-20 bg-[var(--surface-subtle)] rounded-lg" />
-                      <div className="h-6 w-20 bg-[var(--surface-subtle)] rounded-full justify-self-end sm:justify-self-start" />
-                    </div>
-                  ))}
-                </div>
-              </div>
+          <div className="surface-card rounded-2xl overflow-hidden shadow-card">
+            <div className="bg-[var(--surface-subtle)] border-b border-[var(--line-subtle)] grid grid-cols-3 p-4">
+              <div className="h-3 w-16 bg-[var(--line-subtle)] rounded animate-pulse" />
+              <div className="h-3 w-16 bg-[var(--line-subtle)] rounded animate-pulse" />
+              <div className="h-3 w-16 bg-[var(--line-subtle)] rounded animate-pulse justify-self-end sm:justify-self-start" />
             </div>
-          ) : error && !data ? (
-            <div className="border border-red-200/80 dark:border-red-900/40 rounded-2xl bg-red-50/60 dark:bg-red-950/20 p-6 sm:p-8 text-center shadow-card space-y-4">
-              <div className="w-12 h-12 rounded-2xl bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto shadow-sm">
-                {error.code === "SESSION_EXPIRED" ? (
-                  <Lock className="w-6 h-6" />
-                ) : error.code === "ATTENDANCE_TIMEOUT" ? (
-                  <Clock className="w-6 h-6" />
-                ) : (
-                  <AlertTriangle className="w-6 h-6" />
-                )}
-              </div>
-              <div className="space-y-1.5 max-w-md mx-auto">
-                <h4 className="text-base font-bold text-[var(--ink-strong)] font-sans">
-                  {error.code === "SESSION_EXPIRED"
-                    ? "Session Expired"
-                    : error.code === "ATTENDANCE_TIMEOUT"
-                    ? "Request Timed Out"
-                    : "Unable to Load Attendance Log"}
-                </h4>
-                <p className="text-xs sm:text-sm text-[var(--ink-muted)] leading-relaxed">
-                  {error.message}
-                </p>
-              </div>
-              <div className="flex items-center justify-center gap-3 pt-2">
-                <button
-                  onClick={onRetry}
-                  disabled={isLoading || isRetrying}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold bg-[var(--surface-card)] text-[var(--ink-strong)] border border-[var(--line-subtle)] rounded-xl shadow-card hover:bg-[var(--surface-subtle)] disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isRetrying ? "animate-spin" : ""}`} />
-                  <span>{isRetrying ? "Retrying..." : "Retry Loading"}</span>
-                </button>
-                {error.code === "SESSION_EXPIRED" && (
-                  <button
-                    onClick={onLogin}
-                    className="px-5 py-2.5 text-xs font-bold bg-accent-primary text-white rounded-xl shadow-card hover:bg-accent-primary/90 transition-colors cursor-pointer"
-                  >
-                    Log In Again
-                  </button>
-                )}
-              </div>
-            </div>
-          ) : totalLogs > 0 ? (
-            <div className="surface-card rounded-2xl overflow-x-auto shadow-card">
-              {error && (
-                <div className="p-3 bg-amber-500/10 border-b border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Clock className="w-4 h-4 shrink-0" />
-                    <span>CampusLynx is busy. Showing latest cached logs.</span>
-                  </div>
-                  <button
-                    onClick={onRetry}
-                    disabled={isRetrying}
-                    className="font-bold underline hover:no-underline shrink-0 cursor-pointer"
-                  >
-                    {isRetrying ? "Retrying..." : "Refresh"}
-                  </button>
+            <div className="divide-y divide-[var(--line-subtle)]">
+              {[...Array(5)].map((_, i) => (
+                <div key={i} className="grid grid-cols-3 p-4 items-center gap-4 animate-pulse">
+                  <div className="h-4 w-28 bg-[var(--surface-subtle)] rounded-lg" />
+                  <div className="h-4 w-20 bg-[var(--surface-subtle)] rounded-lg" />
+                  <div className="h-6 w-20 bg-[var(--surface-subtle)] rounded-full justify-self-end sm:justify-self-start" />
                 </div>
-              )}
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-[var(--surface-subtle)] border-b border-[var(--line-subtle)]">
-                    <th className="p-3 sm:p-4 metric-label">
-                      Date
-                    </th>
-                    <th className="p-3 sm:p-4 metric-label">
-                      Type
-                    </th>
-                    <th className="p-3 sm:p-4 metric-label text-right sm:text-left">
-                      Status
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredLogs.length === 0 ? (
-                    <tr>
-                      <td colSpan={3} className="p-8 text-center text-sm font-medium text-[var(--ink-muted)] font-sans">
-                        No logs match the selected filter.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredLogs.map(({ log, displayDate, displayTime }, i) => (
-                      <tr
-                        key={`${log.date}-${log.type}-${i}`}
-                        className="border-b border-[var(--line-subtle)] hover:bg-[var(--surface-subtle)] transition-colors last:border-0"
-                      >
-                        <td className="p-3 sm:p-4 text-xs sm:text-sm font-semibold text-[var(--ink-strong)]">
-                          <div className="flex flex-col">
-                            <span className="font-semibold text-[var(--ink-strong)] whitespace-nowrap">{displayDate}</span>
-                            {displayTime && (
-                              <span className="text-[10px] font-normal text-[var(--ink-muted)] whitespace-nowrap">
-                                {displayTime}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="p-3 sm:p-4 text-xs sm:text-sm text-[var(--ink-muted)] font-medium">
-                          {log.type}
-                        </td>
-                        <td className="p-3 sm:p-4 text-right sm:text-left">
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border whitespace-nowrap ${
-                              log.status === "Present"
-                                ? "bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20"
-                                : "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20"
-                            }`}
-                          >
-                            <span className={`w-1.5 h-1.5 rounded-full ${
-                              log.status === "Present" ? "bg-green-500" : "bg-red-500"
-                            }`} />
-                            {log.status}
-                          </span>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+              ))}
             </div>
-          ) : (
-            <div className="border border-[var(--line-subtle)] rounded-2xl bg-[var(--surface-card)] p-8 text-center shadow-card space-y-3">
-              <div className="w-10 h-10 rounded-full bg-[var(--surface-subtle)] text-[var(--ink-muted)] flex items-center justify-center mx-auto">
-                <Calendar className="w-5 h-5" />
+          </div>
+        </div>
+      ) : error && !data ? (
+        <div className="border border-red-200/80 dark:border-red-900/40 rounded-2xl bg-red-50/60 dark:bg-red-950/20 p-6 sm:p-8 text-center shadow-card space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto shadow-sm">
+            {error.code === "SESSION_EXPIRED" ? (
+              <Lock className="w-6 h-6" />
+            ) : error.code === "ATTENDANCE_TIMEOUT" ? (
+              <Clock className="w-6 h-6" />
+            ) : (
+              <AlertTriangle className="w-6 h-6" />
+            )}
+          </div>
+          <div className="space-y-1.5 max-w-md mx-auto">
+            <h4 className="text-base font-bold text-[var(--ink-strong)] font-sans">
+              {error.code === "SESSION_EXPIRED"
+                ? "Session Expired"
+                : error.code === "ATTENDANCE_TIMEOUT"
+                  ? "Request Timed Out"
+                  : "Unable to Load Attendance Log"}
+            </h4>
+            <p className="text-xs sm:text-sm text-[var(--ink-muted)] leading-relaxed">
+              {error.message}
+            </p>
+          </div>
+          <div className="flex items-center justify-center gap-3 pt-2">
+            <button
+              onClick={onRetry}
+              disabled={isLoading || isRetrying}
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold bg-[var(--surface-card)] text-[var(--ink-strong)] border border-[var(--line-subtle)] rounded-xl shadow-card hover:bg-[var(--surface-subtle)] disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isRetrying ? "animate-spin" : ""}`} />
+              <span>{isRetrying ? "Retrying..." : "Retry Loading"}</span>
+            </button>
+            {error.code === "SESSION_EXPIRED" && (
+              <button
+                onClick={onLogin}
+                className="px-5 py-2.5 text-xs font-bold bg-accent-primary text-white rounded-xl shadow-card hover:bg-accent-primary/90 transition-colors cursor-pointer"
+              >
+                Log In Again
+              </button>
+            )}
+          </div>
+        </div>
+      ) : totalLogs > 0 ? (
+        <div className="surface-card rounded-2xl overflow-x-auto shadow-card">
+          {error && (
+            <div className="p-3 bg-amber-500/10 border-b border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 shrink-0" />
+                <span>CampusLynx is busy. Showing latest cached logs.</span>
               </div>
-              <div className="space-y-1">
-                <p className="text-sm font-semibold text-[var(--ink-strong)]">
-                  No attendance records found
-                </p>
-                <p className="text-xs text-[var(--ink-muted)] max-w-sm mx-auto">
-                  {detailLink
-                    ? "The campus portal reports no individual class entries for this course yet."
-                    : "Daily attendance log is not available for this subject."}
-                </p>
-              </div>
-              {detailLink && (
-                <button
-                  onClick={onRetry}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink-strong)] transition-colors cursor-pointer"
-                >
-                  <RefreshCw className="w-3 h-3" />
-                  <span>Check again</span>
-                </button>
-              )}
+              <button
+                onClick={onRetry}
+                disabled={isRetrying}
+                className="font-bold underline hover:no-underline shrink-0 cursor-pointer"
+              >
+                {isRetrying ? "Retrying..." : "Refresh"}
+              </button>
             </div>
           )}
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-[var(--surface-subtle)] border-b border-[var(--line-subtle)]">
+                <th className="p-3 sm:p-4 metric-label">
+                  Date
+                </th>
+                <th className="p-3 sm:p-4 metric-label">
+                  Type
+                </th>
+                <th className="p-3 sm:p-4 metric-label text-right sm:text-left">
+                  Status
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredLogs.length === 0 ? (
+                <tr>
+                  <td colSpan={3} className="p-8 text-center text-sm font-medium text-[var(--ink-muted)] font-sans">
+                    No logs match the selected filter.
+                  </td>
+                </tr>
+              ) : (
+                filteredLogs.map(({ log, displayDate, displayTime }, i) => (
+                  <tr
+                    key={`${log.date}-${log.type}-${i}`}
+                    className={`border-b border-[var(--line-subtle)] transition-colors last:border-0 ${log.status === "Absent"
+                      ? "bg-red-500/[0.08] hover:bg-red-500/[0.14]"
+                      : "hover:bg-[var(--surface-subtle)]"
+                      }`}
+                  >
+                    <td className="p-3 sm:p-4 text-xs sm:text-sm font-semibold text-[var(--ink-strong)]">
+                      <div className="flex flex-col">
+                        <span className="font-semibold text-[var(--ink-strong)] whitespace-nowrap">{displayDate}</span>
+                        {displayTime && (
+                          <span className="text-[10px] font-normal text-[var(--ink-muted)] whitespace-nowrap">
+                            {displayTime}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="p-3 sm:p-4 text-xs sm:text-sm text-[var(--ink-muted)] font-medium">
+                      {log.type}
+                    </td>
+                    <td className="p-3 sm:p-4 text-right sm:text-left">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border whitespace-nowrap ${log.status === "Present"
+                          ? "bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20"
+                          : "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20"
+                          }`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${log.status === "Present" ? "bg-green-500" : "bg-red-500"
+                          }`} />
+                        {log.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
+      ) : (
+        <div className="border border-[var(--line-subtle)] rounded-2xl bg-[var(--surface-card)] p-8 text-center shadow-card space-y-3">
+          <div className="w-10 h-10 rounded-full bg-[var(--surface-subtle)] text-[var(--ink-muted)] flex items-center justify-center mx-auto">
+            <Calendar className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-[var(--ink-strong)]">
+              No attendance records found
+            </p>
+            <p className="text-xs text-[var(--ink-muted)] max-w-sm mx-auto">
+              {detailLink
+                ? "The campus portal reports no individual class entries for this course yet."
+                : "Daily attendance log is not available for this subject."}
+            </p>
+          </div>
+          {detailLink && (
+            <button
+              onClick={onRetry}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink-strong)] transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-3 h-3" />
+              <span>Check again</span>
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   );
 });
 
