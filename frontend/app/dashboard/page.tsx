@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import type { MarksRegistration } from "@/types";
 import { DASHBOARD_NAV_HREFS, type DashboardTabId } from "@/utils/dashboardNav";
+import { UpcomingEvents } from "@/components/UpcomingEvents";
 import { AttendanceTracker } from "@/components/AttendanceTracker";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { ExamScheduleSection } from "@/components/ExamScheduleSection";
@@ -231,52 +232,53 @@ export default function DashboardPage() {
         {activeTab === "attendance" && <h1 className="sr-only">Attendance Overview</h1>}
         {error && <ErrorBanner error={error} onRetry={refresh} onLogin={() => logoutAndRedirect(router)} />}
 
+        <div className="mb-6 space-y-6">
+          {totalHeld > 0 && (
+            <div className="surface-card rounded-2xl p-6 shadow-card flex flex-col md:flex-row items-center justify-between gap-6 transition-colors">
+              <div className="flex items-center gap-5 w-full md:w-auto">
+                <div className={`w-16 h-16 rounded-2xl flex items-center justify-center shrink-0 text-2xl font-extrabold tabular-nums ${
+                  overallPct >= attendanceTarget
+                    ? "border border-[var(--ink-strong)] bg-[var(--ink-strong)] text-[var(--surface-page)]"
+                    : overallPct >= Math.max(0, attendanceTarget - 5)
+                    ? "border border-[var(--line-subtle)] bg-[var(--surface-subtle)] text-[var(--ink-strong)]"
+                    : "border border-[var(--line-subtle)] bg-[var(--surface-subtle)] text-[var(--ink-muted)]"
+                }`}>
+                  {overallPct % 1 === 0 ? overallPct.toFixed(0) : overallPct.toFixed(1)}%
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-bold text-[var(--ink-strong)]">Overall Attendance</h2>
+                    <span className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full uppercase tracking-[0.14em] ${
+                      overallPct >= attendanceTarget
+                        ? "bg-[var(--ink-strong)] text-[var(--surface-page)]"
+                        : overallPct >= Math.max(0, attendanceTarget - 5)
+                        ? "bg-[var(--surface-subtle)] text-[var(--ink-strong)]"
+                        : "bg-[var(--surface-subtle)] text-[var(--ink-muted)]"
+                    }`}>
+                      {overallPct >= attendanceTarget
+                        ? "Good Standing"
+                        : overallPct >= Math.max(0, attendanceTarget - 5)
+                        ? "Caution Zone"
+                        : "Critical"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[var(--ink-muted)] mt-1.5">
+                    {totalAttended} of {totalHeld} total classes attended across all enrolled courses
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+          <UpcomingEvents />
+        </div>
+
         {isLoading && !data ? (
           <LoadingSkeleton />
         ) : data ? (
-          <div className="space-y-6">
-            {totalHeld > 0 && (
-              <div className="surface-card rounded-2xl p-6 shadow-card flex flex-col md:flex-row items-center justify-between gap-6 transition-colors">
-                <div className="flex items-center gap-5 w-full md:w-auto">
-                  <div className={`w-16 h-16 rounded-2xl flex items-center justify-center shrink-0 text-2xl font-extrabold tabular-nums ${
-                    overallPct >= attendanceTarget
-                      ? "border border-[var(--ink-strong)] bg-[var(--ink-strong)] text-[var(--surface-page)]"
-                      : overallPct >= Math.max(0, attendanceTarget - 5)
-                      ? "border border-[var(--line-subtle)] bg-[var(--surface-subtle)] text-[var(--ink-strong)]"
-                      : "border border-[var(--line-subtle)] bg-[var(--surface-subtle)] text-[var(--ink-muted)]"
-                  }`}>
-                    {overallPct % 1 === 0 ? overallPct.toFixed(0) : overallPct.toFixed(1)}%
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-base font-bold text-[var(--ink-strong)]">Overall Attendance</h2>
-                      <span className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full uppercase tracking-[0.14em] ${
-                        overallPct >= attendanceTarget
-                          ? "bg-[var(--ink-strong)] text-[var(--surface-page)]"
-                          : overallPct >= Math.max(0, attendanceTarget - 5)
-                          ? "bg-[var(--surface-subtle)] text-[var(--ink-strong)]"
-                          : "bg-[var(--surface-subtle)] text-[var(--ink-muted)]"
-                      }`}>
-                        {overallPct >= attendanceTarget
-                          ? "Good Standing"
-                          : overallPct >= Math.max(0, attendanceTarget - 5)
-                          ? "Caution Zone"
-                          : "Critical"}
-                      </span>
-                    </div>
-                    <p className="text-xs text-[var(--ink-muted)] mt-1.5">
-                      {totalAttended} of {totalHeld} total classes attended across all enrolled courses
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <AttendanceTracker
-              attendanceRecords={data.attendance}
-              isRefreshing={isRefreshingData || isLoading || isRefreshing}
-            />
-          </div>
+          <AttendanceTracker
+            attendanceRecords={data.attendance}
+            isRefreshing={isRefreshingData || isLoading || isRefreshing}
+          />
         ) : !error ? (
           <div className="rounded-2xl surface-card p-8 text-center shadow-card">
             <h2 className="text-lg font-bold text-[var(--ink-strong)]">
