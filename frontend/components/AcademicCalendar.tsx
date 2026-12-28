@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
 import clsx from "clsx";
+import { calendarCategories } from "@/components/calendarCategories";
 import { FilterPills, type FilterPillOption } from "@/components/FilterPills";
 import {
   CALENDAR_MONTHS,
@@ -22,14 +23,6 @@ const filters: FilterPillOption<Category>[] = [
   { id: "break", label: "Breaks" },
   { id: "academic", label: "Academic" },
 ];
-
-const categories: Record<AcademicCategory, { label: string; dot: string }> = {
-  exam: { label: "Exam", dot: "bg-sky-300" },
-  deadline: { label: "Deadline", dot: "bg-rose-300" },
-  holiday: { label: "Holiday", dot: "bg-emerald-300" },
-  break: { label: "Break", dot: "bg-amber-300" },
-  academic: { label: "Academic", dot: "bg-brand-300" },
-};
 
 const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const monthLabel = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -72,8 +65,8 @@ function EventList({ events }: { events: readonly AcademicEvent[] }) {
         <li key={event.id} className="py-4">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--ink-muted)]">
             <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink-body)]">
-              <span aria-hidden="true" className={clsx("size-2 rounded-full", categories[event.category].dot)} />
-              {categories[event.category].label}
+              <span aria-hidden="true" className={clsx("size-2 rounded-full", calendarCategories[event.category].dot)} />
+              {calendarCategories[event.category].label}
             </span>
             <span>{formatEventDate(event)}</span>
             {event.tentative && (
@@ -216,7 +209,7 @@ export function AcademicCalendar() {
                           {Number(day.date.slice(-2))}
                           <span aria-hidden="true" className="flex h-1.5 items-center gap-0.5">
                             {day.events.map((event) => (
-                              <span key={event.id} className={clsx("size-1.5 rounded-full", selected ? "bg-white" : categories[event.category].dot)} />
+                              <span key={event.id} className={clsx("size-1.5 rounded-full", selected ? "bg-white" : calendarCategories[event.category].dot)} />
                             ))}
                           </span>
                         </button>

@@ -4,6 +4,7 @@ import { academicEvents, CALENDAR_MONTHS, type AcademicEvent } from "../data/aca
 import {
   academicToday,
   calendarMonthFor,
+  dashboardAcademicEvents,
   formatEventDate,
   getCalendarMonth,
   upcomingAcademicEvents,
@@ -98,4 +99,23 @@ test("ongoing ranges precede future dates and expire after their final day", () 
   ]);
   assert.deepEqual(ids(upcomingAcademicEvents("2027-07-18")), ["next-registration", "next-classes"]);
   assert.deepEqual(upcomingAcademicEvents("2027-07-21"), []);
+});
+
+test("the dashboard lists up to three events, keeping active and tentative dates visible", () => {
+  const entries = dashboardAcademicEvents("2027-03-09");
+  assert.deepEqual(entries.map(({ event, status }) => [event.id, status]), [
+    ["p1", "Ongoing"], ["id-ul-fitr", "Tentative"], ["holi-break", null],
+  ]);
+  assert.deepEqual(dashboardAcademicEvents("2027-07-13").map(({ event }) => event.id), [
+    "training", "summer-vacation", "supplementary",
+  ]);
+});
+
+test("the dashboard advances at midnight IST and clears after the last published event", () => {
+  const midnight = Date.parse("2027-07-19T18:30:00Z");
+  const before = dashboardAcademicEvents(academicToday(midnight - 1));
+  assert.deepEqual(before.map(({ event }) => event.id), ["next-registration", "next-classes"]);
+  const after = dashboardAcademicEvents(academicToday(midnight));
+  assert.deepEqual(after.map(({ event, status }) => [event.id, status]), [["next-classes", "Today"]]);
+  assert.deepEqual(dashboardAcademicEvents("2027-07-21"), []);
 });

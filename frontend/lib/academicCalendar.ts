@@ -67,3 +67,13 @@ export function upcomingAcademicEvents(today: string): DatedAcademicEvent[] {
     event.rule === "before" ? today < event.date : today <= (event.end ?? event.date)
   );
 }
+
+export function dashboardAcademicEvents(today: string) {
+  return upcomingAcademicEvents(today).slice(0, 3).map((event) => ({
+    event,
+    status: event.tentative ? "Tentative"
+      : event.date < today ? "Ongoing"
+      : event.date === today ? "Today"
+      : null,
+  }));
+}
