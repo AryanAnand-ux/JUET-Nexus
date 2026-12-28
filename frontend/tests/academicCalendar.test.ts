@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { dayHighlightCategory } from "../components/calendarCategories.ts";
 import { academicEvents, CALENDAR_MONTHS, type AcademicEvent } from "../data/academicCalendar2027.ts";
 import {
   academicToday,
@@ -65,6 +66,17 @@ test("student holidays overlap exams and breaks without importing the staff holi
   assert.deepEqual(ids(march.days[21].events), ["holi-break", "holi"]);
   assert.deepEqual(ids(holidays.days[21].events), ["holi"]);
   assert.deepEqual(holidays.guidance, []);
+});
+
+test("date highlights follow visible events and keep holidays distinct from overlapping ranges", () => {
+  const march = getCalendarMonth("2027-03").days;
+  assert.equal(dayHighlightCategory(march[0].events), undefined);
+  assert.equal(dayHighlightCategory(march[8].events), "holiday");
+  assert.equal(dayHighlightCategory(march[21].events), "holiday");
+  assert.equal(dayHighlightCategory(getCalendarMonth("2027-03", "exam").days[8].events), "exam");
+  assert.equal(dayHighlightCategory(getCalendarMonth("2027-03", "holiday").days[7].events), undefined);
+  assert.equal(dayHighlightCategory(getCalendarMonth("2027-05").days[28].events), "deadline");
+  assert.equal(dayHighlightCategory(getCalendarMonth("2027-07").days[12].events), "exam");
 });
 
 test("May keeps both exams and treats 'before 15 May' as an exclusive deadline", () => {

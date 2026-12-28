@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
 import clsx from "clsx";
-import { calendarCategories } from "@/components/calendarCategories";
+import { calendarCategories, dayHighlightCategory } from "@/components/calendarCategories";
 import { FilterPills, type FilterPillOption } from "@/components/FilterPills";
 import {
   CALENDAR_MONTHS,
@@ -185,6 +185,7 @@ export function AcademicCalendar() {
                     const focused = cursor === day.date;
                     const selected = focused && dayView;
                     const current = day.date === today;
+                    const highlight = dayHighlightCategory(day.events);
                     const names = day.events.map((event) => event.title + (event.tentative ? " (tentative)" : ""));
                     return (
                       <td key={weekday} role="gridcell" aria-selected={selected}>
@@ -198,18 +199,18 @@ export function AcademicCalendar() {
                           onClick={() => { setCursor(day.date); setDayView(!selected); }}
                           onKeyDown={(event) => handleDayKey(event, day.date)}
                           className={clsx(
-                            "relative flex h-11 w-full flex-col items-center justify-center gap-1 rounded-xl text-sm tabular-nums transition-colors focus-visible:z-10 sm:h-14",
+                            "relative flex h-11 w-full flex-col items-center justify-center gap-1 rounded-xl text-base leading-5 tabular-nums transition-colors focus-visible:z-10 sm:h-14",
                             current && "ring-1 ring-inset ring-[var(--ink-strong)]",
-                            selected ? "bg-brand-600 font-bold text-white" : [
-                              "hover:bg-neutral-700",
-                              day.events.length ? "bg-[var(--surface-subtle)] font-bold" : "text-[var(--ink-muted)]",
-                            ],
+                            selected ? "bg-brand-600 font-bold text-white"
+                              : highlight ? ["font-bold", calendarCategories[highlight].highlight]
+                              : "text-[var(--ink-muted)] hover:bg-neutral-700",
                           )}
                         >
                           {Number(day.date.slice(-2))}
-                          <span aria-hidden="true" className="flex h-1.5 items-center gap-0.5">
+                          {/* Let the circles shrink together on crowded days such as 31 May. */}
+                          <span aria-hidden="true" className="flex h-2.5 w-full items-center justify-center gap-0.5">
                             {day.events.map((event) => (
-                              <span key={event.id} className={clsx("size-1.5 rounded-full", selected ? "bg-white" : calendarCategories[event.category].dot)} />
+                              <span key={event.id} className={clsx("aspect-square w-2.5 min-w-0 rounded-full", calendarCategories[event.category].dot)} />
                             ))}
                           </span>
                         </button>
