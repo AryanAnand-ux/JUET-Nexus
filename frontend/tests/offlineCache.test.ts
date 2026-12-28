@@ -626,6 +626,7 @@ test("sw.js: valid syntax, precaches app shell & Next static chunks, serves rout
 
   // Verify static chunks extracted during install even before any page reload
   assert.ok(stores.get("nexus-static-v1")?.has("https://juetnexus.vercel.app/_next/static/chunks/dashboard.js"));
+  assert.ok(stores.get("nexus-static-v1")?.has("https://juetnexus.vercel.app/_next/static/chunks/dashboard-calendar.js"));
   assert.ok(stores.get("nexus-static-v1")?.has("https://juetnexus.vercel.app/_next/static/chunks/dashboard-exam.js"));
   assert.ok(stores.get("nexus-static-v1")?.has("https://juetnexus.vercel.app/_next/static/css/app.css"));
 
@@ -633,6 +634,7 @@ test("sw.js: valid syntax, precaches app shell & Next static chunks, serves rout
   online = false;
   for (const route of [
     "/dashboard",
+    "/dashboard/calendar",
     "/dashboard/exam",
     "/dashboard/grades",
     "/dashboard/performance",

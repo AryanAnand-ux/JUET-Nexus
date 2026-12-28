@@ -7,6 +7,7 @@ const MAX_STATIC_ENTRIES = 200;
 const HTML_ROUTES = [
   "/",
   "/dashboard",
+  "/dashboard/calendar",
   "/dashboard/exam",
   "/dashboard/grades",
   "/dashboard/performance",
