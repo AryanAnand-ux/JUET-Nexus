@@ -22,13 +22,17 @@ export function calendarMonthFor(day: string): AcademicMonth {
   return CALENDAR_MONTHS.find((value) => value >= month) ?? CALENDAR_MONTHS[CALENDAR_MONTHS.length - 1];
 }
 
+export function formatCalendarDate(date: string): string {
+  return dateLabel.format(new Date(date));
+}
+
 export function formatEventDate(event: AcademicEvent): string {
   if (event.date === undefined) return event.timing;
 
-  const date = dateLabel.format(new Date(event.date));
+  const date = formatCalendarDate(event.date);
   if (event.rule === "before") return `Before ${date}`;
   if (event.rule === "from") return `From ${date}`;
-  return event.end ? `${date} – ${dateLabel.format(new Date(event.end))}` : date;
+  return event.end ? `${date} – ${formatCalendarDate(event.end)}` : date;
 }
 
 const datedEvents = academicEvents
@@ -38,16 +42,20 @@ const datedEvents = academicEvents
 export function getCalendarMonth(month: AcademicMonth, category: AcademicCategory | "all" = "all") {
   const matches = (event: AcademicEvent) => category === "all" || event.category === category;
   const first = new Date(`${month}-01T00:00:00Z`);
+  const firstWeekday = first.getUTCDay();
   const length = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
   const events = datedEvents.filter((event) => matches(event) && event.rule !== "before");
+  const showSundays = category === "all" || category === "holiday";
 
   // An "onwards" entry marks its start only. JUET gives no end date to fill in.
   const days = Array.from({ length }, (_, index) => {
     const date = `${month}-${String(index + 1).padStart(2, "0")}`;
-    return {
-      date,
-      events: events.filter((event) => event.date <= date && date <= (event.end ?? event.date)),
-    };
+    const dayEvents = events.filter((event) => event.date <= date && date <= (event.end ?? event.date));
+
+    // Weekly holidays decorate the grid. Only published events belong in the agenda and counts.
+    const isSunday = (firstWeekday + index) % 7 === 0;
+    const weeklyHoliday = showSundays && isSunday && !dayEvents.some((event) => event.category === "holiday");
+    return { date, events: dayEvents, weeklyHoliday };
   });
 
   // Show exclusive deadlines alongside their month, never as events on the cutoff day.
@@ -57,7 +65,7 @@ export function getCalendarMonth(month: AcademicMonth, category: AcademicCategor
   );
 
   // The official calendar starts each week on Monday.
-  return { leadingDays: (first.getUTCDay() + 6) % 7, days, guidance };
+  return { leadingDays: (firstWeekday + 6) % 7, days, guidance };
 }
 
 // Sorting by start puts active ranges before future events. A range stays active

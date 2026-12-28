@@ -12,7 +12,7 @@ import {
   type AcademicMonth,
 } from "@/data/academicCalendar2027";
 import { useAcademicToday } from "@/hooks/useAcademicToday";
-import { calendarMonthFor, formatEventDate, getCalendarMonth } from "@/lib/academicCalendar";
+import { calendarMonthFor, formatCalendarDate, formatEventDate, getCalendarMonth } from "@/lib/academicCalendar";
 
 type Category = AcademicCategory | "all";
 const filters: FilterPillOption<Category>[] = [
@@ -25,6 +25,7 @@ const filters: FilterPillOption<Category>[] = [
 ];
 
 const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const markerClass = "aspect-square w-2.5 min-w-0 rounded-full";
 const monthLabel = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
 const dayLabel = new Intl.DateTimeFormat("en-IN", {
   weekday: "long", day: "numeric", month: "long", timeZone: "UTC",
@@ -134,7 +135,7 @@ export function AcademicCalendar() {
   }
 
   const navButton = "inline-flex size-11 items-center justify-center rounded-xl text-[var(--ink-body)] enabled:hover:bg-[var(--surface-subtle)] disabled:opacity-30";
-  const heading = dayView ? dayLabel.format(new Date(cursor)) : title;
+  const heading = dayView ? formatCalendarDate(cursor) : title;
 
   return (
     <div className="space-y-4">
@@ -185,8 +186,9 @@ export function AcademicCalendar() {
                     const focused = cursor === day.date;
                     const selected = focused && dayView;
                     const current = day.date === today;
-                    const highlight = dayHighlightCategory(day.events);
+                    const highlight = day.weeklyHoliday ? "holiday" : dayHighlightCategory(day.events);
                     const names = day.events.map((event) => event.title + (event.tentative ? " (tentative)" : ""));
+                    if (day.weeklyHoliday) names.push("weekly holiday");
                     return (
                       <td key={weekday} role="gridcell" aria-selected={selected}>
                         <button
@@ -210,8 +212,9 @@ export function AcademicCalendar() {
                           {/* Let the circles shrink together on crowded days such as 31 May. */}
                           <span aria-hidden="true" className="flex h-2.5 w-full items-center justify-center gap-0.5">
                             {day.events.map((event) => (
-                              <span key={event.id} className={clsx("aspect-square w-2.5 min-w-0 rounded-full", calendarCategories[event.category].dot)} />
+                              <span key={event.id} className={clsx(markerClass, calendarCategories[event.category].dot)} />
                             ))}
+                            {day.weeklyHoliday && <span className={clsx(markerClass, calendarCategories.holiday.dot)} />}
                           </span>
                         </button>
                       </td>

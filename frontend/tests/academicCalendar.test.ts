@@ -6,6 +6,7 @@ import {
   academicToday,
   calendarMonthFor,
   dashboardAcademicEvents,
+  formatCalendarDate,
   formatEventDate,
   getCalendarMonth,
   upcomingAcademicEvents,
@@ -45,6 +46,38 @@ test("the calendar stays within January–July and weeks start on Monday", () =>
   assert.equal(months[1].leadingDays, 0);
   assert.equal(months[0].days[0].date, "2027-01-01");
   assert.equal(months[6].days[30].date, "2027-07-31");
+});
+
+test("all 30 weekly holidays are grid markers without extra agenda entries", () => {
+  let markers = 0;
+  for (const month of CALENDAR_MONTHS) {
+    const { days } = getCalendarMonth(month);
+    const holidays = getCalendarMonth(month, "holiday").days;
+    for (const [index, day] of days.entries()) {
+      const isSunday = new Date(day.date).getUTCDay() === 0;
+      assert.equal(day.weeklyHoliday, isSunday, day.date);
+      assert.equal(holidays[index].weeklyHoliday, isSunday, day.date);
+      assert.ok(day.events.every((event) => academicEvents.includes(event)));
+      if (day.weeklyHoliday) markers++;
+    }
+  }
+  assert.equal(markers, 30);
+  const jan3 = getCalendarMonth("2027-01").days[2];
+  assert.deepEqual(jan3.events, []);
+  assert.equal(formatCalendarDate(jan3.date), "3 January 2027");
+});
+
+test("weekly markers preserve overlapping events and respect category filters", () => {
+  const mar21 = getCalendarMonth("2027-03").days[20];
+  assert.equal(mar21.weeklyHoliday, true);
+  assert.deepEqual(ids(mar21.events), ["holi-break"]);
+  assert.deepEqual(getCalendarMonth("2027-03", "holiday").days[20].events, []);
+  const breaks = getCalendarMonth("2027-03", "break").days[20];
+  assert.equal(breaks.weeklyHoliday, false);
+  assert.deepEqual(ids(breaks.events), ["holi-break"]);
+  assert.deepEqual(dashboardAcademicEvents("2027-01-03").map(({ event }) => event.id), [
+    "registration", "phd-registration", "classes-start",
+  ]);
 });
 
 test("T2 spans March and April with both endpoints included", () => {
